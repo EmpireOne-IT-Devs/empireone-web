@@ -123,4 +123,8 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    'allowed_domains' => array_filter(
+        explode(',', env('APP_ALLOWED_DOMAINS', ''))
+    ),
+
 ];

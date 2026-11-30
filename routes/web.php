@@ -26,6 +26,26 @@ if (! function_exists('route_page')) {
     }
 }
 
+// Careers Domain
+Route::domain('careers.empireonecx.com')->group(function () {
+
+    Route::get('/', function () {
+        return view('careers.home');
+    });
+
+    // Careers routes
+});
+
+// MyEmpire Domain
+Route::domain('myempire.empireonecx.com')->group(function () {
+
+    Route::get('/', function () {
+        return view('myempire.home');
+    });
+
+    // MyEmpire routes
+});
+
 
 // routes/web.php
 Route::middleware('auth')->get('/user/token', function (Request $request) {
