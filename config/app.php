@@ -54,6 +54,10 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    'careers_domain' => env('CAREERS_DOMAIN', 'careers.empireonecx.com'),
+
+    'myempire_domain' => env('MYEMPIRE_DOMAIN', 'myempire.empireonecx.com'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

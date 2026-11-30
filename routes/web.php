@@ -27,23 +27,17 @@ if (! function_exists('route_page')) {
 }
 
 // Careers Domain
-Route::domain('careers.empireonecx.com')->group(function () {
-
+Route::domain(config('app.careers_domain'))->group(function () {
     Route::get('/', function () {
-        return view('careers.home');
+        return Inertia::render('talent/location');
     });
-
-    // Careers routes
 });
 
 // MyEmpire Domain
-Route::domain('myempire.empireonecx.com')->group(function () {
-
+Route::domain(config('app.myempire_domain'))->group(function () {
     Route::get('/', function () {
-        return view('myempire.home');
+        return route_page();
     });
-
-    // MyEmpire routes
 });
 
 
