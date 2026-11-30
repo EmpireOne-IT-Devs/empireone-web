@@ -56,7 +56,6 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if (config('app.env') === 'production') {
-            URL::forceRootUrl(config('app.url'));
             URL::forceScheme('https');
         }
         Gate::policy(AssetDevice::class, AssetDevicePolicy::class);
