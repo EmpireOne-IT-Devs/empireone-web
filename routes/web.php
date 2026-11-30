@@ -29,7 +29,7 @@ if (! function_exists('route_page')) {
 // Careers Domain
 Route::domain(config('app.careers_domain'))->group(function () {
     Route::get('/', function () {
-        return route_page();
+        return Inertia::render('landing_page/page');
     });
 });
 
