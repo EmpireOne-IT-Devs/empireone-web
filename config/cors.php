@@ -22,6 +22,9 @@ return [
     'allowed_origins' => [
         'https://careers.empireonecx.com',
         'https://myempire.empireonecx.com',
+        'http://localhost:8000',
+        'http://127.0.0.1:8000',
+        'http://localhost:5173',
     ],
 
     'allowed_origins_patterns' => [],
