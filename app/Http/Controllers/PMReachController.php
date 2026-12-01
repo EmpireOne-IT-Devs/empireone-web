@@ -136,7 +136,7 @@ class PMReachController extends Controller
             $query->where('status', $request->status);
         }
 
-        $reaches = $reaches = $query->reorder('created_at', 'desc')
+        $reaches = $query->orderBy('created_at', 'desc')
             ->orderBy('id', 'desc')
             ->paginate($request->input('per_page', 10));
 
