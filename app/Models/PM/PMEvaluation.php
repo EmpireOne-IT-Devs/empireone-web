@@ -2,9 +2,45 @@
 
 namespace App\Models\PM;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class PMEvaluation extends Model
 {
-    //
+    use HasFactory;
+
+    protected $fillable = [
+        'name',
+        'employee_id',
+        'evaluator_id',
+        'position',
+        'evaluation_type',
+        'scores',
+        'average_score',
+        'decision',
+        'supervisor_id',
+        'supervisor_user_id',
+        'supervisor_name',
+        'supervisor_email',
+        'manager_id',
+        'manager_user_id',
+        'manager_name',
+        'manager_email',
+        'hr_user_id',
+        'hr_id',
+        'hr_first_name',
+        'hr_last_name',
+        'hr_email',
+        'is_supervisor_approved',
+        'is_manager_approved',
+        'is_hr_approved',
+    ];
+
+    protected $casts = [
+        'scores' => 'array',
+        'average_score' => 'decimal:2',
+        'is_supervisor_approved' => 'boolean',
+        'is_manager_approved' => 'boolean',
+        'is_hr_approved' => 'boolean',
+    ];
 }

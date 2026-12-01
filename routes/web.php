@@ -313,6 +313,11 @@ Route::prefix('accounts')->middleware(['auth', 'info.complete'])->group(function
             Route::inertia('coe_requests', 'accounts/_administrator/human_resources/coe_requests/page');
             Route::inertia('201_files', 'accounts/_administrator/human_resources/201Files/page');
 
+            Route::inertia('pip', 'accounts/_administrator/human_resources/pip/page');
+            Route::inertia('coaching', 'accounts/_administrator/human_resources/coaching/page');
+            Route::inertia('corrective_action', 'accounts/_administrator/human_resources/corrective_action/page');
+            Route::inertia('evaluation', 'accounts/_administrator/human_resources/evaluation/page');
+
             Route::prefix('leaders')->group(function () {
                 Route::inertia('', 'accounts/_administrator/human_resources/leads/page');
                 Route::inertia('/{id}', 'accounts/_administrator/human_resources/leads/id/page');

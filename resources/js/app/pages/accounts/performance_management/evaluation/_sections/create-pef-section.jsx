@@ -295,202 +295,218 @@ export default function PerformanceEvaluationForm({
     };
 
     return (
-       <>
-       <Button>
-        CLICK ME
-       </Button>
-       <Modal>
- <div className="min-h-screen bg-slate-100 py-8 px-4">
-            <form
-                onSubmit={handleSubmit}
-                className="mx-auto max-w-5xl space-y-6"
+        <>
+            <Button variant="secondary" onClick={() => setOpen(true)}>
+                CREATE EVALUATION
+            </Button>
+
+            <Modal
+                width="max-w-7xl"
+                isOpen={open}
+                onClose={() => {
+                    setOpen(false);
+                    reset();
+                }}
+                title="CREATE EVALUATION"
             >
-                {/* Top Banner & Header Card */}
-                <div className="overflow-hidden rounded-lg bg-white shadow-sm border border-slate-200">
-                    <div className="bg-blue-600 px-6 py-4">
-                        <h1 className="text-lg font-semibold text-white">
-                            Performance Evaluation
-                        </h1>
-                    </div>
-
-                    <div className="p-6 space-y-6">
-                        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                            <div>
-                                <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                                    Employee Name
-                                </label>
-                                <input
-                                    type="text"
-                                    value={employeeName}
-                                    readOnly
-                                    className="w-full rounded-md border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-800"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                                    Position
-                                </label>
-                                <input
-                                    type="text"
-                                    value={position}
-                                    readOnly
-                                    className="w-full rounded-md border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-800"
-                                />
-                            </div>
+                <form onSubmit={handleSubmit} className="space-y-6">
+                    {/* Top Banner & Header Card */}
+                    <div className="overflow-hidden rounded-lg bg-white shadow-sm border border-slate-200">
+                        <div className="bg-blue-600 px-6 py-4">
+                            <h1 className="text-lg font-semibold text-white">
+                                Performance Evaluation
+                            </h1>
                         </div>
 
-                        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                            <div className="w-full sm:max-w-md">
-                                <label
-                                    htmlFor="evaluation_type"
-                                    className="block text-sm font-medium text-slate-700 mb-1.5"
-                                >
-                                    Select Evaluation Type
-                                </label>
-                                <select
-                                    id="evaluation_type"
-                                    value={evaluationType}
-                                    onChange={(e) =>
-                                        setEvaluationType(e.target.value)
-                                    }
-                                    required
-                                    className="w-full rounded-md border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-none"
-                                >
-                                    <option value="">
-                                        -- Choose Milestone --
-                                    </option>
-                                    {EVALUATION_MILESTONES.map((milestone) => (
-                                        <option
-                                            key={milestone}
-                                            value={milestone}
-                                        >
-                                            {milestone}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            <div className="rounded-lg bg-slate-100 px-6 py-3 text-center border border-slate-200 min-w-[150px]">
-                                <div className="text-xs font-medium text-blue-700">
-                                    Average Score
+                        <div className="p-6 space-y-6">
+                            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                                <div>
+                                    <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                                        Employee Name
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={employeeName}
+                                        readOnly
+                                        className="w-full rounded-md border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-800"
+                                    />
                                 </div>
-                                <div className="text-2xl font-bold text-slate-900">
-                                    {averageScore}
+
+                                <div>
+                                    <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                                        Position
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={position}
+                                        readOnly
+                                        className="w-full rounded-md border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-800"
+                                    />
                                 </div>
                             </div>
-                        </div>
-                    </div>
-                </div>
 
-                {/* Evaluation Categories */}
-                {EVALUATION_SECTIONS.map((section) => (
-                    <div
-                        key={section.key}
-                        className="rounded-lg bg-white p-6 shadow-sm border border-slate-200"
-                    >
-                        <h2 className="border-b border-slate-200 pb-3 text-sm font-bold tracking-wide text-slate-800 uppercase">
-                            {section.title}
-                        </h2>
-
-                        <div className="divide-y divide-slate-100">
-                            {section.criteria.map((criterion) => {
-                                const currentScore =
-                                    scores[section.key]?.[criterion.key];
-                                const groupName = `${section.key}__${criterion.key}`;
-
-                                return (
-                                    <div
-                                        key={criterion.key}
-                                        className="flex flex-col gap-3 py-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6"
+                            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+                                <div className="w-full sm:max-w-md">
+                                    <label
+                                        htmlFor="evaluation_type"
+                                        className="block text-sm font-medium text-slate-700 mb-1.5"
                                     >
-                                        <p className="text-sm text-slate-700 lg:max-w-xl">
-                                            {criterion.label}
-                                        </p>
+                                        Select Evaluation Type
+                                    </label>
+                                    <select
+                                        id="evaluation_type"
+                                        value={evaluationType}
+                                        onChange={(e) =>
+                                            setEvaluationType(e.target.value)
+                                        }
+                                        required
+                                        className="w-full rounded-md border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-none"
+                                    >
+                                        <option value="">
+                                            -- Choose Milestone --
+                                        </option>
+                                        {EVALUATION_MILESTONES.map(
+                                            (milestone) => (
+                                                <option
+                                                    key={milestone}
+                                                    value={milestone}
+                                                >
+                                                    {milestone}
+                                                </option>
+                                            ),
+                                        )}
+                                    </select>
+                                </div>
 
+                                <div className="rounded-lg bg-slate-100 px-6 py-3 text-center border border-slate-200 min-w-[150px]">
+                                    <div className="text-xs font-medium text-blue-700">
+                                        Average Score
+                                    </div>
+                                    <div className="text-2xl font-bold text-slate-900">
+                                        {averageScore}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Evaluation Categories */}
+                    {EVALUATION_SECTIONS.map((section) => (
+                        <div
+                            key={section.key}
+                            className="rounded-lg bg-white p-6 shadow-sm border border-slate-200"
+                        >
+                            <h2 className="border-b border-slate-200 pb-3 text-sm font-bold tracking-wide text-slate-800 uppercase">
+                                {section.title}
+                            </h2>
+
+                            <div className="divide-y divide-slate-100">
+                                {section.criteria.map((criterion) => {
+                                    const currentScore =
+                                        scores[section.key]?.[criterion.key];
+                                    const groupName = `${section.key}__${criterion.key}`;
+
+                                    return (
                                         <div
-                                            role="radiogroup"
-                                            aria-label={criterion.label}
-                                            className="flex flex-wrap gap-2 shrink-0"
+                                            key={criterion.key}
+                                            className="flex flex-col gap-3 py-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6"
                                         >
-                                            {SCORE_OPTIONS.map(
-                                                (option, idx) => {
-                                                    const inputId = `${groupName}_${option.value}`;
-                                                    const isSelected =
-                                                        currentScore ===
-                                                        option.value;
+                                            <p className="text-sm text-slate-700 lg:max-w-xl">
+                                                {criterion.label}
+                                            </p>
 
-                                                    return (
-                                                        <label
-                                                            key={option.value}
-                                                            htmlFor={inputId}
-                                                            className={`inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium cursor-pointer transition ${
-                                                                isSelected
-                                                                    ? "border-blue-600 bg-blue-50 text-blue-800"
-                                                                    : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                                                            }`}
-                                                        >
-                                                            <input
-                                                                id={inputId}
-                                                                type="radio"
-                                                                name={groupName}
-                                                                value={
+                                            <div
+                                                role="radiogroup"
+                                                aria-label={criterion.label}
+                                                className="flex flex-wrap gap-2 shrink-0"
+                                            >
+                                                {SCORE_OPTIONS.map(
+                                                    (option, idx) => {
+                                                        const inputId = `${groupName}_${option.value}`;
+                                                        const isSelected =
+                                                            currentScore ===
+                                                            option.value;
+
+                                                        return (
+                                                            <label
+                                                                key={
                                                                     option.value
                                                                 }
-                                                                checked={
+                                                                htmlFor={
+                                                                    inputId
+                                                                }
+                                                                className={`inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-xs font-medium cursor-pointer transition ${
                                                                     isSelected
-                                                                }
-                                                                required={
-                                                                    idx === 0
-                                                                }
-                                                                onChange={(e) =>
-                                                                    handleScoreChange(
-                                                                        section.key,
-                                                                        criterion.key,
-                                                                        e.target
-                                                                            .value,
-                                                                    )
-                                                                }
-                                                                className="h-3.5 w-3.5 accent-blue-600"
-                                                            />
-                                                            <span>
-                                                                {option.label}
-                                                            </span>
-                                                        </label>
-                                                    );
-                                                },
-                                            )}
+                                                                        ? "border-blue-600 bg-blue-50 text-blue-800"
+                                                                        : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                                                                }`}
+                                                            >
+                                                                <input
+                                                                    id={inputId}
+                                                                    type="radio"
+                                                                    name={
+                                                                        groupName
+                                                                    }
+                                                                    value={
+                                                                        option.value
+                                                                    }
+                                                                    checked={
+                                                                        isSelected
+                                                                    }
+                                                                    required={
+                                                                        idx ===
+                                                                        0
+                                                                    }
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) =>
+                                                                        handleScoreChange(
+                                                                            section.key,
+                                                                            criterion.key,
+                                                                            e
+                                                                                .target
+                                                                                .value,
+                                                                        )
+                                                                    }
+                                                                    className="h-3.5 w-3.5 accent-blue-600"
+                                                                />
+                                                                <span>
+                                                                    {
+                                                                        option.label
+                                                                    }
+                                                                </span>
+                                                            </label>
+                                                        );
+                                                    },
+                                                )}
+                                            </div>
                                         </div>
-                                    </div>
-                                );
-                            })}
+                                    );
+                                })}
+                            </div>
                         </div>
+                    ))}
+
+                    {/* Submit Button */}
+                    <div className="space-y-3">
+                        <button
+                            type="submit"
+                            disabled={submitting}
+                            className="w-full rounded-md bg-blue-600 px-6 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60 transition cursor-pointer"
+                        >
+                            {submitting
+                                ? "Submitting..."
+                                : "Submit & Email Evaluation to HR"}
+                        </button>
+
+                        {statusMessage && (
+                            <p className="text-center text-sm font-medium text-slate-700">
+                                {statusMessage}
+                            </p>
+                        )}
                     </div>
-                ))}
-
-                {/* Submit Button */}
-                <div className="space-y-3">
-                    <button
-                        type="submit"
-                        disabled={submitting}
-                        className="w-full rounded-md bg-blue-600 px-6 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60 transition cursor-pointer"
-                    >
-                        {submitting
-                            ? "Submitting..."
-                            : "Submit & Email Evaluation to HR"}
-                    </button>
-
-                    {statusMessage && (
-                        <p className="text-center text-sm font-medium text-slate-700">
-                            {statusMessage}
-                        </p>
-                    )}
-                </div>
-            </form>
-        </div>
-
-
-       </Modal>
-       </>
+                </form>
+            </Modal>
+        </>
     );
 }

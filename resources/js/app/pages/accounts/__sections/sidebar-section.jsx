@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Dialog, Transition } from "@headlessui/react";
 import { useDispatch, useSelector } from "react-redux";
 import { setSidebarOpen } from "@/app/redux/app-slice";
@@ -27,6 +27,10 @@ import { FaMoneyCheckAlt } from "react-icons/fa";
 import { FaMoneyBillWave } from "react-icons/fa6";
 import { FiPackage as PackageIcon } from "react-icons/fi";
 
+// Persists across Inertia page visits even if the sidebar remounts
+let savedSidebarScrollTop = 0;
+let savedOpenDropdowns = {};
+
 function classNames(...classes) {
     return classes.filter(Boolean).join(" ");
 }
@@ -38,6 +42,8 @@ export default function SidebarSection() {
     const dispatch = useDispatch();
     const { url } = usePage();
 
+    const desktopNavRef = useRef(null);
+
     const currentPathname = (url || window.location.pathname).split("?")[0];
     const path = currentPathname.split("/")[3];
     const subPath = currentPathname.split("/")[4];
@@ -45,29 +51,50 @@ export default function SidebarSection() {
     const locationId = data?.user?.account_employee?.location_id;
 
     const [openDropdowns, setOpenDropdowns] = useState(() => ({
-        "Performance Management": path === "performance_management",
-        "Talent Acquisition": path === "talent_acquisition",
-        "Human Resources": path === "human_resources",
+        ...savedOpenDropdowns,
+        ...(path === "performance_management"
+            ? { "Performance Management": true }
+            : {}),
+        ...(path === "talent_acquisition"
+            ? { "Talent Acquisition": true }
+            : {}),
+        ...(path === "human_resources" ? { "Human Resources": true } : {}),
     }));
 
     useEffect(() => {
-        setOpenDropdowns((prev) => ({
-            ...prev,
-            ...(path === "performance_management"
-                ? { "Performance Management": true }
-                : {}),
-            ...(path === "talent_acquisition"
-                ? { "Talent Acquisition": true }
-                : {}),
-            ...(path === "human_resources" ? { "Human Resources": true } : {}),
-        }));
+        setOpenDropdowns((prev) => {
+            const next = {
+                ...prev,
+                ...(path === "performance_management"
+                    ? { "Performance Management": true }
+                    : {}),
+                ...(path === "talent_acquisition"
+                    ? { "Talent Acquisition": true }
+                    : {}),
+                ...(path === "human_resources"
+                    ? { "Human Resources": true }
+                    : {}),
+            };
+            savedOpenDropdowns = next;
+            return next;
+        });
     }, [path]);
 
+    useLayoutEffect(() => {
+        if (desktopNavRef.current) {
+            desktopNavRef.current.scrollTop = savedSidebarScrollTop;
+        }
+    }, [url]);
+
     const toggleDropdown = (name) => {
-        setOpenDropdowns((prev) => ({
-            ...prev,
-            [name]: !prev[name],
-        }));
+        setOpenDropdowns((prev) => {
+            const next = {
+                ...prev,
+                [name]: !prev[name],
+            };
+            savedOpenDropdowns = next;
+            return next;
+        });
     };
 
     const closeSidebar = () => {
@@ -175,6 +202,22 @@ export default function SidebarSection() {
         {
             name: "COE Requests",
             href: `/accounts/${account_role}/human_resources/coe_requests?location_id=${locationId}`,
+        },
+        {
+            name: "PIP",
+            href: `/accounts/${account_role}/human_resources/pip?location_id=${locationId}`,
+        },
+        {
+            name: "Coaching",
+            href: `/accounts/${account_role}/human_resources/coaching?location_id=${locationId}`,
+        },
+        {
+            name: "Corrective Action",
+            href: `/accounts/${account_role}/human_resources/corrective_action?location_id=${locationId}`,
+        },
+        {
+            name: "Evaluation",
+            href: `/accounts/${account_role}/human_resources/evaluation?location_id=${locationId}`,
         },
     ].map((child) => ({
         ...child,
@@ -757,7 +800,13 @@ export default function SidebarSection() {
                 </div>
 
                 <div className="flex flex-col flex-1 overflow-hidden p-2.5">
-                    <nav className="flex-1 overflow-y-auto no-scrollbar">
+                    <nav
+                        ref={desktopNavRef}
+                        onScroll={(e) => {
+                            savedSidebarScrollTop = e.currentTarget.scrollTop;
+                        }}
+                        className="flex-1 overflow-y-auto no-scrollbar"
+                    >
                         <ul className="space-y-1.5">
                             {renderNavItems({ isMobile: false })}
                         </ul>
