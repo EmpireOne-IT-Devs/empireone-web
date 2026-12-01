@@ -109,7 +109,7 @@ export const STATUS_VARIANTS = {
     Rejected: "danger",
 };
 
-// Three-stage approval chain for item requests.
+// Three-stage approval chain for item requests. Mirrors config/item_request.php.
 export const APPROVAL_STEPS = [
     {
         key: "department_head",
@@ -118,12 +118,12 @@ export const APPROVAL_STEPS = [
     },
     {
         key: "asset_custodian",
-        label: "Asset Custodian",
-        description: "Checks stock availability and reserves the unit",
+        label: "Site Director",
+        description: "Reviews and endorses the request for the site",
     },
     {
         key: "general_manager",
-        label: "Admin / General Manager",
+        label: "Site IT Manager",
         description: "Final sign-off to release the item",
     },
 ];

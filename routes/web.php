@@ -6,6 +6,7 @@ use App\Http\Controllers\PMPipController;
 use App\Http\Controllers\PMReachController;
 use App\Http\Controllers\ProfileController;
 use App\Models\AssetInventory\AssetLiabilityForm;
+use App\Models\User;
 use App\Services\OnboardingAppsScriptMailer;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -92,9 +93,23 @@ Route::get('/privacy-policy', function () {
     return Inertia::render('accounts/privacy_policy/page');
 })->name('privacy-policy');
 
-Route::get('/asset-accountability/{liabilityForm}/acknowledge', function (AssetLiabilityForm $liabilityForm) {
-    return Inertia::render('acknowledgment/liability_form/page', ['id' => $liabilityForm->uuid]);
-})->whereUuid('liabilityForm')->middleware(['auth', 'can:acknowledge,liabilityForm'])
+Route::get('/asset-accountability/{liabilityForm}/acknowledge', function (Request $request, AssetLiabilityForm $liabilityForm) {
+    $user = $request->user();
+    if ($user->can('acknowledge', $liabilityForm)) {
+        return Inertia::render('acknowledgment/liability_form/page', ['id' => $liabilityForm->uuid]);
+    }
+    $isAssignee = (string) $liabilityForm->assignee_id === (string) $user->getKey();
+    // Paper records are never signed online. An assignee is only guided here when their email is unverified.
+    abort_if($liabilityForm->source === AssetLiabilityForm::SOURCE_PAPER || ($isAssignee && $user->hasVerifiedEmail()), 403);
+    $assignedEmail = $isAssignee ? null : User::whereKey($liabilityForm->assignee_id)->value('email');
+
+    return Inertia::render('acknowledgment/liability_form/wrong_account/page', [
+        'reason' => $isAssignee ? 'unverified' : 'wrong_account',
+        'assignedEmailHint' => $assignedEmail ? mb_substr($assignedEmail, 0, 1).'***'.strstr($assignedEmail, '@') : null,
+        'adminDetailUrl' => $user->can('viewAny', AssetLiabilityForm::class)
+            ? '/accounts/administrator/asset_inventory/liability_form/'.$liabilityForm->uuid : null,
+    ]);
+})->whereUuid('liabilityForm')->middleware('auth')
     ->name(AssetLiabilityForm::SIGNING_ROUTE);
 
 Route::get('/pm-pips/{pmPip}/acknowledge', [PMPipController::class, 'acknowledge'])

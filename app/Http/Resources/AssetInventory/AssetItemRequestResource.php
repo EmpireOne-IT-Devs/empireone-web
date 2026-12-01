@@ -3,6 +3,7 @@
 namespace App\Http\Resources\AssetInventory;
 
 use App\Models\AssetInventory\AssetItemRequest;
+use App\Models\AssetInventory\AssetLiabilityForm;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -30,6 +31,13 @@ class AssetItemRequestResource extends JsonResource
             'department' => $this->department,
             'priority' => $this->priority,
             'status' => $this->status,
+            'liabilityFormUuid' => $this->whenLoaded('liabilityForm', function () use ($request) {
+                $form = $this->liabilityForm;
+                $user = $request->user();
+
+                return $form && $form->status === AssetLiabilityForm::PENDING
+                    && ($user->can('acknowledge', $form) || $user->can('acknowledgeOnBehalf', $form)) ? $form->uuid : null;
+            }),
             'approvals' => $this->whenLoaded('steps', fn () => $this->steps->map(fn ($step) => [
                 'key' => $step->key,
                 'label' => $step->label,

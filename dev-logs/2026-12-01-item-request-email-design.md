@@ -1,0 +1,21 @@
+### Phase 1: Item request email design
+
+- **Timestamp:** 2026-12-01 22:53:18 +08:00
+- **Mode:** Agent
+- **Persona(s) Active:** Tech Lead, UI/UX, Backend, QA
+- **Files Modified/Created:**
+  - `resources/views/emails/asset_inventory/item-request.blade.php` — Match the purchase-request email layout, colors, summary, button and footer.
+  - `app/Jobs/SendAssetItemRequestEmail.php` — Supply the requester, asset, asset tag, priority and approval indicator to the template.
+  - `tests/Feature/AssetItemRequestTest.php` — Check rendered approval and outcome emails, escaped summary values and links.
+  - `dev-logs/2026-12-01-item-request-email-design.md` — Record this phase.
+- **Issues Encountered:** None.
+- **Resolution:** Existing recipients, authorization, subject, plain-text content, URL and delivery behavior remain unchanged. Outcome emails use a Request Update badge instead of Action Required.
+- **QA Checklist Result:**
+  - JavaScript purity: Not applicable; no JavaScript changed.
+  - Backend routes, Form Requests, policies, resources, migrations and service boundaries: No changes; no repository-wide audit performed.
+  - Frontend, Redux, navigation, layout, naming and reusable components: Not applicable; no frontend changes.
+  - Loading, confirmations, field validation and empty states: Not applicable; no interactive UI changes.
+  - Keyboard access, responsive layout and focus trapping: Not applicable to the unchanged application UI. Email layout is code-level only and requires email-client verification.
+  - Security: Recipient checks remain unchanged; Blade escapes dynamic data. No guarded commands or live emails were run.
+  - Validation: `php artisan test tests\Feature\AssetItemRequestTest.php` — 23 passed, 375 assertions. Changed PHP files passed syntax checks.
+- **Next Steps:** Send a test notification and verify its appearance in desktop and mobile email clients.

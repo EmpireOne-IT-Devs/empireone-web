@@ -26,7 +26,7 @@ class AssetLiabilityForm extends Model
     protected $fillable = [
         'uuid', 'item_request_id', 'assignee_id', 'employee_name', 'employee_number',
         'asset_tag', 'source', 'status', 'template_version', 'document', 'issue_date',
-        'acknowledged_by', 'printed_name', 'signature', 'acknowledged_at',
+        'acknowledged_by', 'printed_name', 'signature', 'acknowledged_at', 'acknowledged_on_behalf', 'acknowledgment_note',
         'voided_by', 'voided_at', 'void_reason', 'email_sent_at', 'paper_signed_date', 'recorded_by', 'paper_scan_path',
     ];
 
@@ -38,6 +38,7 @@ class AssetLiabilityForm extends Model
         'paper_signed_date' => 'date',
         'signature' => 'encrypted',
         'acknowledged_at' => 'datetime',
+        'acknowledged_on_behalf' => 'boolean',
         'voided_at' => 'datetime',
         'email_sent_at' => 'datetime',
     ];

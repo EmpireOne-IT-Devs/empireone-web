@@ -55,26 +55,49 @@ class AssetLiabilityFormService
 
                 return;
             }
-            try {
-                $this->dispatchEmail($form);
-            } catch (QueryException|RedisException|PredisException|AwsException|TransportExceptionInterface $exception) {
-                report($exception);
-            }
+            $pending = true;
+            app()->terminating(function () use ($form, &$pending) {
+                if (! $pending) {
+                    return;
+                }
+                $pending = false;
+                try {
+                    (new SendAssetLiabilityFormEmail($form->uuid))->handle();
+                } catch (QueryException|RedisException|PredisException|AwsException|TransportExceptionInterface $exception) {
+                    report($exception);
+                }
+            });
         });
     }
 
     public function acknowledge(AssetLiabilityForm $form, User $actor, string $templateVersion): AssetLiabilityForm
     {
-        Gate::forUser($actor)->authorize('acknowledge', $form);
+        return $this->recordAcknowledgment($form, $actor, $templateVersion, 'acknowledge');
+    }
+
+    public function acknowledgeOnBehalf(AssetLiabilityForm $form, User $actor, string $templateVersion, string $note): AssetLiabilityForm
+    {
+        return $this->recordAcknowledgment($form, $actor, $templateVersion, 'acknowledgeOnBehalf', $note);
+    }
+
+    private function recordAcknowledgment(
+        AssetLiabilityForm $form, User $actor, string $templateVersion, string $ability, ?string $note = null,
+    ): AssetLiabilityForm {
+        Gate::forUser($actor)->authorize($ability, $form);
+        if ($ability === 'acknowledgeOnBehalf') {
+            abort_unless($form->getConnection()->getSchemaBuilder()->hasColumns($form->getTable(), [
+                'acknowledged_on_behalf', 'acknowledgment_note',
+            ]), 409, 'Acknowledgment on behalf is unavailable until the liability database update is applied. Ask your administrator to run the pending migration, then reload this form.');
+        }
         $request = $form->itemRequest()->first();
         abort_unless($request, 409, 'This form is not linked to an item request.');
 
-        return DB::transaction(function () use ($form, $actor, $templateVersion, $request) {
+        return DB::transaction(function () use ($form, $actor, $templateVersion, $request, $ability, $note) {
             // Creation locks inventory before looking up its reservation. Use the same order here.
             $asset = AssetItemRequest::availableAssets($request->asset_type)->lockForUpdate()->find($request->asset_id);
             $itemRequest = AssetItemRequest::lockForUpdate()->findOrFail($request->getKey());
             $locked = AssetLiabilityForm::lockForUpdate()->findOrFail($form->getKey());
-            Gate::forUser($actor)->authorize('acknowledge', $locked);
+            Gate::forUser($actor)->authorize($ability, $locked);
             if ($locked->status === AssetLiabilityForm::ACKNOWLEDGED) {
                 return $locked;
             }
@@ -89,16 +112,23 @@ class AssetLiabilityFormService
             abort_unless($asset && $storedItem === $currentItem,
                 409, 'The reserved asset has changed. Contact the asset custodian.');
 
-            $employee = $this->employeeProfile($actor->getKey(), $locked->employee_number);
-            $signature = $employee?->signature;
+            // The recipient signs with their own profile. A confirming admin signs with theirs, never the recipient's.
+            $onBehalf = $ability === 'acknowledgeOnBehalf';
+            $signature = $this->employeeProfile($actor->getKey(), $onBehalf ? null : $locked->employee_number)?->signature;
             if (! $this->isPngSignature($signature)) {
                 throw ValidationException::withMessages([
-                    'signature' => 'A valid signature is required in your employee profile before acknowledging.',
+                    'signature' => $onBehalf
+                        ? 'Your own employee profile needs a saved signature before you can acknowledge on behalf of an employee. The assigned employee\'s profile is not used.'
+                        : 'A valid signature is required in your employee profile before acknowledging.',
                 ]);
             }
 
             match ($itemRequest->asset_type) {
-                'devices', 'monitors' => $asset->update(['availability' => 'Assigned', 'issued_to' => $locked->employee_name]),
+                'devices', 'monitors' => $asset->update([
+                    'availability' => 'Assigned',
+                    'issued_to' => $locked->employee_name,
+                    'received_by' => $locked->employee_name,
+                ]),
                 'other_assets' => $asset->update(['assigned_to' => $locked->employee_name]),
                 'parts', 'peripherals' => $asset->decrement('quantity'),
             };
@@ -108,9 +138,10 @@ class AssetLiabilityFormService
                 'status' => AssetLiabilityForm::ACKNOWLEDGED,
                 'issue_date' => $now->toDateString(),
                 'acknowledged_by' => $actor->getKey(),
-                'printed_name' => $locked->employee_name,
+                'printed_name' => $onBehalf ? $actor->name : $locked->employee_name,
                 'signature' => $signature,
                 'acknowledged_at' => $now,
+                ...($onBehalf ? ['acknowledged_on_behalf' => true, 'acknowledgment_note' => $note] : []),
             ]);
 
             return $locked;
@@ -144,12 +175,14 @@ class AssetLiabilityFormService
         $recipient = User::find($form->assignee_id);
         abort_unless($recipient && Gate::forUser($recipient)->allows('acknowledge', $form),
             409, 'The assigned employee does not have a verified account.');
-        $this->dispatchEmail($form);
+        abort_unless((new SendAssetLiabilityFormEmail($form->uuid))->handle(),
+            409, 'The acknowledgment email could not be sent. Please reload and try again.');
     }
 
-    private function employeeProfile(int $userId, string $employeeNumber): ?AccountEmployee
+    private function employeeProfile(int $userId, ?string $employeeNumber): ?AccountEmployee
     {
-        return AccountEmployee::where('user_id', $userId)->where('employee_id', $employeeNumber)
+        return AccountEmployee::where('user_id', $userId)
+            ->when($employeeNumber !== null, fn ($profiles) => $profiles->where('employee_id', $employeeNumber))
             ->whereIn('status', ['Regular', 'Probationary', 'Extended Probationary', 'Contractual'])
             ->whereNull('employment_status')->latest('id')->first();
     }
@@ -187,10 +220,5 @@ class AssetLiabilityFormService
 
         return $bytes !== false && str_starts_with($bytes, "\x89PNG\r\n\x1a\n")
             && (@getimagesizefromstring($bytes)[2] ?? null) === IMAGETYPE_PNG;
-    }
-
-    private function dispatchEmail(AssetLiabilityForm $form): void
-    {
-        SendAssetLiabilityFormEmail::dispatch($form->uuid);
     }
 }
