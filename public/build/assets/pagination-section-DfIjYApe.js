@@ -1,1 +1,0 @@
-import{b as a,j as t}from"./app-cTOovC01.js";import{P as n}from"./pagination-DJSNN4Y9.js";import"./iconBase-5pQp_qDn.js";function m(){const{change_forms:o}=a(r=>r.human_resources);return t.jsx(t.Fragment,{children:t.jsx(n,{data:o})})}export{m as default};

@@ -427,7 +427,11 @@ export default function ProgressReportSection({
                     {/* 1. Employee Signature Block */}
                     <div>
                         <div className="border-b border-black pb-1 min-h-[50px] flex flex-col items-center justify-end relative">
-                            {isEmployeeFinalSigned &&
+                            {Number(user?.id) === Number(pip?.user_id) &&
+                            isHrFinalSigned &&
+                            isOperationsManagerFinalSigned &&
+                            isSupervisorFinalSigned &&
+                            isEmployeeFinalSigned &&
                             pip?.employee?.signature ? (
                                 <img
                                     src={pip.employee.signature}
@@ -453,7 +457,7 @@ export default function ProgressReportSection({
                             </span>
                         </div>
                         <span className="text-[10px] block mt-1 font-semibold text-slate-700">
-                           Employee Name and Signature
+                            Employee Name and Signature
                         </span>
                     </div>
 

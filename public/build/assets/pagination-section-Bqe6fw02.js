@@ -1,1 +1,0 @@
-import{b as r,j as o}from"./app-cTOovC01.js";import{P as s}from"./pagination-DJSNN4Y9.js";import"./iconBase-5pQp_qDn.js";function m(){const{job_offers:t}=r(n=>n.job_postings);return o.jsx(o.Fragment,{children:o.jsx(s,{data:t})})}export{m as default};

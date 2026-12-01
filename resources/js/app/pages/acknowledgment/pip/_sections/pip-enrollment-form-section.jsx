@@ -35,7 +35,7 @@ export default function PerformanceImprovementPlanPage() {
     const user = pageProps?.auth?.user;
     const { pip } = useSelector((state) => state.human_resources);
 
-    console.log("pippip", pip);
+    console.log("pippip", user);
 
     // Initialize Inertia useForm using numeric is_passed (1 or 0)
     const { data, setData, put, processing, errors } = useForm({
