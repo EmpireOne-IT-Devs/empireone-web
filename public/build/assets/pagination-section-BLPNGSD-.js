@@ -1,1 +1,0 @@
-import{b as i,j as a}from"./app-5HnO2zMG.js";import{P as o}from"./pagination-B8Px00CB.js";import"./iconBase-Cy1aqD8M.js";function c({onPageChange:n}){const{adminEStoreStockMeta:t}=i(e=>e.engagement);return!t||t.last_page<=1?null:a.jsx("div",{className:"pagination-section",children:a.jsx(o,{data:t,onPageChange:n})})}export{c as default};

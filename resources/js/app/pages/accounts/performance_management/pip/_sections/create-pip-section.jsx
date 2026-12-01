@@ -162,6 +162,9 @@ export default function CreatePIPSection() {
         try {
             await create_pip_service({
                 ...formData,
+                pip_end_date: moment(formData.pip_start_date || undefined)
+                    .add(30, "days")
+                    .format("YYYY-MM-DD"), // e.g. "2026-08-09"
                 user_id: selectedUser?.user_id,
             });
             await store.dispatch(get_pip_thunk());
@@ -344,15 +347,6 @@ export default function CreatePIPSection() {
                                     required: "Start Date is required",
                                 })}
                                 error={errors.pip_start_date?.message}
-                            />
-                            <Input
-                                label="PIP End Date *"
-                                type="date"
-                                min={todayDate}
-                                {...register("pip_end_date", {
-                                    required: "End Date is required",
-                                })}
-                                error={errors.pip_end_date?.message}
                             />
                             <Select
                                 label="Current PIP Cycle *"

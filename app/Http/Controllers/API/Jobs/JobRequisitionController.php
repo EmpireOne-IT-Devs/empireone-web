@@ -158,44 +158,14 @@ class JobRequisitionController extends Controller
     {
         $search = $request->query('search');
         $status = $request->query('status');
+        $perPage = $request->query('per_page', 10);
 
-        // 1. Create a base query that filters out expired requisitions at the database level
+        // 1. Create a base query
         $unexpiredQuery = JobRequisition::when($request->filled('location_id') && $request->location_id !== '0', function ($query) use ($request) {
             $query->where('location_id', $request->location_id);
-        })
-            ->where(function ($query) {
-                $query->whereNull('created_at') // Retain records with no creation date
-                    ->orWhere(function ($q) {
-                        $q->where(function ($sub) {
-                            $sub->whereIn(DB::raw('LOWER(position_level)'), ['agent', 'rank and file'])
-                                ->where('created_at', '>=', Carbon::now()->subWeeks(3));
-                        })
-                            ->orWhere(function ($sub) {
-                                $sub->where(DB::raw('LOWER(position_level)'), 'supervisor')
-                                    ->where('created_at', '>=', Carbon::now()->subWeeks(5));
-                            })
-                            ->orWhere(function ($sub) {
-                                $sub->where(DB::raw('LOWER(position_level)'), 'manager')
-                                    ->where('created_at', '>=', Carbon::now()->subMonths(2));
-                            })
-                            ->orWhere(function ($sub) {
-                                $sub->whereIn(DB::raw('LOWER(position_level)'), ['director', 'executive'])
-                                    ->where('created_at', '>=', Carbon::now()->subMonths(3));
-                            })
-                            ->orWhere(function ($sub) {
-                                // Default fallback: keep if level doesn't match above, or is null
-                                $sub->whereNotIn(DB::raw('LOWER(position_level)'), [
-                                    'agent',
-                                    'rank and file',
-                                    'supervisor',
-                                    'manager',
-                                    'director',
-                                    'executive'
-                                ])->orWhereNull('position_level');
-                            });
-                    });
-            });
-        // 2. Calculate stats using cloned instances of the base query (so we don't mutate it)
+        });
+
+        // 2. Calculate stats using cloned instances of the base query
         $stats = [
             'total'       => (clone $unexpiredQuery)->count(),
             'pending'     => (clone $unexpiredQuery)->where('status', 'Pending')->count(),
@@ -204,7 +174,7 @@ class JobRequisitionController extends Controller
             'declined'    => (clone $unexpiredQuery)->where('status', 'Declined')->count(),
         ];
 
-        // 3. Build the query for the table (Filtered Data)
+        // 3. Build the paginated query for the table
         $nonExpiredRequisitions = (clone $unexpiredQuery)
             ->with([
                 'department',
@@ -234,7 +204,7 @@ class JobRequisitionController extends Controller
                 $q->where('status', $status);
             })
             ->orderBy('id', 'desc')
-            ->get();
+            ->paginate($perPage);
 
         $users = User::where('role', 1)->get();
         $access = AccountAccess::where('type', 'Job Requisition Approval')->get();

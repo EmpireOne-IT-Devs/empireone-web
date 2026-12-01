@@ -11,6 +11,7 @@ import CreateJobRequisition from "./_sections/create-requisition-section";
 import { usePage } from "@inertiajs/react";
 import { get_job_interviewer_schedule_thunk } from "@/app/redux/app-thunk";
 import Loading from "@/app/_components/loading-page";
+import PaginationSection from "./_sections/pagination-section";
 
 export default function Page() {
     const { url } = usePage();
@@ -46,6 +47,7 @@ export default function Page() {
                         <SearchSection />
                         <JobRequisitionCardSection />
                         <CreateJobRequisition autoOpen={autoOpen} hideButton />
+                        <PaginationSection />
                     </div>
                 )}
             </JobPostingLayout>
