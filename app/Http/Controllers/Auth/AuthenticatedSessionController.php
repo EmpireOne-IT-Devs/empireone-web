@@ -33,16 +33,16 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        // if (app()->isLocal()) {
-        //     return Inertia::location(
-        //         redirect()->intended(route('dashboard', absolute: false))
-        //     );
-        // }
+        if (app()->isLocal()) {
+            return Inertia::location(
+                redirect()->intended(route('dashboard', absolute: false))
+            );
+        }
 
         $role = (int) $request->user()->role;
 
         if ($role === 3) {
-            return Inertia::location(env('CAREERS_URL', 'https://careers.empireonecx.com'));
+            return Inertia::location(env('CAREERS_URL', 'https://careers.empireonecx.com/accounts/applicant/dashboard'));
         }
 
         if (in_array($role, [1, 2], true)) {
