@@ -30,6 +30,7 @@ class JobRequisitionController extends Controller
     {
         $search = $request->query('search');
         $status = $request->query('status');
+        $perPage = $request->query('per_page', 10);
         $userId = Auth::id();
 
         // 1. Create a reusable closure to group the user access logic safely.
@@ -60,7 +61,7 @@ class JobRequisitionController extends Controller
             'declined'    => $statusCounts->get('Declined', 0),
         ];
 
-        // 4. Fetch Requisitions using the scope and search filters
+        // 4. Fetch paginated Requisitions using the scope and search filters
         $jobRequisitions = JobRequisition::where($userAccessScope)
             ->with(['department', 'location', 'logs', 'user', 'job_posting', 'account', 'recruiter', 'approver1', 'approver2', 'approver3'])
             ->when($search, function ($q) use ($search) {
@@ -80,7 +81,7 @@ class JobRequisitionController extends Controller
                 $q->where('status', $status);
             })
             ->orderBy('id', 'desc')
-            ->get();
+            ->paginate($perPage);
 
         $users = User::where('role', 1)->get();
 

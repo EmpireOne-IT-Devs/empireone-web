@@ -10,7 +10,7 @@ export default function JobRequisitionCardSection() {
     );
 
     const [open, setOpen] = useState(false);
-
+console.log('job_requisitions',job_requisitions)
     if (loading) {
         return (
             <div className="flex justify-center items-center py-12">
@@ -21,7 +21,7 @@ export default function JobRequisitionCardSection() {
         );
     }
 
-    if (!job_requisitions || job_requisitions?.data.length === 0) {
+    if (!job_requisitions?.data || job_requisitions?.data?.length === 0) {
         return (
             <div className="flex justify-center items-center py-12">
                 <div className="text-gray-500 bg-gray-50 px-6 py-4 rounded-lg">
@@ -34,7 +34,7 @@ export default function JobRequisitionCardSection() {
     return (
         <>
             <div className="flex flex-col gap-4 w-full">
-                {job_requisitions?.data.map((job) => (
+                {job_requisitions?.data?.map((job) => (
                     <Card
                         key={job.id}
                         className="border shadow-sm rounded-xl p-4 sm:p-6 bg-white transition-shadow hover:shadow-md"

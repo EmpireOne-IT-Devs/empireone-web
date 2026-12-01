@@ -7,6 +7,7 @@ import { get_job_interviewer_schedule_thunk } from '@/app/redux/app-thunk';
 import HeaderSection from './_sections/header-section';
 import JobRequisitionCardSection from '../_administrator/talent_acquisition/job_requisition/_sections/job-requisition-card-section';
 import CardSection from '../_administrator/talent_acquisition/job_requisition/_sections/card-section';
+import PaginationSection from './_sections/pagination-section';
 
 export default function Page() {
 
@@ -21,7 +22,9 @@ export default function Page() {
                 <HeaderSection />
                 <CreateJobRequisition />
                 <CardSection />
+
                 <JobRequisitionCardSection />
+                <PaginationSection />
             </div>
         </Layout>
     )
