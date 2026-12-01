@@ -12,6 +12,7 @@ import {
 } from "@/app/redux/asset-item-request-thunk";
 import HeaderSection from "./sections/header-section";
 import ItemReqFlowSection from "./sections/item-req-flow-section";
+import LiabilityAcknowledgmentSection from "./sections/liability-acknowledgment-section";
 
 const LIST_PATH = "/accounts/administrator/asset_inventory/item_request";
 
@@ -75,6 +76,18 @@ export default function Page() {
     const isCurrentRequest = detail.uuid === uuid;
     const request = isCurrentRequest ? detail.request : null;
 
+    const handleAcknowledged = ({ onBehalf }) => {
+        dispatch(setAlert({
+            open: true,
+            type: "success",
+            title: "Acknowledgment saved",
+            message: onBehalf
+                ? "The acknowledgment was recorded on the employee's behalf and the item request is being refreshed."
+                : "Your receipt was recorded and the item request is being refreshed.",
+        }));
+        setRetry((value) => value + 1);
+    };
+
     return (
         <Layout>
             <AssetInventory>
@@ -85,6 +98,13 @@ export default function Page() {
                         <>
                             <HeaderSection request={request} />
                             <ItemReqFlowSection key={uuid} request={request} onDecision={handleDecision} />
+                            {request.liabilityFormUuid ? (
+                                <LiabilityAcknowledgmentSection key={request.liabilityFormUuid} uuid={request.liabilityFormUuid} onAcknowledged={handleAcknowledged} />
+                            ) : request.status === "Approved" && (
+                                <p className="rounded-xl border border-gray-200 bg-white p-5 text-sm text-gray-600">
+                                    Awaiting acknowledgment by the verified assigned recipient. The asset is issued after they confirm receipt.
+                                </p>
+                            )}
                         </>
                     ) : [403, 404].includes(detail.error?.status) ? (
                         <NotFound message={detail.error?.message} />

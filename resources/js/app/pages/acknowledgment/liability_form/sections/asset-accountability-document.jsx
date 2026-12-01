@@ -8,7 +8,7 @@ export function AssetAccountabilityDocument({ form }) {
     return (
         <article className="space-y-6 rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-800 sm:p-6 lg:p-8">
             <header className="space-y-3 text-center">
-                <img src="/images/eo-full-logo.png" alt="EmpireOneCX" className="mx-auto h-12 w-auto object-contain" />
+                <img src="/images/E1CXlogo-sidebar.png" alt="EmpireOneCX" className="mx-auto h-12 w-auto object-contain" />
                 <h2 className="text-lg font-bold text-gray-900">{document.title}</h2>
                 <p className="text-gray-500">{form.id}</p>
                 {form.source === "paper" && (
@@ -67,8 +67,16 @@ export function AssetAccountabilityDocument({ form }) {
                         </div>
                         <div className="min-w-0 sm:row-span-2 sm:grid sm:grid-rows-subgrid">
                             <div className="self-end">
-                                <img src={form.signature} alt="Recorded employee signature" className="h-14 w-full object-contain object-left" />
-                                <p className="break-words">{form.printedName}</p>
+                                <img
+                                    src={form.signature}
+                                    alt={form.acknowledgedOnBehalf ? "Recorded signature of the confirming user" : "Recorded employee signature"}
+                                    className="h-14 w-full object-contain object-left"
+                                />
+                                <p className="break-words">
+                                    {form.acknowledgedOnBehalf
+                                        ? `Acknowledged on behalf of ${form.employeeName} by ${form.printedName}`
+                                        : form.printedName}
+                                </p>
                             </div>
                             <p className="border-t border-gray-300 pt-1 text-xs">{document.signatureLabel}</p>
                         </div>

@@ -197,6 +197,7 @@ Route::prefix('')->middleware(['auth:sanctum'])->group(function () {
             Route::post('/paper', [AssetLiabilityFormController::class, 'storePaper'])->name('paper.store');
             Route::get('/{liabilityForm}', [AssetLiabilityFormController::class, 'show'])->whereUuid('liabilityForm')->name('show');
             Route::post('/{liabilityForm}/acknowledge', [AssetLiabilityFormController::class, 'acknowledge'])->whereUuid('liabilityForm')->name('acknowledge');
+            Route::post('/{liabilityForm}/acknowledge-on-behalf', [AssetLiabilityFormController::class, 'acknowledgeOnBehalf'])->whereUuid('liabilityForm')->name('acknowledge-on-behalf');
             Route::post('/{liabilityForm}/void', [AssetLiabilityFormController::class, 'void'])->whereUuid('liabilityForm')->name('void');
             Route::post('/{liabilityForm}/resend', [AssetLiabilityFormController::class, 'resend'])->whereUuid('liabilityForm')
                 ->middleware('throttle:5,1')->name('resend');

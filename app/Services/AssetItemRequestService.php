@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -113,7 +112,7 @@ class AssetItemRequestService
                     'assigned_user_id' => $approvers[$position - 1]->getKey(),
                 ]);
             }
-            $this->queueEmail($request, array_key_first($steps));
+            $this->scheduleEmail($request, array_key_first($steps));
 
             return $request->load('steps');
         }, 3), 0, fn ($error) => $error instanceof UniqueConstraintViolationException);
@@ -142,12 +141,12 @@ class AssetItemRequestService
                 'status' => AssetItemRequest::REJECTED, 'reservation_active' => null,
             ]);
             if ($next && $approve) {
-                $this->queueEmail($locked, $next->key);
+                $this->scheduleEmail($locked, $next->key);
             } elseif (! $approve) {
-                $this->queueEmail($locked, null);
+                $this->scheduleEmail($locked, null);
             } else {
                 $this->liabilityForms->createForApprovedRequest($locked);
-                $this->queueEmail($locked, null);
+                $this->scheduleEmail($locked, null);
             }
 
             return $locked->load('steps');
@@ -215,15 +214,22 @@ class AssetItemRequestService
         };
     }
 
-    private function queueEmail(AssetItemRequest $request, ?string $step): void
+    private function scheduleEmail(AssetItemRequest $request, ?string $step): void
     {
         $job = new SendAssetItemRequestEmail($request->uuid, $request->status, $step);
         DB::afterCommit(function () use ($job) {
-            try {
-                Bus::dispatch($job);
-            } catch (QueryException|RedisException|PredisException|AwsException|TransportExceptionInterface $exception) {
-                report($exception);
-            }
+            $pending = true;
+            app()->terminating(function () use ($job, &$pending) {
+                if (! $pending) {
+                    return;
+                }
+                $pending = false;
+                try {
+                    $job->handle();
+                } catch (QueryException|RedisException|PredisException|AwsException|TransportExceptionInterface $exception) {
+                    report($exception);
+                }
+            });
         });
     }
 }

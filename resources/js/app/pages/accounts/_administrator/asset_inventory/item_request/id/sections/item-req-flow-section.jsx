@@ -102,7 +102,7 @@ export default function ItemReqFlowSection({ request, onDecision }) {
                             {request.assigneeId}
                         </Field>
                         <Field icon={FiMail} label="Email">
-                            {request.requesterEmail}
+                            {request.assigneeEmail}
                         </Field>
                         <Field icon={FiBriefcase} label="Department">
                             {request.department}

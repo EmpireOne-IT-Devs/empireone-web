@@ -75,7 +75,11 @@ export function LiabilityPdf({ form, logo }) {
                             </View>
                             <View style={styles.signBlock}>
                                 {form.signature && <Image src={form.signature} style={styles.signature} />}
-                                <Text>{form.source === "paper" ? "See signed original" : (form.printedName ?? " ")}</Text>
+                                <Text>
+                                    {form.source === "paper" ? "See signed original"
+                                        : form.acknowledgedOnBehalf ? `Acknowledged on behalf of ${form.employeeName} by ${form.printedName}`
+                                        : (form.printedName ?? " ")}
+                                </Text>
                                 <Text style={styles.signLabel}>{document.signatureLabel}</Text>
                             </View>
                         </View>

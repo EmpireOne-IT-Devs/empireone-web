@@ -1,0 +1,102 @@
+### Phase 1: Sign in with the assigned account before acknowledging
+
+- **Timestamp:** 2026-12-01 23:44:35 +08:00
+- **Mode:** Agent
+- **Persona(s) Active:** 🏗️ Tech Lead + ⚙️ Backend + 🖥️ Frontend + 🎨 Designer + 🧪 QA
+- **Files Modified/Created:**
+  - `routes/web.php` — The acknowledgment link keeps `auth` and no longer returns 403 for a different signed-in account. It renders the signing page for the verified assigned recipient and a guidance page otherwise.
+  - `resources/js/app/pages/acknowledgment/liability_form/wrong_account/page.jsx` — New page for the wrong-account and unverified-email cases, with "Sign out and switch account".
+  - `tests/Feature/AssetItemRequestTest.php` — Cover the wrong-account (admin and employee), unverified-assignee, correct-account and paper-record cases.
+  - `dev-logs/2026-12-01-liability-on-behalf-acknowledgment.md` — This log.
+- **Issues Encountered:**
+  - The existing logout answers with a full-page redirect to the login page, so a normal Inertia success callback never runs and the login page would not know to return to the form.
+  - The first shared browser page closed before it could be inspected.
+- **Resolution:**
+  - The page reopens the form link from the request's finish callback, which replaces the pending login navigation. As a signed-out visitor the link then goes through the existing `auth` redirect, which stores the form as the place to return to after login.
+  - Opened a new browser page for verification.
+- **Behaviour kept:** The acknowledgment API and `AssetLiabilityFormPolicy` are unchanged, so only the verified assigned recipient can sign. Paper records still return 403 on this link. The guidance page shows no form content; it shows the signed-in email and a masked hint of the assigned email.
+- **QA Checklist Result:**
+  - JavaScript purity: ✅
+  - Backend: `web.php` renders Inertia pages only ✅ (403 kept for paper records); `api.php` unchanged ✅; existing Policy reused ✅; Form Request, Resource, migration and Service items not applicable (no new endpoint or schema).
+  - Frontend: no direct API calls; logout uses the same Inertia post as the top bar ✅; `<Link>` for internal links ✅; accounts layout applied ✅; `button.jsx` reused, no new primitive ✅; `page.jsx` in a snake_case folder ✅; thunk, slice, store and 422 items not applicable.
+  - UI/UX: loading state on sign-out ✅; responsive classes at `sm`, `md`, `lg` — Code-level ✅, requires browser verification; keyboard access — Code-level ✅, requires browser verification; confirmation modal, inline validation, empty list and focus trap not applicable.
+  - Security: `auth` kept ✅; UUID in the URL ✅; no guarded terminal commands run ✅.
+  - Tests: item request feature suite passed, 25 tests, 457 assertions. PHP lint and JSX transform passed.
+  - Browser: the guidance page rendered for a pending form opened by a different signed-in account. The sign-out step was checked with the logout request simulated, so the shared session was not signed out: the login navigation was replaced and the browser returned to the form link. A real sign-out followed by a real login as the assigned employee still requires browser verification.
+- **Next Steps:** Phase 2 — "Acknowledge on behalf" for the requester and admins, using the confirming user's own signature and a required note. Awaiting approval.
+
+### Phase 2: On-behalf acknowledgment and recovery from missing migration
+
+- **Timestamp:** 2026-12-01 23:58:54 +08:00
+- **Mode:** Agent
+- **Persona(s) Active:** Tech Lead + Backend + Frontend + Designer + QA
+- **Files Modified/Created:**
+  - `database/migrations/2026_12_02_000000_add_on_behalf_to_asset_liability_forms.php` — Add reversible on-behalf attribution and audit-note columns.
+  - `app/Models/AssetInventory/AssetLiabilityForm.php` — Store and cast the new attributes.
+  - `app/Policies/AssetLiabilityFormPolicy.php` — Permit verified admins to acknowledge for another assigned employee, never impersonating them.
+  - `app/Http/Requests/AssetInventory/AcknowledgeAssetLiabilityFormOnBehalf.php` — Validate acceptance, template version and mandatory explanatory note.
+  - `app/Services/AssetLiabilityFormService.php` — Share issuance safeguards, use the confirming admin's own stored signature, record attribution and reject missing schema before inventory/request writes.
+  - `app/Http/Controllers/API/AssetInventory/AssetLiabilityFormController.php` — Delegate the new action to the service.
+  - `app/Http/Resources/AssetInventory/AssetLiabilityFormResource.php` — Expose capabilities and honest attribution; restrict the audit note to admins.
+  - `app/Http/Resources/AssetInventory/AssetItemRequestResource.php` — Expose the pending form UUID to eligible recipient or on-behalf signer.
+  - `routes/api.php` — Add the authorized on-behalf POST action.
+  - `resources/js/app/pages/acknowledgment/liability_form/sections/on-behalf-acknowledgment-controls.jsx` — Reuse existing button, checkbox, confirmation and textarea primitives for the explicit confirmation and note.
+  - `resources/js/app/pages/acknowledgment/liability_form/sections/asset-accountability-document.jsx` — Display the actual confirmer and on-behalf attribution.
+  - `resources/js/app/pages/acknowledgment/liability_form/sections/liability-pdf.jsx` — Preserve that attribution in the PDF.
+  - `resources/js/app/pages/acknowledgment/liability_form/page.jsx` — Recognize on-behalf completion.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/liability_form/id/sections/detail-section.jsx` — Add eligible admin controls and audit information.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/item_request/id/sections/liability-acknowledgment-section.jsx` — Offer the appropriate acknowledgment path.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/item_request/id/page.jsx` — Refresh request status and distinguish on-behalf success.
+  - `tests/Feature/AssetItemRequestTest.php` — Cover authorization, own-signature requirements, mandatory note, attribution, idempotency and missing-schema refusal without data changes.
+- **Issues Encountered:**
+  - A real on-behalf submission occurred before the new migration was applied. The missing column caused the form update to fail after inventory/request updates.
+  - Local asset tables use MyISAM, so the existing transaction could not roll back those earlier writes. One affected form/request pair was identified.
+  - The assigned employee has not finished profile setup. On-behalf acknowledgment must use the confirming admin's profile/signature, not require the assignee's signature.
+  - Earlier browser error simulations shared the user's active tab and caused confusion. No further shared-tab interception or real acknowledgment was performed during recovery.
+  - The first missing-schema regression assertion compared a newly created model's partial attributes with a fully refreshed database record. Refreshing the baseline resolved this test-fixture mismatch.
+- **Resolution:**
+  - Added an actionable HTTP 409 schema preflight before any acknowledgment writes.
+  - The user ran the migration; a read-only check confirmed both columns exist.
+  - After approval, repaired only IR-202612-0006 / form UUID `7a40ccc1-6adf-4dd4-8b4a-8c80605cd0ff`. Explicit table locks and exact state/timestamp checks protected the MyISAM repair. The linked part was resolved through the request, not selected independently.
+  - Restored request status to Approved with its active reservation and restored linked part stock from 0 to 1. Left the form pending and unsigned. Verified the persisted result from a fresh database connection.
+  - Clarified that the admin needs their own eligible employee profile and valid stored PNG signature. The assignee's incomplete profile does not block this path.
+- **QA Checklist Result (changed scope):**
+  - JavaScript purity: Pass; all affected frontend files remain JavaScript/JSX.
+  - Backend routing: Pass; new action is in `api.php`; no additional web-route change in this phase.
+  - Form Request for new POST: Pass.
+  - Policy protecting new action: Pass; verified admin, another recipient, non-paper form.
+  - Eloquent Resource for response: Pass.
+  - Reversible migration: Pass; `down()` exercised by the missing-schema regression; `up()` exercised by each test setup.
+  - Service for business logic: Pass.
+  - Axios service isolation: Pass; existing liability action service reused.
+  - Thunk orchestration and slice dispatch: Pass; existing generic action path reused.
+  - Field-level 422 errors: Pass for note and acceptance; signature error is visible in the confirmation.
+  - Internal Inertia links: Pass; no new raw internal anchor.
+  - Authenticated persistent layout: Pass; existing detail pages retained.
+  - Stateless reusable primitives: Pass; no Redux/API logic added to `_components`.
+  - Existing primitives checked/reused: Pass.
+  - Component export naming: Pass; PascalCase exports with existing kebab-case filenames.
+  - Slice/thunk/service filenames: Not applicable; none added.
+  - Thunk/service function naming: Not applicable; existing generic functions reused.
+  - Route entry filenames: Pass; existing `page.jsx` entries retained.
+  - Slice registration: Not applicable; no new slice.
+  - Network loading state: Pass; action busy/loading and duplicate-submit protection retained.
+  - Irreversible action confirmation: Pass; explicit acceptance plus explanatory note before submission.
+  - Inline 422 validation: Pass.
+  - Empty list/table CTA: Not applicable; no new list/table.
+  - Keyboard access: Code-level pass — requires browser verification.
+  - Responsive layout: Code-level pass using existing detail/modal layouts — requires browser verification.
+  - Modal focus trap and Escape: Code-level pass through reused Confirmation — requires browser verification.
+  - Sanctum/credentials: Pass; existing authenticated action path retained.
+  - No raw API arrays: Pass; existing Resource response retained.
+  - UUID routing: Pass.
+  - Guarded commands: Pass; no git/build/dev/destructive commands or live migrations run by the assistant. The user ran the migration; the specific data repair was approved.
+  - Feature suite: Pass, 27 tests / 516 assertions.
+  - PHP syntax: Pass for nine affected backend/test files.
+  - JSX transformation: Pass for seven affected JSX files.
+  - PHP language-server diagnostics: Existing Eloquent inference and dependency warnings remain outside the schema guard; no diagnostic reported on the added guard. This is not a project-wide clean-diagnostics claim.
+- **Remaining Limitations:**
+  - MyISAM still cannot provide transactional rollback or normal row-lock concurrency guarantees. The new guard prevents this specific missing-column failure; it is not a general atomicity fix. Engine conversion requires a separately approved phase.
+  - Real logout/login, final browser accessibility/responsiveness and a successful live acknowledgment remain user verification steps. No real acknowledgment was submitted as a test.
+  - No production database engine or production deployment was verified.
+- **Next Steps:** Reload the affected form and let the authorized user acknowledge. Admin on-behalf confirmation requires the admin's own saved signature and a note. No engine conversion or additional phase started.

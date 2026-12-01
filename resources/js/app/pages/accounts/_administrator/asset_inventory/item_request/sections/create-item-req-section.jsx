@@ -9,7 +9,7 @@ import Select from "@/app/_components/select";
 import TextArea from "@/app/_components/textarea";
 import Button from "@/app/_components/button";
 import { search_asset_item_request_lookups_thunk } from "@/app/redux/asset-item-request-thunk";
-import { ASSET_TYPES, PRIORITIES, REQUEST_TYPES, toOptions } from "./item-request-helpers";
+import { APPROVAL_STEPS, ASSET_TYPES, PRIORITIES, REQUEST_TYPES, toOptions } from "./item-request-helpers";
 
 const DEFAULT_VALUES = {
     assetType: "",
@@ -41,7 +41,7 @@ function useLookupSearch(isOpen, query, key, dispatch) {
     return () => setRetry((value) => value + 1);
 }
 
-function LookupField({ name, label, query, setQuery, selected, onSelect, options, loading, error, fieldError, onRetry }) {
+function LookupField({ name, label, hint, query, setQuery, selected, onSelect, options, loading, error, fieldError, onRetry }) {
     const [isOpen, setIsOpen] = useState(false);
     const containerRef = useRef(null);
 
@@ -88,6 +88,7 @@ function LookupField({ name, label, query, setQuery, selected, onSelect, options
                 }}
                 error={fieldError}
             />
+            {hint && <p className="mt-1 text-xs text-gray-500">{hint}</p>}
             {isOpen && !selected && (
                 <div className="mt-1 w-full overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
                     {loading ? (
@@ -380,17 +381,18 @@ export default function CreateItemReqSection({ isOpen, onClose, onSubmit, submit
                 <fieldset disabled={busy} className="space-y-3">
                     <legend className="text-sm font-semibold text-gray-900">Approval sequence</legend>
                     <p className="text-xs text-gray-500">The selected approvers must act in this exact order.</p>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        {[0, 1, 2].map((index) => (
+                    <div className="grid grid-cols-1 gap-4">
+                        {APPROVAL_STEPS.map((step, index) => (
                             <Controller
-                                key={index}
+                                key={step.key}
                                 name={`approverIds.${index}`}
                                 control={control}
-                                rules={{ required: "Select an approver." }}
+                                rules={{ required: `Select the ${step.label}.` }}
                                 render={({ field }) => (
                                     <LookupField
                                         name={`approverIds.${index}`}
-                                        label={`Approver ${index + 1}`}
+                                        label={`Approver ${index + 1} — ${step.label}`}
+                                        hint={step.description}
                                         query=""
                                         setQuery={() => {}}
                                         selected={lookups.approvers?.find((option) => String(option.id) === String(field.value)) ? {
