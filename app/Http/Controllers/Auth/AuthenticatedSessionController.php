@@ -33,11 +33,11 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        if (app()->isLocal()) {
-            return Inertia::location(
-                redirect()->intended(route('dashboard', absolute: false))
-            );
-        }
+        // if (app()->isLocal()) {
+        //     return Inertia::location(
+        //         redirect()->intended(route('dashboard', absolute: false))
+        //     );
+        // }
 
         $role = (int) $request->user()->role;
 
