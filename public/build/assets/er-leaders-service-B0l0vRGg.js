@@ -1,5 +1,0 @@
-<<<<<<<< HEAD:public/build/assets/er-leaders-service-suwCVuX4.js
-import{a}from"./app-bQIF23Ux.js";async function s(e){return await a.post(`/api/er/leaders${window.location.search}`,e)}async function i(e){return(await a.get(`/api/er/leaders${window.location.search}`,e)).data}async function t(e){return await a.get(`/api/er/leaders/${e}`)}async function n(e){return await a.post("/api/er/subordinates",e)}async function c(e){return await a.put(`/api/er/leaders/${e.user_id}`,e)}export{i as a,s as b,n as c,t as g,c as u};
-========
-import{a}from"./app-D8Azre0Z.js";async function s(e){return await a.post(`/api/er/leaders${window.location.search}`,e)}async function i(e){return(await a.get(`/api/er/leaders${window.location.search}`,e)).data}async function t(e){return await a.get(`/api/er/leaders/${e}`)}async function n(e){return await a.post("/api/er/subordinates",e)}async function c(e){return await a.put(`/api/er/leaders/${e.user_id}`,e)}export{i as a,s as b,n as c,t as g,c as u};
->>>>>>>> 4d01a53692788f091d279ca649ded93b3d05ff9b:public/build/assets/er-leaders-service-B0l0vRGg.js

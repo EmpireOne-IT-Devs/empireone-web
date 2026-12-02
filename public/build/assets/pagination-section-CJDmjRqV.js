@@ -1,0 +1,1 @@
+import{b as n,j as o}from"./app-JWuMC9XS.js";import{P as r}from"./pagination-BQT0zRF4.js";import"./iconBase-3uPteP5i.js";function p(){const{erps:t}=n(s=>s.job_postings);return console.log("erps",t),o.jsx(o.Fragment,{children:o.jsx(r,{data:t})})}export{p as default};

@@ -1,5 +1,0 @@
-<<<<<<<< HEAD:public/build/assets/edit-survey-section-Dhoz6e5k.js
-import{j as t}from"./app-bQIF23Ux.js";import{a as s}from"./index-x3c5RPjU.js";import"./iconBase-y9pCv_iC.js";function m({survey:e,createSurveyRef:r,onAction:n}){const o=()=>{r?.current?.openEdit(e),n?.()};return t.jsxs("button",{type:"button",onClick:o,className:"flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-normal text-gray-700 hover:bg-gray-50 hover:text-gray-900",children:[t.jsx(s,{size:16,className:"shrink-0 text-amber-500"}),"Edit"]})}export{m as default};
-========
-import{j as t}from"./app-D8Azre0Z.js";import{a as s}from"./index-BCSpBZDp.js";import"./iconBase-CY3HVnX6.js";function m({survey:e,createSurveyRef:r,onAction:n}){const o=()=>{r?.current?.openEdit(e),n?.()};return t.jsxs("button",{type:"button",onClick:o,className:"flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-normal text-gray-700 hover:bg-gray-50 hover:text-gray-900",children:[t.jsx(s,{size:16,className:"shrink-0 text-amber-500"}),"Edit"]})}export{m as default};
->>>>>>>> 4d01a53692788f091d279ca649ded93b3d05ff9b:public/build/assets/edit-survey-section-BIQrAfL7.js
