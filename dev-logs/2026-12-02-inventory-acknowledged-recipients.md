@@ -1,0 +1,56 @@
+### Phase 1: Show acknowledged recipients for stock-based inventory
+
+- **Timestamp:** 2026-12-02 18:23:53 +08:00
+- **Mode:** Agent
+- **Persona(s) Active:** Tech Lead + Backend + QA
+- **Files Modified/Created:**
+  - `app/Services/AssetInventorySearch.php` — Enrich paginated parts/peripheral rows with all distinct assigned employee names from completed digital issuances. Use the same names for Issued To and Received By.
+  - `tests/Feature/AssetItemRequestTest.php` — Verify multiple recipients, repeated recipients, pending exclusions, on-behalf attribution, cross-category ID isolation, unchanged device values and stock idempotency.
+  - `dev-logs/2026-12-02-inventory-acknowledged-recipients.md` — Record the phase.
+- **Issues Encountered:**
+  - The reported SCLAP01 row is a parts/accessories record, even though its type is Laptop and it appears in the combined Devices inventory view.
+  - Parts and peripherals have stock quantities rather than device-style recipient columns. Inventory search previously projected NULL recipient values for those categories regardless of completed liability forms.
+- **Resolution:**
+  - Preserve the asset category and existing acknowledgment writes.
+  - Read recipient names from linked liability forms only when the form is Acknowledged, its source is digital and the linked request is Issued.
+  - Show every distinct recipient name, sorted and comma-separated. Use the assigned employee's name, not an administrator's on-behalf signature name.
+  - Include internal asset IDs in the search union solely to match acknowledgments by both category and asset ID. The API Resource still exposes its existing category/UUID identifier.
+  - Fetch issuance names in one batched query restricted to stock items on the current inventory page. No per-row queries or signature loading.
+  - Existing completed issuances appear on the next inventory fetch without migration or backfill. The inventory read performs no stock or acknowledgment writes.
+- **QA Checklist Result (changed scope):**
+  - JavaScript purity: Not applicable; no JavaScript changed.
+  - Web/API routing separation: Pass; routes unchanged.
+  - Form Request for every new POST/PUT: Not applicable; no new endpoint.
+  - Policy protection: Pass; existing search authorization retained.
+  - Eloquent Resource for JSON: Pass; existing inventory Resource retained with the same response shape.
+  - Reversible migrations: Not applicable; no migration.
+  - Service-layer business logic: Pass; recipient projection remains in the existing inventory search service.
+  - Axios isolation: Pass; existing frontend service unchanged.
+  - Thunk orchestration and slice dispatch: Pass; unchanged.
+  - Field-level 422 mapping: Not applicable; no form changes.
+  - Inertia internal navigation: Not applicable; unchanged.
+  - Authenticated persistent layout: Pass; unchanged.
+  - Reusable primitives free of Redux/API dependencies: Pass; no primitive changes.
+  - Existing components reused: Pass; existing Issued To / Received By cell renderers display the returned strings, with no new UI.
+  - Component naming: Not applicable; no component changes.
+  - Slice/thunk/service filenames: Not applicable; no frontend files added.
+  - Thunk/service function naming: Not applicable; no frontend functions added.
+  - Page filenames: Not applicable; no page added.
+  - Store registration: Not applicable; no new slice.
+  - Network loading state: Pass; existing inventory loading behavior retained.
+  - Destructive-action confirmation: Not applicable; no destructive action added.
+  - Inline validation: Not applicable; no input changes.
+  - Empty states: Pass; existing null recipient fallback retained when no completed issuance exists.
+  - Keyboard access: No interactive changes; existing behavior retained.
+  - Responsive layout: Code-level pass; existing recipient cells retained. Multiple long recipient names still require browser layout verification.
+  - Modal focus trap: Not applicable; no modal changes.
+  - Sanctum/authentication: Pass; existing protected search endpoint unchanged.
+  - No raw API arrays: Pass; Resource response retained.
+  - UUID routing: Pass; internal numeric IDs are not exposed as new routes or API identifiers.
+  - Guarded commands: Pass; no git/build/dev/migration/destructive commands or live data mutation.
+  - PHP syntax: Pass for both changed PHP files.
+  - Focused regression tests: Pass, 7 tests / 162 assertions.
+  - PHP language-server service diagnostics: No errors or warnings; only Eloquent magic-property and existing optimization hints.
+  - Live read-only verification: SCLAP01 matched one parts row with both recipient fields populated and equal. Stock remained 0 before/after the query.
+- **Limitations:** No live acknowledgment was submitted, no browser automation was used, and this does not add real-time push refresh to an already-open inventory page. Reloading/refetching inventory displays existing completed recipients.
+- **Next Steps:** Refresh the Devices inventory view. No migration or manual stock repair is required.

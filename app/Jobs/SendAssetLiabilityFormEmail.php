@@ -47,10 +47,11 @@ class SendAssetLiabilityFormEmail implements ShouldBeUnique, ShouldQueue
 
         $url = route(AssetLiabilityForm::SIGNING_ROUTE, ['liabilityForm' => $form->uuid]);
         $subject = 'Asset Accountability Form ready for acknowledgment';
+        $reference = $form->reference();
         $sent = Mail::send([
             'html' => 'emails.asset_inventory.liability-form',
-            'raw' => "Sign in to review and acknowledge your Asset Accountability Form:\n{$url}",
-        ], compact('url', 'subject'), function (Message $message) use ($recipient, $subject) {
+            'raw' => "Sign in to review and acknowledge your Asset Accountability Form {$reference}:\n{$url}",
+        ], compact('url', 'subject', 'reference'), function (Message $message) use ($recipient, $subject) {
             $message->to($recipient->email)->subject($subject);
         });
         if ($sent === null) {

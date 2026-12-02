@@ -1,0 +1,64 @@
+### Phase 1: Correct acknowledgment PDF branding and liability references
+
+- **Timestamp:** 2026-12-02, completion during this session (+08:00)
+- **Mode:** Agent
+- **Persona(s) Active:** Tech Lead + Backend + Frontend + UI/UX + QA
+- **Files Modified/Created:**
+  - `app/Models/AssetInventory/AssetLiabilityForm.php` — Shared `reference()` formats the creation year and existing numeric sequence as `LAF-2026-0001`.
+  - `app/Http/Resources/AssetInventory/AssetLiabilityFormResource.php` — Use the shared reference for existing and new forms in list/detail responses.
+  - `app/Http/Controllers/API/AssetInventory/AssetLiabilityFormController.php` — Search the new reference using both year and sequence; preserve legacy `LF-0001` lookup.
+  - `app/Services/PaperLiabilityFormService.php` — Use the same reference for original scan download filenames.
+  - `app/Jobs/SendAssetLiabilityFormEmail.php` — Include the reference in HTML and plain-text notifications without changing recipients or signing URLs.
+  - `resources/views/emails/asset_inventory/liability-form.blade.php` — Show the form reference.
+  - `resources/js/app/pages/acknowledgment/liability_form/sections/liability-download.jsx` — Use `/images/E1CXlogo-sidebar.png` in downloaded PDFs.
+  - `resources/js/app/pages/acknowledgment/liability_form/sections/liability-pdf.jsx` — Match the requested logo's proportions and separate title/reference text with explicit line height and spacing.
+  - `tests/Feature/AssetItemRequestTest.php` — Cover creation-year references, sequence retention across years, new/legacy searches, wrong-year exclusion, notification content and scan filenames.
+  - `dev-logs/2026-12-02-liability-pdf-and-reference.md` — Record this phase.
+- **Issues Encountered:**
+  - The PDF used a different logo from the on-screen document, and the title overlapped its reference.
+  - The first synthetic Node PDF check treated a Windows image filename as a fetch URL. The verification fixture was changed to embed the requested PNG's actual bytes.
+  - Windows system-font substitution produced unreadable rasterized preview text. Rendering with PDF.js's installed bundled standard fonts resolved the verification issue; application font behavior was not changed.
+- **Resolution:**
+  - Reused the existing requested PNG on both PDF pages and corrected header spacing.
+  - Centralized the human-readable reference without changing database primary keys, UUIDs, relationships, signatures or stored document snapshots. The sequence does not reset annually.
+  - Existing forms display the new reference immediately through the Resource; no migration or backfill is required.
+  - New notifications include the new reference. Previously delivered emails and downloaded documents are unchanged.
+- **QA Checklist Result (changed scope):**
+  - JavaScript purity: Pass; JavaScript/JSX only.
+  - Web/API routing separation: Pass; routes unchanged, existing Resource-based JSON endpoints retained.
+  - Form Requests for POST/PUT: Not applicable; no new write endpoint or input.
+  - Policy protection: Pass; existing policies and gates unchanged.
+  - Eloquent Resources for JSON: Pass.
+  - Reversible migrations: Not applicable; no migration needed.
+  - Business logic in services: Pass; existing services retained; shared reference formatting belongs to the form model.
+  - API calls isolated in Axios services: Pass; no frontend API changes.
+  - Thunk orchestration and slice dispatch: Pass; existing path retained.
+  - Field-level 422 errors: Not applicable; no input changes.
+  - Internal Inertia links: Pass; no new navigation link. The existing programmatic anchor is a Blob download, not application navigation.
+  - Authenticated persistent layouts: Pass; unchanged.
+  - Reusable primitives free of Redux/API calls: Pass; no primitive changes.
+  - Existing primitives reused: Pass; download retains the existing shared Button.
+  - PascalCase component exports: Pass.
+  - Slice/thunk/service filenames: Not applicable; none added.
+  - Thunk/service function naming: Not applicable; no new frontend service or thunk.
+  - Route entry filenames: Not applicable; no page added.
+  - Store registration: Not applicable; no slice added.
+  - Network/operation loading state: Pass; existing PDF generation loading indicator retained.
+  - Destructive-action confirmation: Not applicable; no destructive action added.
+  - Inline 422 validation: Not applicable; no form input changes.
+  - Empty list/table CTA: Not applicable; no list added.
+  - Keyboard access: Code-level pass through the existing Button; requires browser verification.
+  - Responsive layout: Existing application layout unchanged. A4 PDF checked at its generated size; application responsive behavior requires browser verification.
+  - Modal focus trap: Not applicable; no modal changes.
+  - Sanctum authentication: Pass; existing authentication retained.
+  - No raw API arrays: Pass; Resource responses retained.
+  - UUID routing: Pass; unchanged. Human-readable references remain display/search values.
+  - Guarded commands: Pass; no git, build/dev server, live migration or live data mutation performed.
+  - Focused feature tests: Pass, 4 tests / 132 assertions.
+  - PHP syntax: Pass for six affected PHP/test files.
+  - JSX transformation: Pass for both affected JSX files.
+  - PHP language-server checks: No error/warning diagnostics in the checked model, controller and Resource; informational Eloquent magic-property/style hints and an existing unused-parameter hint remain.
+  - Generated PDF: Pass; synthetic non-personal fixture produced two pages, one embedded logo per page, the updated reference, acknowledgment and printed-name content. Measured title/reference baseline separation is 18.50 points.
+  - Visual verification: Both generated pages rasterized with PDF.js and visually inspected. Correct logo, readable content and non-overlapping header confirmed.
+- **Limitations:** No live acknowledgment was submitted, no real email sent, and no browser-driven download was performed. The previously observed unrelated login-redirect test failure was not modified or included in this focused test run.
+- **Next Steps:** Reload the application and download the form again. No database migration is needed for this change.

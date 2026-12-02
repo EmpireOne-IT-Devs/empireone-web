@@ -47,7 +47,10 @@ class AssetLiabilityFormController extends Controller
                 $search->whereLike('employee_name', "%{$term}%")->orWhereLike('employee_number', "%{$term}%")
                     ->orWhereLike('asset_tag', "%{$term}%")
                     ->orWhereHas('itemRequest', fn ($request) => $request->whereLike('item_request_id', "%{$term}%"));
-                if (preg_match('/^LF-([0-9]{1,18})$/i', $term, $matches)) {
+                if (preg_match('/^LAF-([0-9]{4})-([0-9]{1,18})$/i', $term, $matches)) {
+                    $search->orWhere(fn ($reference) => $reference->where('id', (int) $matches[2])
+                        ->whereYear('created_at', (int) $matches[1]));
+                } elseif (preg_match('/^LF-([0-9]{1,18})$/i', $term, $matches)) {
                     $search->orWhere('id', (int) $matches[1]);
                 }
             });

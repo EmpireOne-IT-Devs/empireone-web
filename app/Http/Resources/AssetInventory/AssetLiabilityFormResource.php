@@ -15,7 +15,7 @@ class AssetLiabilityFormResource extends JsonResource
 
         return [
             'uuid' => $this->uuid,
-            'id' => sprintf('LF-%04d', $this->getKey()),
+            'id' => $this->resource->reference(),
             'itemRequestReference' => $this->whenLoaded('itemRequest', fn () => $this->itemRequest?->item_request_id),
             'itemRequestUuid' => $this->whenLoaded('itemRequest', fn () => $this->itemRequest?->uuid),
             'employeeName' => $this->employee_name,

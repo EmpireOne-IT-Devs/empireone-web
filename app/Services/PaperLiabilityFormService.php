@@ -85,7 +85,7 @@ class PaperLiabilityFormService
         $disk = Storage::disk(self::DISK);
         abort_unless($path && $disk->exists($path), 404, 'No paper scan is available.');
 
-        return $disk->download($path, sprintf('LF-%04d-paper-scan.%s', $form->getKey(), pathinfo($path, PATHINFO_EXTENSION)), [
+        return $disk->download($path, sprintf('%s-paper-scan.%s', $form->reference(), pathinfo($path, PATHINFO_EXTENSION)), [
             'Cache-Control' => 'private, no-store',
             'Content-Type' => 'application/octet-stream',
             'X-Content-Type-Options' => 'nosniff',

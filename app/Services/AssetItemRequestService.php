@@ -73,10 +73,17 @@ class AssetItemRequestService
                 throw ValidationException::withMessages(['assigneeId' => 'Select an active employee with an employee number.']);
             }
 
-            $prefix = 'IR-'.now()->format('Ym').'-';
-            $latest = AssetItemRequest::whereLike('item_request_id', $prefix.'%')
-                ->orderByRaw('LENGTH(item_request_id) DESC')->orderByDesc('item_request_id')->value('item_request_id');
-            $number = $latest === null ? 1 : (int) substr($latest, strlen($prefix)) + 1;
+            $month = now()->format('Ym');
+            $prefix = 'ITM-REQ-'.$month.'-';
+            $number = 1;
+            // Include legacy IDs so creating a request before the migration cannot restart the sequence.
+            foreach ([$prefix, 'IR-'.$month.'-'] as $existingPrefix) {
+                $latest = AssetItemRequest::whereLike('item_request_id', $existingPrefix.'%')
+                    ->orderByRaw('LENGTH(item_request_id) DESC')->orderByDesc('item_request_id')->value('item_request_id');
+                if ($latest !== null) {
+                    $number = max($number, (int) substr($latest, strlen($existingPrefix)) + 1);
+                }
+            }
             $request = AssetItemRequest::create([
                 'uuid' => (string) Str::uuid(),
                 'item_request_id' => sprintf('%s%04d', $prefix, $number),

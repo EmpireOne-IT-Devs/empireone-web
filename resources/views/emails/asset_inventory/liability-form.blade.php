@@ -20,6 +20,9 @@
                     <tr>
                         <td style="padding:32px 24px;">
                             <h1 style="margin:0 0 16px; color:#111827; font-size:24px; line-height:1.3;">{{ $subject }}</h1>
+                            <p style="margin:0 0 16px; color:#4b5563; font-size:14px;">
+                                <strong>Reference:</strong> {{ $reference }}
+                            </p>
                             <p style="margin:0 0 16px; color:#4b5563; font-size:15px; line-height:1.6;">
                                 Your Asset Accountability Form is ready for review. Please sign in to your account, review the form, and acknowledge it.
                             </p>

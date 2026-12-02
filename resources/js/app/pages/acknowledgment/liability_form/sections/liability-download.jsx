@@ -17,7 +17,7 @@ export function LiabilityDownload({ form }) {
                 import("@react-pdf/renderer"),
                 import("./liability-pdf"),
             ]);
-            const blob = await pdf(<LiabilityPdf form={form} logo={`${window.location.origin}/images/eo-full-logo.png`} />).toBlob();
+            const blob = await pdf(<LiabilityPdf form={form} logo={`${window.location.origin}/images/E1CXlogo-sidebar.png`} />).toBlob();
             const url = URL.createObjectURL(blob);
             const link = document.createElement("a");
             link.href = url;
