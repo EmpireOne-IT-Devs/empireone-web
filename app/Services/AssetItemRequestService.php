@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -74,10 +73,17 @@ class AssetItemRequestService
                 throw ValidationException::withMessages(['assigneeId' => 'Select an active employee with an employee number.']);
             }
 
-            $prefix = 'IR-'.now()->format('Ym').'-';
-            $latest = AssetItemRequest::whereLike('item_request_id', $prefix.'%')
-                ->orderByRaw('LENGTH(item_request_id) DESC')->orderByDesc('item_request_id')->value('item_request_id');
-            $number = $latest === null ? 1 : (int) substr($latest, strlen($prefix)) + 1;
+            $month = now()->format('Ym');
+            $prefix = 'ITM-REQ-'.$month.'-';
+            $number = 1;
+            // Include legacy IDs so creating a request before the migration cannot restart the sequence.
+            foreach ([$prefix, 'IR-'.$month.'-'] as $existingPrefix) {
+                $latest = AssetItemRequest::whereLike('item_request_id', $existingPrefix.'%')
+                    ->orderByRaw('LENGTH(item_request_id) DESC')->orderByDesc('item_request_id')->value('item_request_id');
+                if ($latest !== null) {
+                    $number = max($number, (int) substr($latest, strlen($existingPrefix)) + 1);
+                }
+            }
             $request = AssetItemRequest::create([
                 'uuid' => (string) Str::uuid(),
                 'item_request_id' => sprintf('%s%04d', $prefix, $number),
@@ -113,7 +119,7 @@ class AssetItemRequestService
                     'assigned_user_id' => $approvers[$position - 1]->getKey(),
                 ]);
             }
-            $this->queueEmail($request, array_key_first($steps));
+            $this->scheduleEmail($request, array_key_first($steps));
 
             return $request->load('steps');
         }, 3), 0, fn ($error) => $error instanceof UniqueConstraintViolationException);
@@ -142,12 +148,12 @@ class AssetItemRequestService
                 'status' => AssetItemRequest::REJECTED, 'reservation_active' => null,
             ]);
             if ($next && $approve) {
-                $this->queueEmail($locked, $next->key);
+                $this->scheduleEmail($locked, $next->key);
             } elseif (! $approve) {
-                $this->queueEmail($locked, null);
+                $this->scheduleEmail($locked, null);
             } else {
                 $this->liabilityForms->createForApprovedRequest($locked);
-                $this->queueEmail($locked, null);
+                $this->scheduleEmail($locked, null);
             }
 
             return $locked->load('steps');
@@ -215,15 +221,22 @@ class AssetItemRequestService
         };
     }
 
-    private function queueEmail(AssetItemRequest $request, ?string $step): void
+    private function scheduleEmail(AssetItemRequest $request, ?string $step): void
     {
         $job = new SendAssetItemRequestEmail($request->uuid, $request->status, $step);
         DB::afterCommit(function () use ($job) {
-            try {
-                Bus::dispatch($job);
-            } catch (QueryException|RedisException|PredisException|AwsException|TransportExceptionInterface $exception) {
-                report($exception);
-            }
+            $pending = true;
+            app()->terminating(function () use ($job, &$pending) {
+                if (! $pending) {
+                    return;
+                }
+                $pending = false;
+                try {
+                    $job->handle();
+                } catch (QueryException|RedisException|PredisException|AwsException|TransportExceptionInterface $exception) {
+                    report($exception);
+                }
+            });
         });
     }
 }

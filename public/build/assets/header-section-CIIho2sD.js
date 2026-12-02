@@ -1,0 +1,5 @@
+<<<<<<<< HEAD:public/build/assets/header-section-Cv-P1dnS.js
+import{b as t,j as e}from"./app-bQIF23Ux.js";function n(){const{user:s}=t(a=>a.app);return e.jsxs(e.Fragment,{children:[e.jsx("div",{className:"text-2xl font-bold text-black ",children:"Employee Details"}),e.jsxs("div",{className:"text-gray-600",children:[e.jsxs("span",{className:"font-bold text-gray-700",children:[s?.personal_information?.first_name," ",s?.personal_information?.last_name]})," ","• Profile and records overview"]})]})}export{n as default};
+========
+import{b as t,j as e}from"./app-D8Azre0Z.js";function n(){const{user:s}=t(a=>a.app);return e.jsxs(e.Fragment,{children:[e.jsx("div",{className:"text-2xl font-bold text-black ",children:"Employee Details"}),e.jsxs("div",{className:"text-gray-600",children:[e.jsxs("span",{className:"font-bold text-gray-700",children:[s?.personal_information?.first_name," ",s?.personal_information?.last_name]})," ","• Profile and records overview"]})]})}export{n as default};
+>>>>>>>> 4d01a53692788f091d279ca649ded93b3d05ff9b:public/build/assets/header-section-CIIho2sD.js

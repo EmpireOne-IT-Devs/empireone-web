@@ -4,6 +4,7 @@ namespace App\Http\Controllers\API\AssetInventory;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AssetInventory\AcknowledgeAssetLiabilityForm;
+use App\Http\Requests\AssetInventory\AcknowledgeAssetLiabilityFormOnBehalf;
 use App\Http\Requests\AssetInventory\ResendAssetLiabilityForm;
 use App\Http\Requests\AssetInventory\StorePaperLiabilityForm;
 use App\Http\Requests\AssetInventory\VoidAssetLiabilityForm;
@@ -46,7 +47,10 @@ class AssetLiabilityFormController extends Controller
                 $search->whereLike('employee_name', "%{$term}%")->orWhereLike('employee_number', "%{$term}%")
                     ->orWhereLike('asset_tag', "%{$term}%")
                     ->orWhereHas('itemRequest', fn ($request) => $request->whereLike('item_request_id', "%{$term}%"));
-                if (preg_match('/^LF-([0-9]{1,18})$/i', $term, $matches)) {
+                if (preg_match('/^LAF-([0-9]{4})-([0-9]{1,18})$/i', $term, $matches)) {
+                    $search->orWhere(fn ($reference) => $reference->where('id', (int) $matches[2])
+                        ->whereYear('created_at', (int) $matches[1]));
+                } elseif (preg_match('/^LF-([0-9]{1,18})$/i', $term, $matches)) {
                     $search->orWhere('id', (int) $matches[1]);
                 }
             });
@@ -89,6 +93,13 @@ class AssetLiabilityFormController extends Controller
         return $this->detail($this->service->acknowledge($liabilityForm, $request->user(), $request->validated('templateVersion')));
     }
 
+    public function acknowledgeOnBehalf(AcknowledgeAssetLiabilityFormOnBehalf $request, AssetLiabilityForm $liabilityForm): JsonResponse
+    {
+        return $this->detail($this->service->acknowledgeOnBehalf(
+            $liabilityForm, $request->user(), $request->validated('templateVersion'), $request->validated('note'),
+        ));
+    }
+
     public function void(VoidAssetLiabilityForm $request, AssetLiabilityForm $liabilityForm): JsonResponse
     {
         return $this->detail($this->service->void($liabilityForm, $request->user(), $request->validated('reason')));
@@ -98,7 +109,7 @@ class AssetLiabilityFormController extends Controller
     {
         $this->service->resend($liabilityForm);
 
-        return $this->detail($liabilityForm->refresh(), 202);
+        return $this->detail($liabilityForm->refresh());
     }
 
     private function detail(AssetLiabilityForm $form, int $status = 200): JsonResponse

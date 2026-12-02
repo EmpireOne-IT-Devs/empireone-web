@@ -1,0 +1,30 @@
+### Phase 1: Item request approval sequence labels
+
+- **Timestamp:** 2026-12-01 19:30:39 +08:00
+- **Mode:** Agent
+- **Persona(s) Active:** 🏗️ Tech Lead, ⚙️ Backend, 🖥️ Frontend, 🎨 UI/UX, 🧪 QA
+- **Files Modified/Created:**
+  - `config/item_request.php` — Step 2 is now "Site Director" and step 3 is "Site IT Manager". Step 1 stays "Department Head". Internal keys (`asset_custodian`, `general_manager`) are unchanged so requests already in progress can still be approved.
+  - `database/migrations/2026_12_01_000000_relabel_asset_item_request_steps.php` — Renames the two steps on existing requests; `down()` restores the old names.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/item_request/sections/item-request-helpers.js` — `APPROVAL_STEPS` matches the new names.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/item_request/sections/create-item-req-section.jsx` — Each approver field is labelled "Approver N — role" with a helper line, and the fields stack vertically.
+  - `dev-logs/2026-12-01-item-request-approval-labels.md` — This log.
+- **Issues Encountered:** None.
+- **Resolution:** N/A.
+- **QA Checklist Result:**
+  - JavaScript purity: ✅ Plain JavaScript/JSX.
+  - `web.php` / `api.php`: ✅ Not changed.
+  - Form Requests, Policies, API Resources, Service classes: N/A — no new endpoints or business logic.
+  - Migration `down()`: ✅ Present. `up()` and `down()` were run against an in-memory SQLite table only and produced the expected labels. Not run on the local database.
+  - Axios services, thunks, slices, store registration: N/A — unchanged.
+  - 422 field errors: ✅ Existing `approverIds` error mapping preserved.
+  - Inertia links and layout: N/A — unchanged.
+  - Reusable components and naming: ✅ Existing `Input`-based lookup field reused; no new component or file under `_components/`.
+  - Loading, destructive confirmation, empty states: N/A — unchanged.
+  - Keyboard access: Code-level ✅ — requires browser verification.
+  - Responsive layout: Code-level ✅ — approver fields are a single column at every width; requires browser verification.
+  - Modal focus trapping: Code-level ✅ — modal unchanged; requires browser verification.
+  - Security and guarded commands: ✅ Policy unchanged. No migration, build, dev server or git command was run.
+  - Validation: ✅ `php artisan test tests/Feature/AssetItemRequestTest.php` — 18 passed, 304 assertions. Vite transformed both changed frontend files.
+- **Not verified:** The create form was not opened in a browser.
+- **Next Steps:** Run `php artisan migrate` to rename the steps on existing requests. Phase 2 (send approver and liability form emails without a queue worker) — awaiting approval.

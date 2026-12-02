@@ -1,0 +1,51 @@
+### Phase 2: Item request and liability email delivery
+
+- **Timestamp:** 2026-12-01 19:37:51 +08:00
+- **Mode:** Agent
+- **Persona(s) Active:** Tech Lead, Backend, Frontend, QA
+- **Files Modified/Created:**
+  - `app/Services/AssetItemRequestService.php` — Schedule approval and outcome emails after commit and response, without a queue worker.
+  - `app/Services/AssetLiabilityFormService.php` — Schedule the initial liability email after commit and response; send resends synchronously.
+  - `app/Jobs/SendAssetItemRequestEmail.php` — Log mailer-suppressed delivery.
+  - `app/Jobs/SendAssetLiabilityFormEmail.php` — Report whether the mailer accepted delivery and log suppressed sends.
+  - `app/Http/Controllers/API/AssetInventory/AssetLiabilityFormController.php` — Return HTTP 200 after synchronous resend.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/liability_form/id/sections/detail-section.jsx` — Show accurate resend feedback.
+  - `tests/Feature/AssetItemRequestTest.php` — Cover delivery, rollback, stale notifications, resend and mail failures.
+  - `dev-logs/2026-12-01-item-request-email-delivery.md` — Record this phase.
+- **Issues Encountered:** Laravel's test HTTP kernel terminates the application after every simulated request and retains terminating callbacks. The initial test run revealed repeated callbacks; resend also now executes synchronously rather than being queued.
+- **Resolution:** Make scheduled callbacks run once, preserve transaction commit ordering, and update the resend response and feedback. Delivery failures are reported; failed or suppressed resends do not return success.
+- **QA Checklist Result:**
+  - JavaScript purity: Pass — plain JavaScript/JSX.
+  - Backend routes, Form Requests, policies, resources and migrations: No new endpoints or migrations; existing authorization and resource responses retained. No unrelated repository-wide audit performed.
+  - Service boundaries and frontend/Redux: Pass — existing services, thunks, slices and store retained. Existing 422 handling unchanged.
+  - Navigation, layouts, naming and reusable components: No changes to links, layouts, component structure or store registration.
+  - Network loading and action feedback: Existing resend loading state retained; feedback now reflects synchronous sending.
+  - Destructive confirmations, validation and empty states: Unchanged.
+  - Keyboard access, responsive layout and modal focus trapping: Code-level pass — unchanged; requires browser verification.
+  - Security: Existing authentication, policies and recipients retained; no guarded commands run.
+  - Validation: `php artisan test tests\Feature\AssetItemRequestTest.php` — 21 passed, 332 assertions. Changed PHP files passed syntax checks; changed JSX passed Vite transform.
+- **Limitations:** No live email or browser test. Automatic sends do not retry after failure; delivery to an inbox is not guaranteed. Before this change, the database contained four item-request and one liability-form queued jobs; these were not modified and may send if a worker runs and they are still current.
+- **Next Steps:** Verify delivery to the intended inbox in the deployment environment. Phase 3 will update the Received By field on employee acknowledgment, awaiting approval.
+
+### Phase 3: Inventory recipient on acknowledgment
+
+- **Timestamp:** 2026-12-01 19:40:07 +08:00
+- **Mode:** Agent
+- **Persona(s) Active:** Tech Lead, Backend, QA
+- **Files Modified/Created:**
+  - `app/Services/AssetLiabilityFormService.php` — Set a device or monitor's `received_by` to the employee when their digital acknowledgment issues the asset.
+  - `tests/Feature/AssetItemRequestTest.php` — Verify recipient and availability before and after acknowledgment, inventory API values, and peripheral stock decrement.
+  - `dev-logs/2026-12-01-item-request-email-delivery.md` — Record this phase.
+- **Issues Encountered:** None.
+- **Resolution:** Existing issuance transaction updates `received_by` together with `issued_to` and availability. Existing part and peripheral stock decrement behavior is unchanged.
+- **QA Checklist Result:**
+  - JavaScript purity: Not applicable — no JavaScript changed.
+  - Backend routes, Form Requests, policies, resources and migrations: No changes; existing authorization and resource responses retained. No repository-wide audit performed.
+  - Service boundaries: Pass — inventory updates remain in the existing transactional liability service.
+  - Frontend/Redux, navigation, layout, naming and reusable components: Not applicable — unchanged.
+  - Loading, confirmations, field validation and empty states: Not applicable — unchanged.
+  - Keyboard access, responsive layout and modal focus trapping: Not applicable — no UI change.
+  - Security: Existing authentication, policies and ownership checks retained; no guarded commands run.
+  - Validation: `php artisan test tests\Feature\AssetItemRequestTest.php` — 23 passed, 363 assertions. Changed PHP files passed syntax checks.
+- **Limitations:** No browser verification or live inventory records modified. Existing acknowledged records are not backfilled.
+- **Next Steps:** Verify issuance in the deployed application and check the employee's acknowledgment and inventory table.

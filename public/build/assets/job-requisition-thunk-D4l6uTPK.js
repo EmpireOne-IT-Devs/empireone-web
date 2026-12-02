@@ -1,1 +1,5 @@
+<<<<<<<< HEAD:public/build/assets/job-requisition-thunk-D4l6uTPK.js
 import{g as o,b as n}from"./job-requisition-service-AY3Dowb6.js";import{bv as e}from"./app-bQIF23Ux.js";function u(){return async function(t,i){const s=await n();t(e.actions.setJobRequisitions(s.data)),t(e.actions.setStats(s.stats)),t(e.actions.setUsers(s.users))}}function _(){return async function(t,i){const s=await o();t(e.actions.setJobRequisitions(s.data)),t(e.actions.setStats(s.stats)),t(e.actions.setUsers(s.users))}}export{_ as a,u as g};
+========
+import{g as o,b as n}from"./job-requisition-service-BKPm_ZCK.js";import{bv as e}from"./app-D8Azre0Z.js";function u(){return async function(t,i){const s=await n();t(e.actions.setJobRequisitions(s.data)),t(e.actions.setStats(s.stats)),t(e.actions.setUsers(s.users))}}function _(){return async function(t,i){const s=await o();t(e.actions.setJobRequisitions(s.data)),t(e.actions.setStats(s.stats)),t(e.actions.setUsers(s.users))}}export{_ as a,u as g};
+>>>>>>>> 4d01a53692788f091d279ca649ded93b3d05ff9b:public/build/assets/job-requisition-thunk-BQo8x4Sk.js

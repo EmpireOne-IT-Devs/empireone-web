@@ -4,9 +4,9 @@ import { getAccountabilityDocument } from "./accountability-template";
 
 const styles = StyleSheet.create({
     page: { padding: 38, paddingBottom: 68, fontSize: 9, lineHeight: 1.25, color: "#222" },
-    logo: { width: 96, height: 38, objectFit: "contain", alignSelf: "center", marginBottom: 6 },
-    title: { textAlign: "center", fontSize: 14, fontFamily: "Helvetica-Bold" },
-    reference: { textAlign: "center", marginBottom: 14, fontSize: 8 },
+    logo: { width: 150, height: 28, objectFit: "contain", alignSelf: "center", marginBottom: 12 },
+    title: { textAlign: "center", fontSize: 14, lineHeight: 1.35, fontFamily: "Helvetica-Bold", marginBottom: 5 },
+    reference: { textAlign: "center", marginBottom: 14, fontSize: 8, lineHeight: 1.4 },
     fields: { flexDirection: "row", flexWrap: "wrap", marginBottom: 10, borderTopWidth: 0.5, borderLeftWidth: 0.5 },
     field: { width: "50%", padding: 4, borderBottomWidth: 0.5, borderRightWidth: 0.5 },
     row: { flexDirection: "row", borderBottomWidth: 0.5, borderLeftWidth: 0.5 },
@@ -75,7 +75,11 @@ export function LiabilityPdf({ form, logo }) {
                             </View>
                             <View style={styles.signBlock}>
                                 {form.signature && <Image src={form.signature} style={styles.signature} />}
-                                <Text>{form.source === "paper" ? "See signed original" : (form.printedName ?? " ")}</Text>
+                                <Text>
+                                    {form.source === "paper" ? "See signed original"
+                                        : form.acknowledgedOnBehalf ? `Acknowledged on behalf of ${form.employeeName} by ${form.printedName}`
+                                        : (form.printedName ?? " ")}
+                                </Text>
                                 <Text style={styles.signLabel}>{document.signatureLabel}</Text>
                             </View>
                         </View>

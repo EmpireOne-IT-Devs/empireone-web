@@ -1,0 +1,5 @@
+<<<<<<<< HEAD:public/build/assets/employee-change-form-service-mNRUOlAk.js
+import{a}from"./app-bQIF23Ux.js";async function o(e){return await a.post("/api/er/employee_change_form",e)}async function c(){return await a.get(`/api/er/employee_change_form${window.location.search}`)}async function _(e){return await a.delete(`/api/er/employee_change_form/${e}`)}async function n(e){return(await a.get(`/api/er/employee_change_form/${e}`)).data}async function t(e){return await a.post("/api/er/accept_employee_change_form",e)}export{c as a,t as b,o as c,_ as d,n as g};
+========
+import{a}from"./app-D8Azre0Z.js";async function o(e){return await a.post("/api/er/employee_change_form",e)}async function c(){return await a.get(`/api/er/employee_change_form${window.location.search}`)}async function _(e){return await a.delete(`/api/er/employee_change_form/${e}`)}async function n(e){return(await a.get(`/api/er/employee_change_form/${e}`)).data}async function t(e){return await a.post("/api/er/accept_employee_change_form",e)}export{c as a,t as b,o as c,_ as d,n as g};
+>>>>>>>> 4d01a53692788f091d279ca649ded93b3d05ff9b:public/build/assets/employee-change-form-service-JpverOSP.js

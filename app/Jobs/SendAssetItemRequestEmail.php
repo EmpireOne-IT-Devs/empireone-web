@@ -72,12 +72,26 @@ class SendAssetItemRequestEmail implements ShouldQueue
         }
 
         $url = route('asset-item-requests.page.show', ['id' => $request->uuid]);
-        Mail::send([
+        $summary = [
+            'Requester' => $request->requester_name,
+            'Asset' => $request->asset_name,
+            'Asset Tag' => $request->asset_tag,
+            'Priority' => $request->priority,
+        ];
+        $isApproval = $this->stepKey !== null;
+        $sent = Mail::send([
             'html' => 'emails.asset_inventory.item-request',
             'raw' => "{$body}\n\nView item request: {$url}",
-        ], compact('subject', 'body', 'url'), function (Message $message) use ($recipient, $subject) {
+        ], compact('subject', 'body', 'url', 'summary', 'isApproval'), function (Message $message) use ($recipient, $subject) {
             $recipientAddress = trim((string) $recipient->account_employee?->eogs_email);
             $message->to(filter_var($recipientAddress, FILTER_VALIDATE_EMAIL) ? $recipientAddress : $recipient->email)->subject($subject);
         });
+        if ($sent === null) {
+            Log::warning('Item request email was not sent by the mailer.', [
+                'request_uuid' => $this->requestUuid,
+                'step' => $this->stepKey,
+                'status' => $this->expectedStatus,
+            ]);
+        }
     }
 }

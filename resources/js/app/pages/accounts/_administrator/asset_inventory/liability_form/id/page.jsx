@@ -72,6 +72,7 @@ export default function Page({ id }) {
                                 run={run}
                                 busy={busy}
                                 actionError={actionError}
+                                reload={reload}
                             />
                         </>
                     ) : (

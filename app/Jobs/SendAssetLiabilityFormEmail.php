@@ -30,11 +30,11 @@ class SendAssetLiabilityFormEmail implements ShouldBeUnique, ShouldQueue
         return $this->formUuid;
     }
 
-    public function handle(): void
+    public function handle(): bool
     {
         $form = AssetLiabilityForm::where('uuid', $this->formUuid)->first();
         if (! $form || $form->status !== AssetLiabilityForm::PENDING) {
-            return;
+            return false;
         }
 
         $recipient = User::find($form->assignee_id);
@@ -42,17 +42,25 @@ class SendAssetLiabilityFormEmail implements ShouldBeUnique, ShouldQueue
             || ! $recipient || Gate::forUser($recipient)->denies('acknowledge', $form)) {
             Log::warning('Liability form email skipped: signing page or eligible recipient unavailable.', ['form_uuid' => $this->formUuid]);
 
-            return;
+            return false;
         }
 
         $url = route(AssetLiabilityForm::SIGNING_ROUTE, ['liabilityForm' => $form->uuid]);
         $subject = 'Asset Accountability Form ready for acknowledgment';
-        Mail::send([
+        $reference = $form->reference();
+        $sent = Mail::send([
             'html' => 'emails.asset_inventory.liability-form',
-            'raw' => "Sign in to review and acknowledge your Asset Accountability Form:\n{$url}",
-        ], compact('url', 'subject'), function (Message $message) use ($recipient, $subject) {
+            'raw' => "Sign in to review and acknowledge your Asset Accountability Form {$reference}:\n{$url}",
+        ], compact('url', 'subject', 'reference'), function (Message $message) use ($recipient, $subject) {
             $message->to($recipient->email)->subject($subject);
         });
+        if ($sent === null) {
+            Log::warning('Liability form email was not sent by the mailer.', ['form_uuid' => $this->formUuid]);
+
+            return false;
+        }
         AssetLiabilityForm::whereKey($form->getKey())->update(['email_sent_at' => now()]);
+
+        return true;
     }
 }

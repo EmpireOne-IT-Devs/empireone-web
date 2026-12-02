@@ -68,7 +68,7 @@ class AssetItemRequestController extends Controller
     {
         Gate::authorize('view', $itemRequest);
 
-        return new AssetItemRequestResource($itemRequest->load('steps'));
+        return new AssetItemRequestResource($itemRequest->load('steps', 'liabilityForm'));
     }
 
     public function approve(DecideAssetItemRequest $request, AssetItemRequest $itemRequest)
@@ -85,8 +85,10 @@ class AssetItemRequestController extends Controller
     {
         $values = $request->validated();
 
-        return new AssetItemRequestResource($this->service->decide(
+        $decided = $this->service->decide(
             $itemRequest, $request->user(), $values['step'], $values['remarks'] ?? null, $approve,
-        ));
+        );
+
+        return new AssetItemRequestResource($decided->load('liabilityForm'));
     }
 }

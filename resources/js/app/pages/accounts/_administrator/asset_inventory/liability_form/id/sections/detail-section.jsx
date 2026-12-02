@@ -19,6 +19,8 @@ import Button from "@/app/_components/button";
 import Confirmation from "@/app/_components/confirmation";
 import TextArea from "@/app/_components/textarea";
 import { AssetAccountabilityDocument } from "@/app/pages/acknowledgment/liability_form/sections/asset-accountability-document";
+import AcknowledgmentControls from "@/app/pages/acknowledgment/liability_form/sections/acknowledgment-controls";
+import OnBehalfAcknowledgmentControls from "@/app/pages/acknowledgment/liability_form/sections/on-behalf-acknowledgment-controls";
 import { LiabilityDownload } from "@/app/pages/acknowledgment/liability_form/sections/liability-download";
 import { formatDateTime } from "../../sections/liability-form-helpers";
 import { download_paper_scan_thunk } from "@/app/redux/asset-liability-form-thunk";
@@ -66,7 +68,7 @@ function firstError(value) {
     return Array.isArray(value) ? value[0] : value;
 }
 
-export default function DetailSection({ form, run, busy, actionError }) {
+export default function DetailSection({ form, run, busy, actionError, reload }) {
     const dispatch = useDispatch();
     const [voidOpen, setVoidOpen] = useState(false);
     const [resendOpen, setResendOpen] = useState(false);
@@ -110,7 +112,7 @@ export default function DetailSection({ form, run, busy, actionError }) {
         if (succeeded) {
             setFailedAction(null);
             setResendOpen(false);
-            setFeedback("The acknowledgment email was queued.");
+            setFeedback("The acknowledgment email was sent to the mail service.");
         } else {
             setFailedAction("resend");
         }
@@ -127,6 +129,21 @@ export default function DetailSection({ form, run, busy, actionError }) {
                     >
                         <AssetAccountabilityDocument form={form} />
                     </Panel>
+                    <AcknowledgmentControls
+                        form={form}
+                        run={run}
+                        busy={busy}
+                        actionError={failedAction ? null : actionError}
+                        reload={reload}
+                        onAttempt={() => {
+                            setFailedAction(null);
+                            setFeedback("");
+                        }}
+                        onAcknowledged={() => {
+                            setFailedAction(null);
+                            setFeedback("Your acknowledgment was saved and the asset was issued.");
+                        }}
+                    />
                 </div>
 
                 <div className="space-y-4 lg:col-span-1">
@@ -190,6 +207,12 @@ export default function DetailSection({ form, run, busy, actionError }) {
                                 <>
                                     <Field icon={FiClock} label="Email last sent">{formatDateTime(form.emailSentAt)}</Field>
                                     <Field icon={FiCalendar} label="Acknowledged at">{formatDateTime(form.acknowledgedAt)}</Field>
+                                    {form.acknowledgedOnBehalf && (
+                                        <>
+                                            <Field icon={FiUser} label="Acknowledged on behalf by">{form.printedName}</Field>
+                                            <Field icon={FiFileText} label="Reason">{form.acknowledgmentNote}</Field>
+                                        </>
+                                    )}
                                 </>
                             )}
                             {form.status === "Voided" && (
@@ -213,6 +236,28 @@ export default function DetailSection({ form, run, busy, actionError }) {
                             ) : <p className="text-sm text-gray-600">No original scan attached.</p>)}
                             {scanError && <p role="alert" className="text-sm text-red-700">{scanError}</p>}
                             {feedback && <p role="status" className="text-sm text-green-700">{feedback}</p>}
+                            {!isPaper && form.status === "Pending Acknowledgment" && !form.canAcknowledge && (
+                                <p className="text-sm text-gray-600">
+                                    {form.canAcknowledgeOnBehalf
+                                        ? `${form.employeeName} has not acknowledged this form yet. If they already received the asset, you can acknowledge on their behalf.`
+                                        : "Only the verified assigned recipient can acknowledge this form."}
+                                </p>
+                            )}
+                            <OnBehalfAcknowledgmentControls
+                                form={form}
+                                run={run}
+                                busy={busy}
+                                actionError={failedAction ? null : actionError}
+                                reload={reload}
+                                onAttempt={() => {
+                                    setFailedAction(null);
+                                    setFeedback("");
+                                }}
+                                onAcknowledged={() => {
+                                    setFailedAction(null);
+                                    setFeedback(`Acknowledged on behalf of ${form.employeeName}. The asset was issued.`);
+                                }}
+                            />
                             {form.canResend && (
                                 <Button
                                     variant="secondary"

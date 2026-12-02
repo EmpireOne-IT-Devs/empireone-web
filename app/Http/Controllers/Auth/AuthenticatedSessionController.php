@@ -33,12 +33,26 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        // A full page load discards the previous account's client-side state.
+        if (app()->isLocal()) {
+            return Inertia::location(
+                redirect()->intended(route('dashboard', absolute: false))
+            );
+        }
+
+        $role = (int) $request->user()->role;
+
+        if ($role === 3) {
+            return Inertia::location(env('CAREERS_URL', 'https://careers.empireonecx.com/accounts/applicant/dashboard'));
+        }
+
+        if (in_array($role, [1, 2], true)) {
+            return Inertia::location(env('MYEMPIRE_URL', 'https://myempire.empireonecx.com'));
+        }
+
         return Inertia::location(
             redirect()->intended(route('dashboard', absolute: false))
         );
     }
-
     /**
      * Destroy an authenticated session.
      */

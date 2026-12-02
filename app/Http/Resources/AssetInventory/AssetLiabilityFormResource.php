@@ -15,7 +15,7 @@ class AssetLiabilityFormResource extends JsonResource
 
         return [
             'uuid' => $this->uuid,
-            'id' => sprintf('LF-%04d', $this->getKey()),
+            'id' => $this->resource->reference(),
             'itemRequestReference' => $this->whenLoaded('itemRequest', fn () => $this->itemRequest?->item_request_id),
             'itemRequestUuid' => $this->whenLoaded('itemRequest', fn () => $this->itemRequest?->uuid),
             'employeeName' => $this->employee_name,
@@ -33,10 +33,13 @@ class AssetLiabilityFormResource extends JsonResource
                 'document' => $this->document,
                 'printedName' => $this->printed_name,
                 'signature' => $this->signature,
+                'acknowledgedOnBehalf' => (bool) $this->acknowledged_on_behalf,
+                'acknowledgmentNote' => $this->when($request->user()->can('viewAny', AssetLiabilityForm::class), fn () => $this->acknowledgment_note),
                 'hasPaperScan' => $this->paper_scan_path !== null && $request->user()->can('downloadPaperScan', $this->resource),
                 'voidedAt' => $this->voided_at?->toIso8601String(),
                 'voidReason' => $this->when($request->user()->can('void', $this->resource), fn () => $this->void_reason),
                 'canAcknowledge' => $pending && $request->user()->can('acknowledge', $this->resource),
+                'canAcknowledgeOnBehalf' => $pending && $request->user()->can('acknowledgeOnBehalf', $this->resource),
                 'canResend' => $pending && $request->user()->can('resend', $this->resource),
                 'canVoid' => $pending && $request->user()->can('void', $this->resource),
             ]),

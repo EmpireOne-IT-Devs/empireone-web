@@ -35,6 +35,14 @@ class AssetLiabilityFormPolicy
             && (string) $form->assignee_id === (string) $user->getKey();
     }
 
+    public function acknowledgeOnBehalf(User $user, AssetLiabilityForm $form): bool
+    {
+        return $form->source !== AssetLiabilityForm::SOURCE_PAPER
+            && $user->role === User::ROLE_ADMIN
+            && $user->hasVerifiedEmail()
+            && (string) $form->assignee_id !== (string) $user->getKey();
+    }
+
     public function resend(User $user, AssetLiabilityForm $form): bool
     {
         return $this->viewAny($user);

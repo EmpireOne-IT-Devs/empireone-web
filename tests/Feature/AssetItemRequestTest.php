@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Http\Middleware\EnsureAccountEmployeeComplete;
 use App\Jobs\SendAssetItemRequestEmail;
-use App\Jobs\SendAssetLiabilityFormEmail;
 use App\Models\AssetInventory\AssetDevice;
 use App\Models\AssetInventory\AssetItemRequest;
 use App\Models\AssetInventory\AssetLiabilityForm;
@@ -18,6 +17,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
@@ -77,6 +77,82 @@ class AssetItemRequestTest extends TestCase
         (require database_path('migrations/2026_11_21_000001_create_asset_liability_forms_table.php'))->up();
         (require database_path('migrations/2026_11_21_000002_add_paper_record_to_asset_liability_forms.php'))->up();
         (require database_path('migrations/2026_11_23_000000_add_assigned_user_to_asset_request_steps.php'))->up();
+        (require database_path('migrations/2026_12_02_000000_add_on_behalf_to_asset_liability_forms.php'))->up();
+    }
+
+    public function test_item_request_ids_continue_the_monthly_sequence_across_both_prefixes(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 2));
+        $this->actingAs($this->user('creator'), 'sanctum');
+        $employee = $this->employee();
+        $first = $this->postJson(self::API, $this->values($employee, $this->asset()))
+            ->assertCreated()->assertJsonPath('data.id', 'ITM-REQ-202612-0001')->json('data.uuid');
+        AssetItemRequest::where('uuid', $first)->update(['item_request_id' => 'IR-202612-0006']);
+        $this->postJson(self::API, $this->values($employee, $this->asset('LT-002')))
+            ->assertCreated()->assertJsonPath('data.id', 'ITM-REQ-202612-0007');
+        AssetItemRequest::where('uuid', $first)->update(['item_request_id' => 'IR-202612-9999']);
+        $this->postJson(self::API, $this->values($employee, $this->asset('LT-003')))
+            ->assertCreated()->assertJsonPath('data.id', 'ITM-REQ-202612-10000');
+
+        $this->travelTo(now()->addMonth());
+        $this->postJson(self::API, $this->values($employee, $this->asset('LT-004')))
+            ->assertCreated()->assertJsonPath('data.id', 'ITM-REQ-202701-0001');
+    }
+
+    public function test_item_request_id_migration_preserves_linked_records_and_is_reversible(): void
+    {
+        $uuid = $this->approveItem($this->user('reviewer'), $this->values($this->employee(), $this->asset()));
+        $request = AssetItemRequest::where('uuid', $uuid)->firstOrFail();
+        $request->update(['item_request_id' => 'IR-202612-0006']);
+        $historical = $request->replicate()->fill([
+            'uuid' => (string) Str::uuid(), 'item_request_id' => 'IR-202611-0009', 'reservation_active' => null,
+        ]);
+        $historical->save();
+        $custom = $request->replicate()->fill([
+            'uuid' => (string) Str::uuid(), 'item_request_id' => 'IR-custom', 'reservation_active' => null,
+        ]);
+        $custom->save();
+        $original = $request->refresh()->getRawOriginal();
+        $steps = $request->steps()->get()->toArray();
+        $form = $request->liabilityForm()->firstOrFail()->getRawOriginal();
+        $migration = require database_path('migrations/2026_12_02_000001_reprefix_asset_item_request_ids.php');
+
+        $migration->up();
+        $migration->up();
+        $this->assertSame([...$original, 'item_request_id' => 'ITM-REQ-202612-0006'], $request->refresh()->getRawOriginal());
+        $this->assertSame('ITM-REQ-202611-0009', $historical->refresh()->item_request_id);
+        $this->assertSame('IR-custom', $custom->refresh()->item_request_id);
+        $this->assertSame($steps, $request->steps()->get()->toArray());
+        $this->assertSame($form, $request->liabilityForm()->firstOrFail()->getRawOriginal());
+
+        $migration->down();
+        $this->assertSame($original, $request->refresh()->getRawOriginal());
+        $this->assertSame('IR-202611-0009', $historical->refresh()->item_request_id);
+        $migration->up();
+        $this->assertSame('ITM-REQ-202612-0006', $request->refresh()->item_request_id);
+    }
+
+    public function test_item_request_id_migration_rejects_collisions_before_changing_any_ids(): void
+    {
+        $this->actingAs($this->user('creator'), 'sanctum');
+        $this->postJson(self::API, $this->values($this->employee(), $this->asset()))->assertCreated();
+        $request = AssetItemRequest::sole();
+        $request->update(['item_request_id' => 'IR-202612-0005']);
+        foreach (['IR-202612-0006', 'ITM-REQ-202612-0006'] as $id) {
+            $request->replicate()->fill([
+                'uuid' => (string) Str::uuid(), 'item_request_id' => $id, 'reservation_active' => null,
+            ])->save();
+        }
+        $original = AssetItemRequest::orderBy('id')->pluck('item_request_id')->all();
+        $migration = require database_path('migrations/2026_12_02_000001_reprefix_asset_item_request_ids.php');
+
+        try {
+            $migration->up();
+            $this->fail('Expected conflicting request IDs to block the migration.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('target ITM-REQ-202612-0006 already exists', $exception->getMessage());
+        }
+        $this->assertSame($original, AssetItemRequest::orderBy('id')->pluck('item_request_id')->all());
     }
 
     public function test_inventory_search_paginates_saved_assets_across_categories(): void
@@ -118,7 +194,7 @@ class AssetItemRequestTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors(['category', 'per_page', 'page', 'search']);
     }
 
-    public function test_ordered_approvals_use_real_people_and_queue_only_current_notices(): void
+    public function test_ordered_approvals_send_notices_after_response_without_a_worker(): void
     {
         $creator = $this->user('creator');
         DB::table('account_employees')->updateOrInsert(['user_id' => $creator->id], ['eogs_email' => 'creator.eogs@example.test']);
@@ -130,6 +206,7 @@ class AssetItemRequestTest extends TestCase
         DB::table('account_employees')->updateOrInsert(['user_id' => $third->id], ['eogs_email' => 'item-step-three.eogs@example.test']);
         $employee = $this->employee();
         $asset = $this->asset();
+        $asset->update(['brand' => 'Dell <script>alert(1)</script>']);
         $this->actingAs($creator, 'sanctum');
         $created = $this->postJson(self::API, $this->values($employee, $asset))->assertCreated()
             ->assertJsonPath('data.assigneeId', 'EMP-100')
@@ -141,13 +218,20 @@ class AssetItemRequestTest extends TestCase
         $url = self::API.'/'.$created['uuid'];
         $this->postJson($url.'/approve', ['step' => 'department_head'])->assertForbidden();
 
-        $firstNotice = Queue::pushed(SendAssetItemRequestEmail::class)->first();
-        $this->assertSame('department_head', $firstNotice->stepKey);
-        $firstNotice->handle();
+        Queue::assertNothingPushed();
+        $firstNotice = new SendAssetItemRequestEmail($created['uuid'], AssetItemRequest::PENDING, 'department_head');
         $transport = Mail::mailer()->getSymfonyTransport();
         $sent = $transport->messages()->first()->getOriginalMessage();
         $this->assertSame('reviewer.eogs@example.test', $sent->getTo()[0]->getAddress());
-        $this->assertStringContainsString($created['uuid'], $sent->getHtmlBody());
+        $itemUrl = route('asset-item-requests.page.show', ['id' => $created['uuid']]);
+        $this->assertStringContainsString($itemUrl, $sent->getHtmlBody());
+        $this->assertStringContainsString($itemUrl, $sent->getTextBody());
+        $this->assertStringContainsString('ACTION REQUIRED', $sent->getHtmlBody());
+        $this->assertStringContainsString('Request Summary', $sent->getHtmlBody());
+        $this->assertStringContainsString($creator->name, $sent->getHtmlBody());
+        $this->assertStringContainsString($asset->asset_tag, $sent->getHtmlBody());
+        $this->assertStringContainsString('Dell &lt;script&gt;alert(1)&lt;/script&gt; Latitude', $sent->getHtmlBody());
+        $this->assertStringContainsString('Normal', $sent->getHtmlBody());
 
         // The second approver cannot act until the first approver has approved.
         $this->actingAs($second, 'sanctum');
@@ -161,25 +245,27 @@ class AssetItemRequestTest extends TestCase
         $this->postJson($url.'/approve', ['step' => 'department_head'])->assertOk()
             ->assertJsonPath('data.status', 'In Progress');
         $firstNotice->handle();
-        $this->assertCount(1, $transport->messages());
+        $this->assertCount(2, $transport->messages());
+        $this->assertSame('item-step-two.eogs@example.test', $transport->messages()->last()->getOriginalMessage()->getTo()[0]->getAddress());
         $this->postJson($url.'/approve', ['step' => 'department_head'])->assertConflict();
         // The first approver cannot decide the next approver's step.
         $this->postJson($url.'/approve', ['step' => 'asset_custodian'])->assertForbidden();
         $this->actingAs($second, 'sanctum');
         $this->postJson($url.'/approve', ['step' => 'asset_custodian'])->assertOk()
             ->assertJsonPath('data.approvals.1.status', 'approved');
+        $this->assertSame('item-step-three.eogs@example.test', $transport->messages()->last()->getOriginalMessage()->getTo()[0]->getAddress());
         $this->actingAs($third, 'sanctum');
         $this->postJson($url.'/approve', ['step' => 'general_manager'])->assertOk()
             ->assertJsonPath('data.status', 'Approved')->assertJsonPath('data.canAct', false);
         $this->postJson($url.'/approve', ['step' => 'general_manager'])->assertConflict();
 
-        // Three approver notices in order, then the outcome notice to the requester.
-        $notices = Queue::pushed(SendAssetItemRequestEmail::class);
-        $this->assertSame(['department_head', 'asset_custodian', 'general_manager', null], $notices->pluck('stepKey')->all());
-        $notices->last()->handle();
+        Queue::assertNothingPushed();
         $outcome = $transport->messages()->last()->getOriginalMessage();
         $this->assertSame('creator.eogs@example.test', $outcome->getTo()[0]->getAddress());
         $this->assertStringContainsString('completed all approval steps', $outcome->getTextBody());
+        $this->assertStringContainsString('REQUEST UPDATE', $outcome->getHtmlBody());
+        $this->assertStringNotContainsString('ACTION REQUIRED', $outcome->getHtmlBody());
+        $this->assertStringContainsString($itemUrl, $outcome->getHtmlBody());
         $this->getJson(self::API.'?status=Approved&search=EMP-100')->assertOk()
             ->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.uuid', $created['uuid']);
         $this->postJson(self::API, $this->values($employee, $asset))->assertUnprocessable()
@@ -259,14 +345,13 @@ class AssetItemRequestTest extends TestCase
         $this->postJson(self::API.'/'.$uuid.'/reject', ['step' => 'department_head', 'remarks' => 'Not required.'])
             ->assertOk()->assertJsonPath('data.status', 'Rejected');
         $this->assertDatabaseCount('asset_liability_forms', 0);
-        foreach (Queue::pushed(SendAssetItemRequestEmail::class) as $job) {
-            $job->handle();
-        }
         $rejection = Mail::mailer()->getSymfonyTransport()->messages()->last()->getOriginalMessage();
         $this->assertSame('reviewer.eogs@example.test', $rejection->getTo()[0]->getAddress());
         $this->assertStringContainsString('was rejected', $rejection->getTextBody());
+        $this->assertStringContainsString('REQUEST UPDATE', $rejection->getHtmlBody());
+        $this->assertStringNotContainsString('ACTION REQUIRED', $rejection->getHtmlBody());
         $this->postJson(self::API, $this->values($employee, $asset))->assertCreated();
-        Queue::assertPushed(SendAssetItemRequestEmail::class, fn ($job) => $job->expectedStatus === 'Rejected' && $job->stepKey === null);
+        Queue::assertNothingPushed();
     }
 
     public function test_database_rejects_competing_asset_reservations(): void
@@ -294,6 +379,8 @@ class AssetItemRequestTest extends TestCase
 
         $this->assertDatabaseCount('asset_item_requests', 0);
         $this->assertDatabaseCount('asset_item_request_steps', 0);
+        $this->app->terminate();
+        $this->assertCount(0, Mail::mailer()->getSymfonyTransport()->messages());
         Queue::assertNothingPushed();
     }
 
@@ -331,17 +418,23 @@ class AssetItemRequestTest extends TestCase
         $url = self::LIABILITY_API.'/'.$form->uuid;
         $this->assertSame(AssetLiabilityForm::PENDING, $form->status);
         $this->assertSame('Available', $asset->refresh()->availability);
+        $this->assertNull($asset->issued_to);
+        $this->assertNull($asset->received_by);
 
-        Queue::assertPushed(SendAssetLiabilityFormEmail::class, 1);
-        $this->postJson($url.'/resend')->assertAccepted();
-        Queue::pushed(SendAssetLiabilityFormEmail::class)->first()->handle();
-        $message = Mail::mailer()->getSymfonyTransport()->messages()->first()->getOriginalMessage();
+        $messages = Mail::mailer()->getSymfonyTransport()->messages();
+        $message = $messages->first(fn ($sent) => $sent->getOriginalMessage()->getTo()[0]->getAddress() === $employee->email)->getOriginalMessage();
         $this->assertSame($employee->email, $message->getTo()[0]->getAddress());
         $this->assertStringContainsString(route(AssetLiabilityForm::SIGNING_ROUTE, $form), $message->getHtmlBody());
         $this->assertStringContainsString('Review Asset Accountability Form', $message->getHtmlBody());
         $this->assertStringContainsString('sign in to your account', $message->getHtmlBody());
+        $this->assertStringContainsString('LAF-'.now()->format('Y').'-0001', $message->getHtmlBody());
+        $this->assertStringContainsString('LAF-'.now()->format('Y').'-0001', $message->getTextBody());
         $this->assertStringContainsString(route(AssetLiabilityForm::SIGNING_ROUTE, $form), $message->getTextBody());
         $this->assertNotNull($form->refresh()->email_sent_at);
+        $count = $messages->count();
+        $this->postJson($url.'/resend')->assertOk();
+        $this->assertCount($count + 1, Mail::mailer()->getSymfonyTransport()->messages());
+        Queue::assertNothingPushed();
         $payload = ['accepted' => true, 'templateVersion' => $form->template_version];
         $this->postJson($url.'/acknowledge', $payload)->assertForbidden();
         $this->actingAs($this->user('other-employee', User::ROLE_EMPLOYEE), 'sanctum');
@@ -355,6 +448,7 @@ class AssetItemRequestTest extends TestCase
         $this->postJson($url.'/acknowledge', [...$payload, 'accepted' => false])->assertUnprocessable();
         $this->postJson($url.'/acknowledge', [...$payload, 'templateVersion' => 'stale'])->assertConflict();
         $this->postJson($url.'/acknowledge', $payload)->assertUnprocessable()->assertJsonValidationErrors('signature');
+        $this->assertNull($asset->refresh()->received_by);
         DB::table('account_employees')->where('user_id', $employee->id)->update(['signature' => self::SIGNATURE]);
         $signed = $this->postJson($url.'/acknowledge', $payload)->assertOk()
             ->assertJsonPath('data.status', AssetLiabilityForm::ACKNOWLEDGED)
@@ -365,14 +459,218 @@ class AssetItemRequestTest extends TestCase
         $this->assertNotSame(self::SIGNATURE, $form->refresh()->getRawOriginal('signature'));
         $this->assertSame('Assigned', $asset->refresh()->availability);
         $this->assertSame($employee->name, $asset->issued_to);
+        $this->assertSame($employee->name, $asset->received_by);
 
         $this->actingAs($reviewer, 'sanctum');
+        $this->getJson('/api/asset_inventory/devices/'.$asset->uuid)->assertOk()
+            ->assertJsonPath('data.issuedTo', $employee->name)
+            ->assertJsonPath('data.receivedBy', $employee->name)
+            ->assertJsonPath('data.availability', 'Assigned');
         $this->getJson(self::API.'/'.$request)->assertOk()->assertJsonPath('data.status', AssetItemRequest::ISSUED)
             ->assertJsonPath('data.issuedAssetTag', $asset->asset_tag);
         $this->getJson(self::LIABILITY_API.'?status=Acknowledged&search=EMP-100')->assertOk()
             ->assertJsonPath('meta.total', 1)->assertJsonMissingPath('data.0.signature');
         $this->postJson($url.'/void', ['reason' => 'Too late'])->assertConflict();
         $this->postJson($url.'/resend')->assertConflict();
+    }
+
+    public function test_item_request_exposes_pending_acknowledgment_only_to_users_who_may_acknowledge(): void
+    {
+        $recipient = $this->user('admin-recipient');
+        DB::table('account_employees')->insert([
+            'user_id' => $recipient->id, 'employee_id' => 'EMP-200', 'status' => 'Regular',
+            'eogs_email' => 'admin-recipient.eogs@example.test', 'signature' => self::SIGNATURE,
+        ]);
+        $creator = $this->user('creator');
+        $asset = $this->asset();
+        $values = $this->values($recipient, $asset);
+        $values['approverIds'][2] = $recipient->id;
+
+        $this->actingAs($creator, 'sanctum');
+        $uuid = $this->postJson(self::API, $values)->assertCreated()->json('data.uuid');
+        $itemUrl = self::API.'/'.$uuid;
+        $this->actingAs($recipient, 'sanctum');
+        $this->getJson($itemUrl)->assertOk()->assertJsonPath('data.liabilityFormUuid', null);
+
+        foreach (array_keys(config('item_request.steps')) as $index => $step) {
+            $this->actingAs(User::find($values['approverIds'][$index]), 'sanctum');
+            $response = $this->postJson($itemUrl.'/approve', ['step' => $step])->assertOk();
+        }
+        $form = AssetLiabilityForm::sole();
+        $response->assertJsonPath('data.liabilityFormUuid', $form->uuid);
+        $this->getJson($itemUrl)->assertOk()->assertJsonPath('data.liabilityFormUuid', $form->uuid);
+        $this->getJson(self::API)->assertOk()->assertJsonMissingPath('data.0.liabilityFormUuid');
+
+        $recipient->forceFill(['email_verified_at' => null])->save();
+        $this->actingAs($recipient, 'sanctum');
+        $this->getJson($itemUrl)->assertOk()->assertJsonPath('data.liabilityFormUuid', null);
+        $this->postJson(self::LIABILITY_API.'/'.$form->uuid.'/acknowledge', [
+            'accepted' => true, 'templateVersion' => $form->template_version,
+        ])->assertForbidden();
+        $recipient->forceFill(['email_verified_at' => now()])->save();
+
+        $this->actingAs($creator, 'sanctum');
+        $this->getJson($itemUrl)->assertOk()->assertJsonPath('data.liabilityFormUuid', $form->uuid);
+        $payload = ['accepted' => true, 'templateVersion' => $form->template_version];
+        $this->postJson(self::LIABILITY_API.'/'.$form->uuid.'/acknowledge', $payload)->assertForbidden();
+
+        $this->actingAs($recipient, 'sanctum');
+        $this->postJson(self::LIABILITY_API.'/'.$form->uuid.'/acknowledge-on-behalf', [...$payload, 'note' => 'Signing for myself.'])
+            ->assertForbidden();
+        $this->postJson(self::LIABILITY_API.'/'.$form->uuid.'/acknowledge', $payload)->assertOk()
+            ->assertJsonPath('data.status', AssetLiabilityForm::ACKNOWLEDGED);
+        $this->getJson($itemUrl)->assertOk()->assertJsonPath('data.liabilityFormUuid', null)
+            ->assertJsonPath('data.status', AssetItemRequest::ISSUED);
+        $this->assertSame('Assigned', $asset->refresh()->availability);
+        $this->assertSame($recipient->name, $asset->issued_to);
+        $this->assertSame($recipient->name, $asset->received_by);
+        $this->postJson(self::LIABILITY_API.'/'.$form->uuid.'/acknowledge', $payload)->assertOk();
+    }
+
+    public function test_requester_can_acknowledge_when_also_the_assigned_recipient(): void
+    {
+        $recipient = $this->user('self-recipient');
+        DB::table('account_employees')->insert([
+            'user_id' => $recipient->id, 'employee_id' => 'EMP-201', 'status' => 'Regular',
+            'signature' => self::SIGNATURE,
+        ]);
+        $asset = $this->asset();
+        $uuid = $this->approveItem($recipient, $this->values($recipient, $asset));
+        $form = AssetLiabilityForm::sole();
+
+        $this->actingAs($recipient, 'sanctum');
+        $this->getJson(self::API.'/'.$uuid)->assertOk()->assertJsonPath('data.liabilityFormUuid', $form->uuid);
+        $this->postJson(self::LIABILITY_API.'/'.$form->uuid.'/acknowledge', [
+            'accepted' => true, 'templateVersion' => $form->template_version,
+        ])->assertOk()->assertJsonPath('data.status', AssetLiabilityForm::ACKNOWLEDGED);
+        $this->getJson(self::API.'/'.$uuid)->assertOk()->assertJsonPath('data.status', AssetItemRequest::ISSUED)
+            ->assertJsonPath('data.liabilityFormUuid', null);
+    }
+
+    public function test_admin_acknowledges_on_behalf_with_own_signature_and_a_required_note(): void
+    {
+        $employee = $this->employee();
+        $asset = $this->asset();
+        $itemUrl = self::API.'/'.$this->approveItem($this->user('reviewer'), $this->values($employee, $asset));
+        $form = AssetLiabilityForm::sole();
+        $url = self::LIABILITY_API.'/'.$form->uuid;
+        $payload = ['accepted' => true, 'templateVersion' => $form->template_version, 'note' => 'Received the laptop in person.'];
+
+        $this->actingAs($employee, 'sanctum');
+        $this->getJson($url)->assertOk()->assertJsonPath('data.canAcknowledgeOnBehalf', false);
+        $this->postJson($url.'/acknowledge-on-behalf', $payload)->assertForbidden();
+        $confirmer = $this->user('creator');
+        $confirmer->forceFill(['email_verified_at' => null])->save();
+        $this->actingAs($confirmer, 'sanctum');
+        $this->postJson($url.'/acknowledge-on-behalf', $payload)->assertForbidden();
+        $confirmer->forceFill(['email_verified_at' => now()])->save();
+
+        $this->getJson($url)->assertOk()->assertJsonPath('data.canAcknowledgeOnBehalf', true)
+            ->assertJsonPath('data.canAcknowledge', false)->assertJsonPath('data.acknowledgedOnBehalf', false);
+        $this->postJson($url.'/acknowledge-on-behalf', [...$payload, 'accepted' => false, 'note' => 'No'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['accepted', 'note']);
+        $this->postJson($url.'/acknowledge-on-behalf', [...$payload, 'templateVersion' => 'stale'])->assertConflict();
+        // The employee's signature must never stand in for the confirming admin's.
+        DB::table('account_employees')->where('user_id', $employee->id)->update(['signature' => self::SIGNATURE]);
+        $this->postJson($url.'/acknowledge-on-behalf', $payload)->assertUnprocessable()->assertJsonValidationErrors('signature');
+        $this->assertSame(AssetLiabilityForm::PENDING, $form->refresh()->status);
+        $this->assertSame('Available', $asset->refresh()->availability);
+        DB::table('account_employees')->where('user_id', $employee->id)->update(['signature' => null]);
+        DB::table('account_employees')->insert([
+            'user_id' => $confirmer->id, 'employee_id' => 'EMP-300', 'status' => 'Regular', 'signature' => self::SIGNATURE,
+        ]);
+
+        $signed = $this->postJson($url.'/acknowledge-on-behalf', $payload)->assertOk()
+            ->assertJsonPath('data.status', AssetLiabilityForm::ACKNOWLEDGED)
+            ->assertJsonPath('data.acknowledgedOnBehalf', true)
+            ->assertJsonPath('data.printedName', $confirmer->name)
+            ->assertJsonPath('data.employeeName', $employee->name)
+            ->assertJsonPath('data.signature', self::SIGNATURE)
+            ->assertJsonPath('data.acknowledgmentNote', $payload['note'])
+            ->assertJsonPath('data.canAcknowledgeOnBehalf', false)->json('data');
+        $this->assertSame($confirmer->id, (int) $form->refresh()->acknowledged_by);
+        $this->assertSame('Assigned', $asset->refresh()->availability);
+        $this->assertSame($employee->name, $asset->issued_to);
+        $this->assertSame($employee->name, $asset->received_by);
+        $this->getJson($itemUrl)->assertOk()->assertJsonPath('data.status', AssetItemRequest::ISSUED)
+            ->assertJsonPath('data.liabilityFormUuid', null);
+        $this->postJson($url.'/acknowledge-on-behalf', [...$payload, 'note' => 'Submitted twice.'])->assertOk()
+            ->assertJsonPath('data.acknowledgedAt', $signed['acknowledgedAt'])
+            ->assertJsonPath('data.acknowledgmentNote', $payload['note']);
+
+        $this->actingAs($employee, 'sanctum');
+        $this->getJson($url)->assertOk()->assertJsonPath('data.acknowledgedOnBehalf', true)
+            ->assertJsonPath('data.printedName', $confirmer->name)->assertJsonMissingPath('data.acknowledgmentNote');
+    }
+
+    public function test_missing_on_behalf_columns_block_acknowledgment_before_any_inventory_changes(): void
+    {
+        $employee = $this->employee();
+        $part = AssetPart::create([
+            'asset_tag' => 'PART-001', 'part_type' => 'Adapter', 'name' => 'Adapter',
+            'status' => 'Working', 'quantity' => 2,
+        ]);
+        $uuid = $this->approveItem($this->user('reviewer'), [
+            ...$this->values($employee, $this->asset()), 'assetType' => 'parts', 'assetUuid' => $part->uuid,
+        ]);
+        $confirmer = $this->user('confirmer');
+        DB::table('account_employees')->insert([
+            'user_id' => $confirmer->id, 'employee_id' => 'EMP-300', 'status' => 'Regular',
+            'signature' => self::SIGNATURE,
+        ]);
+        $this->actingAs($confirmer, 'sanctum');
+        $form = AssetLiabilityForm::sole();
+        $itemRequest = AssetItemRequest::where('uuid', $uuid)->firstOrFail();
+        $originalPart = $part->refresh()->getRawOriginal();
+        $originalRequest = $itemRequest->getRawOriginal();
+        $originalForm = $form->getRawOriginal();
+        (require database_path('migrations/2026_12_02_000000_add_on_behalf_to_asset_liability_forms.php'))->down();
+
+        foreach (['both missing', 'note missing'] as $case) {
+            $this->postJson(self::LIABILITY_API.'/'.$form->uuid.'/acknowledge-on-behalf', [
+                'accepted' => true, 'templateVersion' => $form->template_version, 'note' => 'Received in person.',
+            ])->assertConflict()->assertJsonPath('message',
+                'Acknowledgment on behalf is unavailable until the liability database update is applied. Ask your administrator to run the pending migration, then reload this form.');
+            $this->assertSame($originalPart, $part->refresh()->getRawOriginal());
+            $this->assertSame($originalRequest, $itemRequest->refresh()->getRawOriginal());
+            $this->assertSame(
+                array_diff_key($originalForm, array_flip(['acknowledged_on_behalf', 'acknowledgment_note'])),
+                array_diff_key($form->refresh()->getRawOriginal(), array_flip(['acknowledged_on_behalf', 'acknowledgment_note'])),
+            );
+            if ($case === 'both missing') {
+                Schema::table('asset_liability_forms', fn (Blueprint $table) => $table->boolean('acknowledged_on_behalf')->default(false));
+            }
+        }
+    }
+
+    public function test_monitor_recipient_is_updated_only_on_acknowledgment(): void
+    {
+        $employee = $this->employee();
+        DB::table('account_employees')->where('user_id', $employee->id)->update(['signature' => self::SIGNATURE]);
+        $monitor = AssetMonitor::create([
+            'asset_tag' => 'MON-01', 'brand' => 'Display Co', 'model' => 'Display',
+            'status' => 'Working', 'availability' => 'Available',
+            'issued_to' => 'Previous employee', 'received_by' => 'Previous employee',
+        ]);
+        $reviewer = $this->user('reviewer');
+        $values = [...$this->values($employee, $this->asset()), 'assetType' => 'monitors', 'assetUuid' => $monitor->uuid];
+        $request = $this->approveItem($reviewer, $values);
+        $form = AssetLiabilityForm::sole();
+
+        $this->assertSame('Available', $monitor->refresh()->availability);
+        $this->assertSame('Previous employee', $monitor->issued_to);
+        $this->assertSame('Previous employee', $monitor->received_by);
+        $this->actingAs($employee, 'sanctum')
+            ->postJson(self::LIABILITY_API.'/'.$form->uuid.'/acknowledge', [
+                'accepted' => true, 'templateVersion' => $form->template_version,
+            ])->assertOk()->assertJsonPath('data.status', AssetLiabilityForm::ACKNOWLEDGED);
+
+        $this->actingAs($reviewer, 'sanctum')
+            ->getJson('/api/asset_inventory/monitors/'.$monitor->uuid)->assertOk()
+            ->assertJsonPath('data.availability', 'Assigned')
+            ->assertJsonPath('data.issuedTo', $employee->name)
+            ->assertJsonPath('data.receivedBy', $employee->name);
+        $this->getJson(self::API.'/'.$request)->assertOk()->assertJsonPath('data.status', AssetItemRequest::ISSUED);
     }
 
     public function test_changed_inventory_blocks_acknowledgment_and_void_releases_the_reservation(): void
@@ -398,20 +696,68 @@ class AssetItemRequestTest extends TestCase
         $this->postJson(self::API, $values)->assertCreated();
     }
 
-    public function test_failed_email_leaves_form_pending_and_retryable(): void
+    public function test_failed_resend_is_reported_and_leaves_form_pending(): void
     {
         $this->approveItem($this->user('reviewer'), $this->values($this->employee(), $this->asset()));
         $form = AssetLiabilityForm::sole();
-        $job = Queue::pushed(SendAssetLiabilityFormEmail::class)->first();
+        $sentAt = $form->email_sent_at;
         Mail::shouldReceive('send')->once()->andThrow(new TransportException('Test transport unavailable'));
 
-        try {
-            $job->handle();
-            $this->fail('A failed delivery must be reported to the queue for retry.');
-        } catch (TransportException) {
-            $this->assertSame(AssetLiabilityForm::PENDING, $form->refresh()->status);
-            $this->assertNull($form->email_sent_at);
+        $this->postJson(self::LIABILITY_API.'/'.$form->uuid.'/resend')->assertStatus(500);
+        $this->assertSame(AssetLiabilityForm::PENDING, $form->refresh()->status);
+        $this->assertEquals($sentAt, $form->email_sent_at);
+    }
+
+    public function test_failed_automatic_approval_email_is_reported_without_rolling_back_creation(): void
+    {
+        $this->actingAs($this->user('creator'), 'sanctum');
+        $values = $this->values($this->employee(), $this->asset());
+        Exceptions::fake();
+        Mail::shouldReceive('send')->once()->andThrow(new TransportException('Test transport unavailable'));
+
+        $uuid = $this->postJson(self::API, $values)->assertCreated()->json('data.uuid');
+        Exceptions::assertReported(TransportException::class);
+        $this->getJson(self::API.'/'.$uuid)->assertOk()->assertJsonPath('data.status', AssetItemRequest::PENDING);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_failed_automatic_liability_email_does_not_prevent_the_outcome_notice(): void
+    {
+        $this->actingAs($this->user('reviewer'), 'sanctum');
+        $values = $this->values($this->employee(), $this->asset());
+        $uuid = $this->postJson(self::API, $values)->assertCreated()->json('data.uuid');
+        foreach (['department_head', 'asset_custodian'] as $index => $step) {
+            $this->actingAs(User::find($values['approverIds'][$index]), 'sanctum');
+            $this->postJson(self::API.'/'.$uuid.'/approve', ['step' => $step])->assertOk();
         }
+
+        Exceptions::fake();
+        $attempts = 0;
+        Mail::shouldReceive('send')->twice()->andReturnUsing(function () use (&$attempts) {
+            if (++$attempts === 1) {
+                throw new TransportException('Test transport unavailable');
+            }
+            return null;
+        });
+        $this->actingAs(User::find($values['approverIds'][2]), 'sanctum');
+        $this->postJson(self::API.'/'.$uuid.'/approve', ['step' => 'general_manager'])
+            ->assertOk()->assertJsonPath('data.status', AssetItemRequest::APPROVED);
+        Exceptions::assertReported(TransportException::class);
+        $form = AssetLiabilityForm::sole();
+        $this->assertSame(AssetLiabilityForm::PENDING, $form->status);
+        $this->assertNull($form->email_sent_at);
+        $this->assertSame(2, $attempts);
+    }
+
+    public function test_suppressed_resend_is_not_reported_as_success(): void
+    {
+        $this->approveItem($this->user('reviewer'), $this->values($this->employee(), $this->asset()));
+        $form = AssetLiabilityForm::sole();
+        $sentAt = $form->email_sent_at;
+        Mail::shouldReceive('send')->once()->andReturnNull();
+
+        $this->postJson(self::LIABILITY_API.'/'.$form->uuid.'/resend')->assertConflict();
+        $this->assertEquals($sentAt, $form->refresh()->email_sent_at);
     }
 
     public function test_email_link_returns_to_the_assignees_signing_page_after_login(): void
@@ -424,7 +770,19 @@ class AssetItemRequestTest extends TestCase
         $form = AssetLiabilityForm::sole();
         $url = route(AssetLiabilityForm::SIGNING_ROUTE, $form);
 
-        $this->actingAs($reviewer, 'web')->get($url)->assertForbidden();
+        $wrongAccount = 'acknowledgment/liability_form/wrong_account/page';
+        $this->actingAs($reviewer, 'web')->get($url)->assertOk()->assertInertia(fn ($page) => $page
+            ->component($wrongAccount)->where('reason', 'wrong_account')
+            ->where('assignedEmailHint', 'e***@example.test')
+            ->where('adminDetailUrl', '/accounts/administrator/asset_inventory/liability_form/'.$form->uuid)
+            ->missing('id'));
+        $this->actingAs($this->user('other-employee', User::ROLE_EMPLOYEE), 'web')->get($url)->assertOk()
+            ->assertInertia(fn ($page) => $page->component($wrongAccount)
+                ->where('reason', 'wrong_account')->where('adminDetailUrl', null));
+        $employee->forceFill(['email_verified_at' => null])->save();
+        $this->actingAs($employee, 'web')->get($url)->assertOk()->assertInertia(fn ($page) => $page
+            ->component($wrongAccount)->where('reason', 'unverified')->where('assignedEmailHint', null));
+        $employee->forceFill(['email_verified_at' => now()])->save();
         auth()->guard('web')->logout();
         $this->get($url)->assertRedirect(route('login'))->assertSessionHas('url.intended', $url);
         $login = $this->post(route('auth.login'), ['login_id' => $employee->email, 'password' => 'password']);
@@ -482,6 +840,105 @@ class AssetItemRequestTest extends TestCase
         $this->assertSame(2, $part->refresh()->quantity);
     }
 
+    public function test_stock_inventory_shows_all_acknowledged_recipients_without_duplicate_or_pending_names(): void
+    {
+        $employee = $this->employee();
+        $employee->update(['name' => 'Alex Recipient']);
+        DB::table('account_employees')->where('user_id', $employee->id)->update(['signature' => self::SIGNATURE]);
+        $second = $this->user('second-recipient', User::ROLE_EMPLOYEE);
+        $second->update(['name' => 'Blair Recipient']);
+        $pending = $this->user('pending-recipient', User::ROLE_EMPLOYEE);
+        $admin = $this->user('confirming-admin');
+        foreach ([$second, $pending, $admin] as $user) {
+            DB::table('account_employees')->insert([
+                'user_id' => $user->id, 'employee_id' => 'EMP-'.$user->id,
+                'status' => 'Regular', 'signature' => $user->is($admin) ? self::SIGNATURE : null,
+            ]);
+        }
+        $part = AssetPart::create([
+            'asset_tag' => 'PART-SHARED', 'name' => 'Adapter', 'part_type' => 'Adapter', 'quantity' => 5, 'status' => 'Active',
+        ]);
+        $device = $this->asset();
+        $device->update(['issued_to' => 'Device Recipient', 'received_by' => 'Device Recipient']);
+        AssetPeripheral::create([
+            'asset_tag' => 'PER-UNISSUED', 'peripheral_type' => 'Headset', 'quantity' => 1, 'status' => 'Active',
+        ]);
+        $reviewer = $this->user('reviewer');
+        $this->actingAs($reviewer, 'sanctum');
+        $this->getJson(self::SEARCH_API.'?search=PART-SHARED')->assertOk()
+            ->assertJsonPath('data.0.issuedTo', null)->assertJsonPath('data.0.receivedBy', null);
+
+        foreach ([$employee, $second, $employee] as $recipient) {
+            $uuid = $this->approveItem($reviewer, [
+                ...$this->values($recipient, $device), 'assetType' => 'parts', 'assetUuid' => $part->uuid,
+            ]);
+            $form = AssetItemRequest::where('uuid', $uuid)->firstOrFail()->liabilityForm()->firstOrFail();
+            $onBehalf = $recipient->is($second);
+            $this->actingAs($onBehalf ? $admin : $recipient, 'sanctum');
+            $url = self::LIABILITY_API.'/'.$form->uuid.'/'.($onBehalf ? 'acknowledge-on-behalf' : 'acknowledge');
+            $payload = ['accepted' => true, 'templateVersion' => $form->template_version, 'note' => 'Received in person.'];
+            $this->postJson($url, $payload)->assertOk();
+            $this->postJson($url, $payload)->assertOk();
+        }
+        $this->approveItem($reviewer, [
+            ...$this->values($pending, $device), 'assetType' => 'parts', 'assetUuid' => $part->uuid,
+        ]);
+        $this->actingAs($reviewer, 'sanctum');
+        $this->getJson(self::SEARCH_API.'?search=PART-SHARED')->assertOk()->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.issuedTo', 'Alex Recipient, Blair Recipient')
+            ->assertJsonPath('data.0.receivedBy', 'Alex Recipient, Blair Recipient')->assertJsonPath('data.0.quantity', 2);
+        $this->getJson(self::SEARCH_API.'?category=devices')->assertOk()
+            ->assertJsonPath('data.0.issuedTo', 'Device Recipient')->assertJsonPath('data.0.receivedBy', 'Device Recipient');
+        $this->getJson(self::SEARCH_API.'?category=peripherals')->assertOk()
+            ->assertJsonPath('data.0.issuedTo', null)->assertJsonPath('data.0.receivedBy', null)->assertJsonPath('data.0.quantity', 1);
+        $this->assertSame(2, $part->refresh()->quantity);
+    }
+
+    public function test_peripheral_stock_decrements_once_on_acknowledgment(): void
+    {
+        $employee = $this->employee();
+        DB::table('account_employees')->where('user_id', $employee->id)->update(['signature' => self::SIGNATURE]);
+        $peripheral = AssetPeripheral::create([
+            'asset_tag' => 'PER-01', 'peripheral_type' => 'Headset', 'brand' => 'Audio Co',
+            'model' => 'USB', 'quantity' => 1, 'status' => 'Active',
+        ]);
+        $values = [...$this->values($employee, $this->asset()), 'assetType' => 'peripherals', 'assetUuid' => $peripheral->uuid];
+        $this->approveItem($this->user('reviewer'), $values);
+        $form = AssetLiabilityForm::sole();
+        $this->assertSame(1, $peripheral->refresh()->quantity);
+        $this->actingAs($employee, 'sanctum');
+        $url = self::LIABILITY_API.'/'.$form->uuid.'/acknowledge';
+        foreach (range(1, 2) as $attempt) {
+            $this->postJson($url, ['accepted' => true, 'templateVersion' => $form->template_version])->assertOk();
+        }
+        $this->assertSame(0, $peripheral->refresh()->quantity);
+        $this->actingAs($this->user('reviewer'), 'sanctum');
+        $this->getJson(self::SEARCH_API.'?category=peripherals&search=PER-01')->assertOk()
+            ->assertJsonPath('data.0.issuedTo', $employee->name)->assertJsonPath('data.0.receivedBy', $employee->name)
+            ->assertJsonPath('data.0.quantity', 0);
+    }
+
+    public function test_liability_references_use_creation_year_and_preserve_sequence_and_legacy_search(): void
+    {
+        $employee = $this->employee();
+        $reviewer = $this->user('reviewer');
+        $this->approveItem($reviewer, $this->values($employee, $this->asset()));
+        $first = AssetLiabilityForm::sole();
+        $first->forceFill(['created_at' => '2025-12-31 10:00:00', 'issue_date' => '2024-01-01'])->save();
+        $this->approveItem($reviewer, $this->values($employee, $this->asset('LT-002')));
+        $second = AssetLiabilityForm::latest('id')->firstOrFail();
+        $second->forceFill(['created_at' => '2026-01-01 10:00:00'])->save();
+        $this->actingAs($reviewer, 'sanctum');
+
+        $this->getJson(self::LIABILITY_API.'/'.$first->uuid)->assertOk()->assertJsonPath('data.id', 'LAF-2025-0001');
+        $this->getJson(self::LIABILITY_API.'/'.$second->uuid)->assertOk()->assertJsonPath('data.id', 'LAF-2026-0002');
+        foreach (['LAF-2025-0001', 'laf-2025-0001', 'LF-0001'] as $term) {
+            $this->getJson(self::LIABILITY_API.'?search='.$term)->assertOk()->assertJsonPath('meta.total', 1)
+                ->assertJsonPath('data.0.uuid', $first->uuid)->assertJsonPath('data.0.id', 'LAF-2025-0001');
+        }
+        $this->getJson(self::LIABILITY_API.'?search=LAF-2026-0001')->assertOk()->assertJsonPath('meta.total', 0);
+    }
+
     public function test_admin_records_multiple_assets_from_paper_without_issuing_or_notifying(): void
     {
         $employee = $this->employee();
@@ -517,10 +974,12 @@ class AssetItemRequestTest extends TestCase
         $this->getJson(self::LIABILITY_API.'?source=paper')->assertOk()->assertJsonPath('data.0.uuid', $form['uuid']);
         $this->getJson(self::LIABILITY_API.'?source=digital')->assertOk()->assertJsonPath('meta.total', 0);
         $this->actingAs($admin, 'web')->get(route('asset-liability-forms.paper.scan', $form['uuid']))->assertNotFound();
+        $this->get(route(AssetLiabilityForm::SIGNING_ROUTE, $form['uuid']))->assertForbidden();
     }
 
     public function test_original_scan_is_private_and_uploads_are_validated(): void
     {
+        $this->travelTo(now()->setDate(2026, 12, 2));
         Storage::fake('liability_paper_scans');
         $employee = $this->employee();
         $admin = $this->user('recorder');
@@ -547,7 +1006,7 @@ class AssetItemRequestTest extends TestCase
 
         $contents = base64_decode(explode(',', self::SIGNATURE)[1], true);
         $uuid = $this->post(self::LIABILITY_API.'/paper', [...$values, 'scan' => UploadedFile::fake()->createWithContent('original.png', $contents)], ['Accept' => 'application/json'])
-            ->assertCreated()->assertJsonPath('data.hasPaperScan', true)
+            ->assertCreated()->assertJsonPath('data.hasPaperScan', true)->assertJsonPath('data.id', 'LAF-2026-0001')
             ->assertJsonMissingPath('data.paper_scan_path')->json('data.uuid');
         $url = route('asset-liability-forms.paper.scan', $uuid);
         $this->actingAs($employee, 'sanctum')->getJson(self::LIABILITY_API.'/'.$uuid)->assertForbidden();
@@ -555,7 +1014,7 @@ class AssetItemRequestTest extends TestCase
         $download = $this->actingAs($admin, 'web')->get($url)->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')
             ->assertHeader('X-Content-Type-Options', 'nosniff')
-            ->assertHeader('Content-Type', 'application/octet-stream')->assertDownload('LF-0001-paper-scan.png');
+            ->assertHeader('Content-Type', 'application/octet-stream')->assertDownload('LAF-2026-0001-paper-scan.png');
         $this->assertSame($contents, $download->streamedContent());
     }
 
