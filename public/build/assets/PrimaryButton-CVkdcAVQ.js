@@ -1,0 +1,5 @@
+<<<<<<<< HEAD:public/build/assets/PrimaryButton-zXWo0BRB.js
+import{j as n}from"./app-B8rLfFzv.js";function s({className:r="",disabled:t,children:e,...o}){return n.jsx("button",{...o,className:`inline-flex items-center rounded-md border border-transparent bg-gray-800 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white transition duration-150 ease-in-out hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 active:bg-gray-900 ${t&&"opacity-25"} `+r,disabled:t,children:e})}export{s as P};
+========
+import{j as n}from"./app-JWuMC9XS.js";function s({className:r="",disabled:t,children:e,...o}){return n.jsx("button",{...o,className:`inline-flex items-center rounded-md border border-transparent bg-gray-800 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-white transition duration-150 ease-in-out hover:bg-gray-700 focus:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 active:bg-gray-900 ${t&&"opacity-25"} `+r,disabled:t,children:e})}export{s as P};
+>>>>>>>> 9d9e9ae6d0ff7c7c159618ad0ab3a62a1fcda4bd:public/build/assets/PrimaryButton-CVkdcAVQ.js

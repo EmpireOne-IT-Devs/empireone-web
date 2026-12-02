@@ -1,4 +1,8 @@
+<<<<<<<< HEAD:public/build/assets/ask-ai-section-DtUrBpiQ.js
 import{r,j as e}from"./app-B8rLfFzv.js";import{g,s as j,k as N}from"./index-CvGJ8ezV.js";import{I as _}from"./index-2Y_Jka8Z.js";import{g as $}from"./human-resources-service-CC9t5gA7.js";import"./iconBase-D24i9Shf.js";function R(){const[o,b]=r.useState(!1),[l,m]=r.useState(""),[i,x]=r.useState(!1),[f,c]=r.useState([{role:"ai",text:"Hi there! How can I help you today?"}]),d=r.useRef(null),u=r.useRef(null),h=()=>b(!o);r.useEffect(()=>{o&&d.current&&setTimeout(()=>d.current.focus(),100)},[o]),r.useEffect(()=>{u.current&&u.current.scrollIntoView({behavior:"smooth"})},[f,i]);const y=s=>{if(s?.offenses&&s.offenses.length>0){const a=s.offenses.map((t,n)=>{const p=t.sanctions_ladder?`
+========
+import{r,j as e}from"./app-JWuMC9XS.js";import{g,s as j,k as N}from"./index-DC9GfPAA.js";import{I as _}from"./index-D8vhWGsy.js";import{g as $}from"./human-resources-service-BVIEyCtV.js";import"./iconBase-3uPteP5i.js";function R(){const[o,b]=r.useState(!1),[l,m]=r.useState(""),[i,x]=r.useState(!1),[f,c]=r.useState([{role:"ai",text:"Hi there! How can I help you today?"}]),d=r.useRef(null),u=r.useRef(null),h=()=>b(!o);r.useEffect(()=>{o&&d.current&&setTimeout(()=>d.current.focus(),100)},[o]),r.useEffect(()=>{u.current&&u.current.scrollIntoView({behavior:"smooth"})},[f,i]);const y=s=>{if(s?.offenses&&s.offenses.length>0){const a=s.offenses.map((t,n)=>{const p=t.sanctions_ladder?`
+>>>>>>>> 9d9e9ae6d0ff7c7c159618ad0ab3a62a1fcda4bd:public/build/assets/ask-ai-section-Dtyblbpr.js
   - 1st: ${t.sanctions_ladder["1st"]||"N/A"}
   - 2nd: ${t.sanctions_ladder["2nd"]||"N/A"}
   - 3rd: ${t.sanctions_ladder["3rd"]||"N/A"}

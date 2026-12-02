@@ -1,4 +1,8 @@
+<<<<<<<< HEAD:public/build/assets/layout-BDXuv-Ob.js
 import{j as a}from"./app-B8rLfFzv.js";import r from"./application-footer-section-BoPXyUyv.js";import"./proxy-Cd7an_58.js";function n({children:e}){return a.jsxs("div",{className:"min-h-screen flex flex-col relative font-sans",style:{backgroundImage:"url('/images/empireone-background.jpg')",backgroundSize:"cover",backgroundPosition:"center",backgroundAttachment:"fixed"},children:[a.jsx("div",{className:"absolute inset-0 pointer-events-none",style:{background:`
+========
+import{j as a}from"./app-JWuMC9XS.js";import r from"./application-footer-section-oORy-KjM.js";import"./proxy-BT99-76Z.js";function n({children:e}){return a.jsxs("div",{className:"min-h-screen flex flex-col relative font-sans",style:{backgroundImage:"url('/images/empireone-background.jpg')",backgroundSize:"cover",backgroundPosition:"center",backgroundAttachment:"fixed"},children:[a.jsx("div",{className:"absolute inset-0 pointer-events-none",style:{background:`
+>>>>>>>> 9d9e9ae6d0ff7c7c159618ad0ab3a62a1fcda4bd:public/build/assets/layout-COMtUYBH.js
                     linear-gradient(135deg, rgba(13,5,32,0.55) 0%, rgba(19,8,48,0.50) 50%, rgba(10,15,31,0.55) 100%),
                     radial-gradient(ellipse 60% 40% at 10% 80%, rgba(168,85,247,0.12) 0%, transparent 70%),
                     radial-gradient(ellipse 40% 50% at 90% 20%, rgba(59,130,246,0.09) 0%, transparent 70%),
