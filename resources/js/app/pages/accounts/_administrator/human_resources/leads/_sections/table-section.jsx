@@ -34,7 +34,7 @@ export default function TableSection({ loading }) {
                                 target="_blnak"
                                 className="underline text-blue-500 hover:text-blue-600"
                                 disabled
-                                href={`/accounts/administrator/human_resources/leads/${res.id}`}
+                                href={`/accounts/administrator/human_resources/leaders/${res.id}`}
                             >
                                 {res?.user?.account_employee?.employee_id}
                             </Link>
