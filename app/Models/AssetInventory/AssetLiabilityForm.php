@@ -48,6 +48,11 @@ class AssetLiabilityForm extends Model
         return 'uuid';
     }
 
+    public function reference(): string
+    {
+        return sprintf('LAF-%s-%04d', $this->created_at->format('Y'), $this->getKey());
+    }
+
     public function itemRequest(): BelongsTo
     {
         return $this->belongsTo(AssetItemRequest::class);

@@ -3,10 +3,13 @@
 namespace App\Services;
 
 use App\Models\AssetInventory\AssetDevice;
+use App\Models\AssetInventory\AssetItemRequest;
+use App\Models\AssetInventory\AssetLiabilityForm;
 use App\Models\AssetInventory\AssetMonitor;
 use App\Models\AssetInventory\AssetOtherAsset;
 use App\Models\AssetInventory\AssetPart;
 use App\Models\AssetInventory\AssetPeripheral;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 
 class AssetInventorySearch
@@ -32,7 +35,7 @@ class AssetInventorySearch
             }
 
             $query = $model::query()->select([
-                'uuid', 'asset_tag', 'serial_number', 'status', 'condition', 'price', 'purchase_date', 'created_at',
+                'id as asset_id', 'uuid', 'asset_tag', 'serial_number', 'status', 'condition', 'price', 'purchase_date', 'created_at',
                 $type.' as asset_type',
             ])->selectRaw('? as inventory_category', [$key]);
 
@@ -75,9 +78,37 @@ class AssetInventorySearch
             $union = $union === null ? $branch : $union->unionAll($branch);
         }
 
-        return $union->getConnection()->query()->fromSub($union, 'inventory')
+        $inventory = $union->getConnection()->query()->fromSub($union, 'inventory')
             ->orderByDesc('created_at')->orderBy('inventory_category')->orderBy('uuid')
             ->paginate($filters['per_page'] ?? 10, ['*'], 'page', $filters['page'] ?? 1)
             ->appends($filters);
+
+        $stockItems = $inventory->getCollection()->whereIn('inventory_category', ['parts', 'peripherals']);
+        if ($stockItems->isEmpty()) {
+            return $inventory;
+        }
+
+        $issuances = AssetItemRequest::query()
+            ->join('asset_liability_forms as liability', 'liability.item_request_id', '=', 'asset_item_requests.id')
+            ->where('asset_item_requests.status', AssetItemRequest::ISSUED)
+            ->where('liability.status', AssetLiabilityForm::ACKNOWLEDGED)
+            ->where('liability.source', 'digital')
+            ->where(function (Builder $requests) use ($stockItems) {
+                foreach ($stockItems->groupBy('inventory_category') as $category => $items) {
+                    $requests->orWhere(fn (Builder $assets) => $assets->where('asset_item_requests.asset_type', $category)
+                        ->whereIn('asset_item_requests.asset_id', $items->pluck('asset_id')));
+                }
+            })
+            ->orderBy('liability.employee_name')
+            ->get(['asset_item_requests.asset_type', 'asset_item_requests.asset_id', 'liability.employee_name'])
+            ->groupBy(fn (AssetItemRequest $request) => $request->asset_type.':'.$request->asset_id);
+
+        foreach ($stockItems as $item) {
+            $recipients = $issuances->get($item->inventory_category.':'.$item->asset_id);
+            $item->issued_to = $recipients?->pluck('employee_name')->unique()->implode(', ');
+            $item->received_by = $item->issued_to;
+        }
+
+        return $inventory;
     }
 }

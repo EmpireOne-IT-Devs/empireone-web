@@ -1,0 +1,36 @@
+### Phase 1: Read-only diagnosis of the account_pendings migration failure
+
+- **Timestamp:** 2026-12-02 18:44:04 +08:00; final confirmation followed during this session.
+- **Mode:** Agent
+- **Persona(s) Active:** Tech Lead + Backend + QA
+- **Files Modified/Created:**
+  - `dev-logs/2026-12-02-migration-history-diagnosis.md` — Record findings and recovery prerequisites. No application source or migration files changed.
+- **Issues Encountered:**
+  - `php artisan migrate` attempts to create `account_pendings`, but the table already exists with 108 rows.
+  - None of the three account-pending migrations is recorded in the migration history.
+  - The table already contains the base, approval-tracking and decline-tracking columns and their indexes.
+  - The table uses MyISAM and has no enforced foreign keys, unlike the foreign-key constraints expressed in the migration source. Existing columns alone do not prove complete migration equivalence or that UUID backfills were completed.
+  - Laravel's actual migration discovery reports 35 pending migrations. An initial generic PHP file listing included `DatabaseSeeder.php`; the final count excludes it using Laravel's migrator discovery.
+  - The latest recorded migration is from October 16. One recorded migration has no matching local file: `2026_08_10_184127_create_employee_attritions_table`.
+  - Current `asset_liability_forms` lacks both `acknowledged_on_behalf` and `acknowledgment_note`.
+  - The current database has one item request and zero liability forms. This differs from earlier verified session state; a restore, replacement or environment change has not been confirmed.
+- **Resolution / Findings:**
+  - The immediate error is schema/history drift, not an item-request prefix code failure.
+  - Do not delete the existing account-pending table, run `migrate:fresh`, blindly mark all pending migrations as run, or add silent table-existence skips.
+  - Both new asset migrations are unrecorded. The on-behalf migration's two columns are genuinely absent.
+  - The existing item request retains the legacy prefix. A read-only preflight found no conflicting new-prefix target.
+  - The other pending migrations have not been exhaustively audited. Some include data transformations, so table presence cannot safely establish that they were applied.
+  - Confirm the intended database state before any write. Scoped asset migrations can be considered separately from a full history/schema reconciliation; they will not repair the general `php artisan migrate` blocker.
+- **QA Checklist Result (diagnostic scope):**
+  - Read-only database access: Pass; only schema/history/data SELECTs were performed.
+  - Migration source comparison: Pass; reviewed the three account-pending migrations and the item-request prefix migration.
+  - Column/index/constraint inspection: Pass; used actual table definitions and schema metadata.
+  - Pending migration count: Pass; verified with Laravel's migrator rather than a generic directory listing.
+  - Item-ID collision preflight: Pass; no target collisions found in the current data.
+  - Missing on-behalf schema confirmation: Pass; both columns individually confirmed absent.
+  - Duplicate migration-history names: Pass; none found.
+  - JavaScript, frontend/Redux, naming, navigation, loading, validation and UI/accessibility checks: Not applicable; no application code or UI changed.
+  - Backend routes, Form Requests, Resources, services, policies and migrations: Unchanged; no migration or application logic executed for repair.
+  - Security and guarded operations: Pass; no credentials or personal row contents collected, no git/build/dev/destructive commands, no migration execution, no table/history/data writes.
+  - Automated tests: Not required for this read-only diagnosis and documentation-only deliverable.
+- **Next Steps:** Confirm whether the current database was restored/replaced and is the intended target. Present a separately approved recovery plan; do not reconcile history or run migrations under this diagnostic approval.
