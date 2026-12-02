@@ -4,6 +4,7 @@ import { useSelector } from "react-redux";
 
 export default function TableSection() {
     const { leader } = useSelector((store) => store.human_resources);
+    const subordinates = leader?.data?.subordinates ?? [];
 
     const columns = [
         { header: "Employee ID", accessor: "employee_id" },
@@ -16,8 +17,6 @@ export default function TableSection() {
     ];
 
     const groupedBySupervisor = useMemo(() => {
-        const subordinates = leader?.data?.subordinates ?? [];
-
         const groups = subordinates.reduce((acc, res) => {
             const supInfo = res?.er_leader?.employee?.personal_information;
             const supervisorName =
@@ -60,10 +59,19 @@ export default function TableSection() {
         }, {});
 
         return Object.entries(groups);
-    }, [leader?.data?.subordinates]);
+    }, [subordinates]);
 
     return (
         <div className="space-y-6">
+            <div className="flex items-center justify-between border-b pb-2">
+                <h2 className="text-lg font-bold">
+                    Overall Total: {subordinates.length}
+                </h2>
+                <span className="text-sm text-gray-600">
+                    Supervisors: {groupedBySupervisor.length}
+                </span>
+            </div>
+
             {groupedBySupervisor.map(([key, { supervisorName, rows }]) => (
                 <div key={key} className="space-y-2">
                     <h3 className="text-base font-semibold">

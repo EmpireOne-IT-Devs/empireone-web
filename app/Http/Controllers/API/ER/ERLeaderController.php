@@ -176,7 +176,7 @@ class ERLeaderController extends Controller
         $leaderIds = ERLeader::where('user_id', $leader->user_id)->pluck('id');
         $employees = AccountEmployee::whereIn('e_r_leader_id', $leaderIds)
             ->orWhereIn('department_manager_id', $leaderIds)
-            ->with(['personal_information','department','er_leader','department_manager'])
+            ->with(['personal_information','department','er_leader','department_manager','account'])
             ->get();
         return response()->json([
             'data' => [
