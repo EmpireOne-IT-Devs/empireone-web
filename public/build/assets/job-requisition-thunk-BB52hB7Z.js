@@ -1,5 +1,0 @@
-<<<<<<<< HEAD:public/build/assets/job-requisition-thunk-BB52hB7Z.js
-import{g as o,b as n}from"./job-requisition-service-DwgctYEg.js";import{bI as e}from"./app-B8rLfFzv.js";function u(){return async function(t,i){const s=await n();t(e.actions.setJobRequisitions(s.data)),t(e.actions.setStats(s.stats)),t(e.actions.setUsers(s.users))}}function _(){return async function(t,i){const s=await o();t(e.actions.setJobRequisitions(s.data)),t(e.actions.setStats(s.stats)),t(e.actions.setUsers(s.users))}}export{_ as a,u as g};
-========
-import{g as o,b as n}from"./job-requisition-service-_EL11eB6.js";import{bv as e}from"./app-JWuMC9XS.js";function u(){return async function(t,i){const s=await n();t(e.actions.setJobRequisitions(s.data)),t(e.actions.setStats(s.stats)),t(e.actions.setUsers(s.users))}}function _(){return async function(t,i){const s=await o();t(e.actions.setJobRequisitions(s.data)),t(e.actions.setStats(s.stats)),t(e.actions.setUsers(s.users))}}export{_ as a,u as g};
->>>>>>>> 9d9e9ae6d0ff7c7c159618ad0ab3a62a1fcda4bd:public/build/assets/job-requisition-thunk-CRgtCqgn.js
