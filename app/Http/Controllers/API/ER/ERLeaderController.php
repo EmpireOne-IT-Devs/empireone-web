@@ -205,6 +205,11 @@ class ERLeaderController extends Controller
 
         $immediate_supervisor =  ERLeader::where('user_id', $request->immediate_supervisor)->first();
 
+        // return response()->json([
+        //     'data' => $leader->subordinates,
+        //     'status' => 'success',
+        // ], 500);
+
         if ($leader) {
             $leader->update([
                 'user_id' => $request->user_id
@@ -217,14 +222,8 @@ class ERLeaderController extends Controller
                 ]);
             }
             foreach ($leader->subordinates as $key => $value) {
-                if ($value['employee']) {
-                    $employee =  AccountEmployee::where('user_id', $value['employee']['id'])->first();
-                    // $sub =  ERSubordinate::where('subordinate_id', $value['employee']['id'])->first();
-                    // if ($sub) {
-                    //     $sub->update([
-                    //         'er_leader_id' => $request->er_leader_id
-                    //     ]);
-                    // }
+                if ($value) {
+                    $employee =  AccountEmployee::where('user_id', $value['user_id'])->first();
                     if ($employee) {
                         $employee->update([
                             'department_manager_id' => $request->department_manager_id
