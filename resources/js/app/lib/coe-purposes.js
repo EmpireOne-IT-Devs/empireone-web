@@ -10,4 +10,5 @@ export const COE_PURPOSES = [
     "Phone/Mobile Plan Application",
     "Internet Subscription",
     "Credit Card Application",
+    "Examination/Certification"
 ].map((item) => ({ label: item, value: item }));
