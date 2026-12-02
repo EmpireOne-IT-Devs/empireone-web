@@ -82,17 +82,25 @@
                 <h1>Congratulations! 🎊</h1>
             </div>
             <div class="content">
-                <p>Hi <strong>HR Team</strong>,</p>
+                <p>Hi <strong>{{ $user['name'] }}</strong>,</p>
 
-                <p>This is an automated notification to inform you that <strong>{{ $user['name'] }}</strong> has officially submitted a <strong>Position Change Form</strong>.</p>
+                <p>We would like to inform you that the HR Department has prepared an <strong>Employee Change Form (ECF)</strong> for you.</p>
 
-                <p>The details were submitted via the internal portal. Please review the request and proceed with the necessary administrative steps.</p>
+                <p>Please review the details of your ECF through the internal portal and acknowledge the form accordingly.</p>
 
-                <p style="margin-top: 20px;">You can access the full details and the employee's submission via the link below:</p>
+                <p style="margin-top: 20px;">
+                    You can access your Employee Change Form using the link below:
+                </p>
 
                 <div class="button-container">
-                    <a href="{{ $url }}" class="btn-primary">Review Submission</a>
+                    <a href="{{ $url }}" class="btn-primary">View My ECF</a>
                 </div>
+
+                <p style="margin-top: 30px;">
+                    If you have any questions or concerns regarding the information provided, please contact the HR Department for assistance.
+                </p>
+
+                <p>Thank you!</p>
             </div>
         </div>
         <div class="footer">
