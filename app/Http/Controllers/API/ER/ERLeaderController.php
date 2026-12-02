@@ -171,17 +171,17 @@ class ERLeaderController extends Controller
      */
     public function show($id)
     {
-        $leader = ERLeader::where('id', $id)->with(['subordinates', 'user'])->first();
-
-        $employees = User::whereIn('role', ['1', '2'])->with(['personal_information'])->get();
-        // foreach ($leader['subordinates']  as $key => $value) {
-        //     AccountEmployee::where('user_id', $value['subordinate_id'])->update([
-        //         'account_id' => '5',
-        //         'department_id' => '4',
-        //     ]);
-        // }
+      
+        $leader = ERLeader::where('id', $id)->with(['user'])->first();
+        $leaderIds = ERLeader::where('user_id', $leader->user_id)->pluck('id');
+        $employees = AccountEmployee::whereIn('e_r_leader_id', $leaderIds)
+            ->whereIn('department_manager_id', $leaderIds)
+            ->with(['personal_information','department','er_leader','department_manager'])
+            ->get();
         return response()->json([
-            'data' => $leader,
+            'data' => [
+                'subordinates'=>$employees
+            ],
             'employees' => $employees,
             'status' => 'success',
         ], 200);
