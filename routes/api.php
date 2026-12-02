@@ -258,6 +258,9 @@ Route::prefix('')->middleware(['auth:sanctum'])->group(function () {
 
         Route::get('system_units', [AssetSystemUnitController::class, 'get_all']);
         Route::post('system_units', [AssetSystemUnitController::class, 'create_device']);
+        Route::get('system_units/{asset_system_unit}', [AssetSystemUnitController::class, 'get_device']);
+        Route::put('system_units/{asset_system_unit}', [AssetSystemUnitController::class, 'update_device']);
+        Route::delete('system_units/{asset_system_unit}', [AssetSystemUnitController::class, 'delete_device']);
     });
     Route::resource('get_app_data', AppController::class);
     Route::resource('accounts_information', AccountPersonalInformationController::class);

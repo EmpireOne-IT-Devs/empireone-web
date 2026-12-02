@@ -5,15 +5,23 @@ import AssetInventory from "../layout";
 import { setAlert } from "@/app/redux/app-slice";
 import SmartImportModal from "../_components/smart-import-modal";
 import { analyze_import_thunk, commit_import_thunk } from "@/app/redux/asset-import-thunk";
-import { get_asset_parts_thunk, create_asset_parts_thunk } from "@/app/redux/asset-part-thunk";
+import {
+    get_asset_parts_thunk,
+    create_asset_parts_thunk,
+    update_asset_parts_thunk,
+    delete_asset_parts_thunk,
+} from "@/app/redux/asset-part-thunk";
 import { clearErrors } from "@/app/redux/asset-part-slice";
+import { useAssetDelete, useAssetEditFromQuery } from "@/app/_hooks/use-asset-row-actions";
+import AssetDetailsModal from "../_components/asset-details-modal";
+import DeleteAssetDialog from "../_components/delete-asset-dialog";
+import { getAssetDetailFields } from "../_lib/asset-helpers";
 import HeaderSection from "./sections/header-section";
 import StatsSection from "./sections/stats-section";
 import CurrencyStrip from "./sections/currency-strip";
 import SearchSection from "./sections/search-section";
 import TableSection from "./sections/table-section";
 import CreatePartSection from "./sections/create-part-section";
-import { getStockStatus } from "./sections/part-helpers";
 
 export default function Page() {
     const dispatch = useDispatch();
@@ -26,6 +34,10 @@ export default function Page() {
     const [stockFilter, setStockFilter] = useState("");
     const [currency, setCurrency] = useState("PHP");
     const [page, setPage] = useState(1);
+    const [reloadKey, setReloadKey] = useState(0);
+    const [editRecord, setEditRecord] = useState(null);
+    const [viewRow, setViewRow] = useState(null);
+    const [formError, setFormError] = useState(null);
     const { items, meta, loading, saving, errors } = useSelector((state) => state.asset_parts);
 
     // Debounced server-side fetch on any filter/page change.
@@ -41,7 +53,7 @@ export default function Page() {
             );
         }, 300);
         return () => clearTimeout(timer);
-    }, [dispatch, page, searchQuery, typeFilter, brandFilter, locationFilter, stockFilter]);
+    }, [dispatch, page, searchQuery, typeFilter, brandFilter, locationFilter, stockFilter, reloadKey]);
 
     const withPageReset = (setter) => (value) => {
         setter(value);
@@ -82,53 +94,110 @@ export default function Page() {
         const total = Object.values(summary ?? {}).reduce((sum, m) => sum + (m.imported ?? 0), 0);
         dispatch(setAlert({ open: true, type: "success", title: "Import complete", message: ` ${total} assets imported. ` }));
     };
+    const closeForm = () => {
+        setIsCreateOpen(false);
+        setFormError(null);
+        dispatch(clearErrors());
+    };
+
+    const openCreate = () => {
+        setEditRecord(null);
+        setIsCreateOpen(true);
+    };
+
+    const openEdit = (record) => {
+        setEditRecord(record);
+        setIsCreateOpen(true);
+    };
+
+    // A refusal that is not about one field (for example an asset awaiting acknowledgment) is shown in the form.
+    const reportFailure = (result) =>
+        setFormError(Object.keys(result.payload?.errors ?? {}).length ? null : (result.payload?.message ?? "Unable to save."));
+
+    useAssetEditFromQuery("parts", openEdit);
+
+    // A new part gets a generated tag and starts as New; an edit keeps what the form holds.
+    const toPayload = (values, editing) => ({
+        asset_tag: editing ? values.assetTag : `PT-${Date.now().toString(36).toUpperCase()}`,
+        name: values.name,
+        brand: values.brand || null,
+        part_type: values.type,
+        quantity: values.quantity,
+        low_stock_threshold: values.lowStockThreshold,
+        status: editing ? values.status : "New",
+        location: values.location || null,
+        price: values.price,
+        notes: values.description || null,
+    });
+
     const handleCreateSubmit = async (values) => {
-        const result = await dispatch(
-            create_asset_parts_thunk({
-                asset_tag: `PT-${Date.now().toString(36).toUpperCase()}`,
-                name: values.name,
-                brand: values.brand || null,
-                part_type: values.type,
-                quantity: values.quantity,
-                low_stock_threshold: values.lowStockThreshold,
-                status: "New",
-                location: values.location || null,
-                price: values.price,
-                notes: values.description || null,
+        setFormError(null);
+        const result = await dispatch(create_asset_parts_thunk(toPayload(values, false)));
+        if (!create_asset_parts_thunk.fulfilled.match(result)) {
+            reportFailure(result);
+            return;
+        }
+        closeForm();
+        dispatch(
+            setAlert({
+                open: true,
+                type: "success",
+                title: "Part added",
+                message: `${values.name} was added to the inventory.`,
             }),
         );
-        if (create_asset_parts_thunk.fulfilled.match(result)) {
-            setIsCreateOpen(false);
-            dispatch(clearErrors());
+        dispatch(get_asset_parts_thunk({ page: 1, per_page: 10 }));
+        setPage(1);
+    };
+
+    const handleEditSubmit = async (values) => {
+        setFormError(null);
+        const result = await dispatch(
+            update_asset_parts_thunk({ uuid: editRecord.id, data: toPayload(values, true) }),
+        );
+        if (!update_asset_parts_thunk.fulfilled.match(result)) {
+            reportFailure(result);
+            return;
+        }
+        closeForm();
+        setReloadKey((value) => value + 1);
+        dispatch(
+            setAlert({
+                open: true,
+                type: "success",
+                title: "Part updated",
+                message: `${values.name} was updated.`,
+            }),
+        );
+    };
+
+    const remover = useAssetDelete({
+        remove: async (row) => {
+            const result = await dispatch(delete_asset_parts_thunk(row.id));
+            return delete_asset_parts_thunk.fulfilled.match(result)
+                ? null
+                : (result.payload?.message ?? "Unable to delete the part.");
+        },
+        onDeleted: (row) => {
+            // Deleting the only row on a later page would leave an empty page.
+            if (items.length === 1 && page > 1) setPage(page - 1);
+            else setReloadKey((value) => value + 1);
             dispatch(
                 setAlert({
                     open: true,
                     type: "success",
-                    title: "Part added",
-                    message: `${values.name} was added to the inventory.`,
+                    title: "Part deleted",
+                    message: `${row.name} (${row.assetTag}) was removed from the inventory.`,
                 }),
             );
-            dispatch(get_asset_parts_thunk({ page: 1, per_page: 10 }));
-            setPage(1);
-        }
-    };
-
-    const handleView = (row) => {
-        dispatch(
-            setAlert({
-                open: true,
-                type: "info",
-                title: row.name,
-                message: `${row.brand} ${row.type} — ${getStockStatus(row.quantity, row.lowStockThreshold)} (${row.quantity} in stock).`,
-            }),
-        );
-    };
+        },
+    });
 
     return (
         <Layout>
             <AssetInventory>
                 <div className="space-y-4">
-                    <HeaderSection onCreateClick={() => setIsCreateOpen(true)} onImportClick={() => setIsImportOpen(true)} />
+                    <HeaderSection onCreateClick={openCreate} onImportClick={() => setIsImportOpen(true)} />
 
                     {/* Stats reflect the current page until the API exposes a stats block. */}
                     <StatsSection items={items} />
@@ -159,18 +228,39 @@ export default function Page() {
                         onPageChange={setPage}
                         hasFilters={hasFilters}
                         onClearFilters={clearFilters}
-                        onView={handleView}
+                        onView={setViewRow}
+                        onEdit={openEdit}
+                        onDelete={remover.open}
                     />
 
                     <CreatePartSection
                         isOpen={isCreateOpen}
-                        onClose={() => {
-                            setIsCreateOpen(false);
-                            dispatch(clearErrors());
-                        }}
-                        onSubmit={handleCreateSubmit}
+                        onClose={closeForm}
+                        onSubmit={editRecord ? handleEditSubmit : handleCreateSubmit}
                         submitting={saving}
                         apiErrors={errors}
+                        saveError={formError}
+                        record={editRecord}
+                    />
+                    <AssetDetailsModal
+                        isOpen={Boolean(viewRow)}
+                        onClose={() => setViewRow(null)}
+                        title={viewRow?.name ?? "Part"}
+                        subtitle={viewRow ? `Part · ${viewRow.assetTag}` : null}
+                        fields={getAssetDetailFields("parts", viewRow)}
+                    />
+                    <DeleteAssetDialog
+                        isOpen={Boolean(remover.target)}
+                        onClose={remover.close}
+                        onConfirm={remover.confirm}
+                        label={remover.target ? `${remover.target.name} (${remover.target.assetTag})` : null}
+                        warning={
+                            remover.target?.quantity > 0
+                                ? `This removes the whole record, including the ${remover.target.quantity} still in stock.`
+                                : null
+                        }
+                        busy={remover.busy}
+                        error={remover.error}
                     />
                     <SmartImportModal isOpen={isImportOpen} onClose={() => setIsImportOpen(false)} onAnalyze={handleAnalyze} onImport={handleImport} onDone={handleImportDone} />
                 </div>

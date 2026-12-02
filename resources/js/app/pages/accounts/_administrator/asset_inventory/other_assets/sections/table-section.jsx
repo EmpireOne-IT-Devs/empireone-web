@@ -1,9 +1,10 @@
 import React from "react";
-import { FiEye, FiInbox, FiArchive } from "react-icons/fi";
+import { FiInbox, FiArchive } from "react-icons/fi";
 import Table from "@/app/_components/table";
 import Badge from "@/app/_components/badge";
 import Button from "@/app/_components/button";
 import Pagination from "@/app/_components/pagination";
+import AssetRowActions from "../../_components/asset-row-actions";
 import {
     ASSET_CATEGORY_VARIANTS,
     ASSET_STATUS_VARIANTS,
@@ -49,6 +50,8 @@ export default function TableSection({
     hasFilters = false,
     onClearFilters,
     onView,
+    onEdit,
+    onDelete,
 }) {
     const columns = [
         {
@@ -59,7 +62,10 @@ export default function TableSection({
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
                         <FiArchive className="h-4 w-4" />
                     </span>
-                    <span className="font-medium text-gray-900">{row.name}</span>
+                    <div>
+                        <span className="font-medium text-gray-900">{row.name}</span>
+                        <div className="mt-0.5 font-mono text-[11px] text-gray-400">{row.assetTag}</div>
+                    </div>
                 </div>
             ),
         },
@@ -104,11 +110,11 @@ export default function TableSection({
         },
         {
             header: "Purchase Info",
-            accessor: "purchasePrice",
+            accessor: "price",
             render: (row) => (
                 <div>
                     <span className="text-sm font-medium text-gray-900">
-                        {formatMoney(row.purchasePrice, currency)}
+                        {formatMoney(row.price, currency)}
                     </span>
                     <div className="mt-0.5 text-[11px] text-gray-500">
                         {formatDate(row.purchaseDate)}
@@ -120,14 +126,12 @@ export default function TableSection({
             header: "Actions",
             accessor: "actions",
             render: (row) => (
-                <Button
-                    size="sm"
-                    variant="info"
-                    onClick={() => onView?.(row)}
-                    ariaLabel={`View asset ${row.name}`}
-                >
-                    <FiEye className="h-3.5 w-3.5" />
-                </Button>
+                <AssetRowActions
+                    label={`asset ${row.name}`}
+                    onView={() => onView?.(row)}
+                    onEdit={() => onEdit?.(row)}
+                    onDelete={() => onDelete?.(row)}
+                />
             ),
         },
     ];

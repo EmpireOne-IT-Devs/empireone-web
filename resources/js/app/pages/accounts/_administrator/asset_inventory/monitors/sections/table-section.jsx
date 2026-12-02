@@ -1,9 +1,10 @@
 import React from "react";
-import { FiEye, FiInbox } from "react-icons/fi";
+import { FiInbox } from "react-icons/fi";
 import Table from "@/app/_components/table";
 import Badge from "@/app/_components/badge";
 import Button from "@/app/_components/button";
 import Pagination from "@/app/_components/pagination";
+import AssetRowActions from "../../_components/asset-row-actions";
 import {
     AVAILABILITY_VARIANTS,
     MONITOR_STATUS_VARIANTS,
@@ -48,15 +49,22 @@ export default function TableSection({
     hasFilters = false,
     onClearFilters,
     onView,
+    onEdit,
+    onDelete,
 }) {
     const columns = [
         {
-            header: "Serial Number",
-            accessor: "serialNumber",
+            header: "Asset Tag / Serial",
+            accessor: "assetTag",
             render: (row) => (
-                <span className="font-mono text-sm font-semibold text-gray-900">
-                    {row.serialNumber}
-                </span>
+                <div>
+                    <span className="font-mono text-sm font-semibold text-gray-900">
+                        {row.assetTag}
+                    </span>
+                    <div className="mt-0.5 font-mono text-[11px] text-gray-400">
+                        {row.serialNumber ?? "—"}
+                    </div>
+                </div>
             ),
         },
         {
@@ -129,14 +137,12 @@ export default function TableSection({
             header: "Actions",
             accessor: "actions",
             render: (row) => (
-                <Button
-                    size="sm"
-                    variant="info"
-                    onClick={() => onView?.(row)}
-                    ariaLabel={`View monitor ${row.serialNumber}`}
-                >
-                    <FiEye className="h-3.5 w-3.5" />
-                </Button>
+                <AssetRowActions
+                    label={`monitor ${row.assetTag}`}
+                    onView={() => onView?.(row)}
+                    onEdit={() => onEdit?.(row)}
+                    onDelete={() => onDelete?.(row)}
+                />
             ),
         },
     ];

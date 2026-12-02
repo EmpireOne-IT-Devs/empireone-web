@@ -25,3 +25,21 @@ export async function delete_asset_device_service(uuid) {
 export async function import_asset_devices_service(rows) {
     return (await axios.post(`${BASE}/import`, { rows })).data;
 }
+
+// The inventory categories share the same URL shape, so one pair of calls covers the combined list.
+const INVENTORY_CATEGORIES = ["devices", "monitors", "peripherals", "parts", "other_assets", "system_units"];
+
+function inventory_asset_url(category, uuid) {
+    if (!INVENTORY_CATEGORIES.includes(category)) {
+        throw new Error("Unknown inventory category.");
+    }
+    return `/api/asset_inventory/${category}/${encodeURIComponent(uuid)}`;
+}
+
+export async function get_inventory_asset_service(category, uuid) {
+    return (await axios.get(inventory_asset_url(category, uuid))).data;
+}
+
+export async function delete_inventory_asset_service(category, uuid) {
+    return (await axios.delete(inventory_asset_url(category, uuid))).data;
+}

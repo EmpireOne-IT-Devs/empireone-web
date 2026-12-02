@@ -8,6 +8,7 @@ use App\Http\Requests\AssetInventory\StoreAssetDeviceRequest;
 use App\Http\Resources\AssetInventory\AssetDeviceResource;
 use App\Models\AssetInventory\AssetDevice;
 use App\Services\AssetDeviceImportService;
+use App\Services\AssetUsageGuard;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Http\Request;
 
@@ -71,18 +72,20 @@ class AssetDeviceController extends Controller
         return new AssetDeviceResource($assetDevice);
     }
 
-    public function update_device(StoreAssetDeviceRequest $request, AssetDevice $assetDevice)
+    public function update_device(StoreAssetDeviceRequest $request, AssetDevice $assetDevice, AssetUsageGuard $guard)
     {
         Gate::authorize('update', $assetDevice);
+        $guard->ensureEditable($assetDevice);
 
         $assetDevice->update($request->validated());
 
         return new AssetDeviceResource($assetDevice->fresh());
     }
 
-    public function delete_device(AssetDevice $assetDevice)
+    public function delete_device(AssetDevice $assetDevice, AssetUsageGuard $guard)
     {
         Gate::authorize('delete', $assetDevice);
+        $guard->ensureDeletable($assetDevice);
 
         $assetDevice->delete();
 

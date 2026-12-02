@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Jobs\SendAssetPurchaseRequestEmail;
 use App\Models\AssetInventory\AssetPurchaseRequest;
 use App\Models\User;
 use Illuminate\Contracts\Filesystem\Filesystem;
@@ -85,9 +84,9 @@ class AssetPurchaseRequestTest extends TestCase
             ->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.uuid', $first['uuid']);
 
         $this->account('reviewer');
-        Queue::pushed(SendAssetPurchaseRequestEmail::class)->first()->handle();
+        Queue::assertNothingPushed();
         $message = Mail::mailer()->getSymfonyTransport()->messages()->first()->getOriginalMessage();
-        $this->assertStringContainsString('PR-001', $message->getSubject());
+        $this->assertStringContainsString('PR-202611-0001', $message->getSubject());
 
         $this->travelTo(now()->setDate(2026, 12, 1));
         $december = $this->postJson(self::API, $this->values())->assertCreated()
@@ -127,7 +126,8 @@ class AssetPurchaseRequestTest extends TestCase
         $this->assertSame(2, $attempts);
         $this->assertSame(1, DB::table('asset_purchase_requests')->count());
         $this->assertSame(3, DB::table('asset_purchase_request_steps')->count());
-        Queue::assertPushed(SendAssetPurchaseRequestEmail::class, 1);
+        Queue::assertNothingPushed();
+        $this->assertCount(1, Mail::mailer()->getSymfonyTransport()->messages());
     }
 
     public function test_identifier_uses_the_creation_month_after_a_slow_quotation_upload(): void
@@ -254,7 +254,7 @@ class AssetPurchaseRequestTest extends TestCase
             ->assertJsonPath('data.items.1.lineTotal', '0.54')
             ->assertJsonPath('data.grandTotal', '3001.11');
 
-        Queue::pushed(SendAssetPurchaseRequestEmail::class)->first()->handle();
+        Queue::assertNothingPushed();
         $message = Mail::mailer()->getSymfonyTransport()->messages()->first()->getOriginalMessage();
         $html = $message->getHtmlBody();
         $this->assertStringContainsString('Requested Items', $html);
@@ -362,14 +362,16 @@ class AssetPurchaseRequestTest extends TestCase
         $this->postJson($path.'/approve', ['step' => 'general_manager'])->assertConflict();
         foreach (['department_head', 'finance', 'general_manager'] as $step) {
             // Each step sends its own notice once it becomes current.
-            Queue::pushed(SendAssetPurchaseRequestEmail::class)->last()->handle();
             $this->postJson($path.'/approve', ['step' => $step])->assertOk();
         }
         $this->getJson($path)->assertOk()->assertJsonPath('data.status', 'Approved');
 
         $recipients = Mail::mailer()->getSymfonyTransport()->messages()
             ->map(fn ($message) => $message->getOriginalMessage()->getTo()[0]->getAddress())->all();
-        $this->assertSame(array_fill(0, 3, 'reviewer.eogs@example.test'), $recipients);
+        $this->assertSame([
+            ...array_fill(0, 3, 'reviewer.eogs@example.test'),
+            'owner@example.test',
+        ], $recipients);
     }
 
     public function test_legacy_unassigned_purchase_steps_fall_back_to_env_authorization(): void
@@ -452,8 +454,6 @@ class AssetPurchaseRequestTest extends TestCase
         $expectedRecipients = [];
 
         foreach ($keys as $index => $key) {
-            Queue::assertPushed(SendAssetPurchaseRequestEmail::class, $index + 1);
-            Queue::pushed(SendAssetPurchaseRequestEmail::class)->last()->handle();
             $expectedRecipients[] = str_replace(' ', '-', strtolower($key)).'.eogs@example.test';
 
             $this->actingAs($reviewers[$key], 'sanctum');
@@ -463,11 +463,7 @@ class AssetPurchaseRequestTest extends TestCase
             $this->postJson($path, ['step' => $key])->assertOk();
             $this->postJson($path, ['step' => $key])->assertConflict();
         }
-        Queue::assertPushed(SendAssetPurchaseRequestEmail::class, count($keys) + 1);
-        Queue::pushed(SendAssetPurchaseRequestEmail::class)->last()->handle();
         $expectedRecipients[] = 'owner.eogs@example.test';
-        // A delayed email for an already-approved step no longer needs to be sent.
-        Queue::pushed(SendAssetPurchaseRequestEmail::class)->first()->handle();
 
         $messages = Mail::mailer()->getSymfonyTransport()->messages()->map->getOriginalMessage();
         $this->assertSame($expectedRecipients, $messages->map(fn ($message) => $message->getTo()[0]->getAddress())->all());
@@ -520,14 +516,11 @@ class AssetPurchaseRequestTest extends TestCase
         $uuid = $created['uuid'];
         $this->actingAs($this->account('reviewer'), 'sanctum');
         $this->postJson(self::API.'/'.$uuid.'/reject', ['step' => 'department_head', 'remarks' => 'Not needed.'])->assertOk();
-        Queue::assertPushed(SendAssetPurchaseRequestEmail::class, 2);
-        foreach (Queue::pushed(SendAssetPurchaseRequestEmail::class) as $job) {
-            $job->handle();
-        }
+        Queue::assertNothingPushed();
 
         $messages = Mail::mailer()->getSymfonyTransport()->messages();
-        $this->assertCount(1, $messages);
-        $message = $messages->first()->getOriginalMessage();
+        $this->assertCount(2, $messages);
+        $message = $messages->last()->getOriginalMessage();
         $this->assertSame('owner.eogs@example.test', $message->getTo()[0]->getAddress());
         $this->assertStringContainsString('was rejected', $message->getTextBody());
         $this->assertStringNotContainsString('Not needed.', $message->getTextBody());

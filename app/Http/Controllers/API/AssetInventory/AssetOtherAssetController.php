@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\AssetInventory\StoreAssetOtherAssetRequest;
 use App\Http\Resources\AssetInventory\AssetOtherAssetResource;
 use App\Models\AssetInventory\AssetOtherAsset;
+use App\Services\AssetUsageGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
@@ -47,16 +48,18 @@ class AssetOtherAssetController extends Controller
         return new AssetOtherAssetResource($assetOtherAsset);
     }
 
-    public function update_device(StoreAssetOtherAssetRequest $request, AssetOtherAsset $assetOtherAsset)
+    public function update_device(StoreAssetOtherAssetRequest $request, AssetOtherAsset $assetOtherAsset, AssetUsageGuard $guard)
     {
         Gate::authorize('update', $assetOtherAsset);
+        $guard->ensureEditable($assetOtherAsset);
         $assetOtherAsset->update($request->validated());
         return new AssetOtherAssetResource($assetOtherAsset->fresh());
     }
 
-    public function delete_device(AssetOtherAsset $assetOtherAsset)
+    public function delete_device(AssetOtherAsset $assetOtherAsset, AssetUsageGuard $guard)
     {
         Gate::authorize('delete', $assetOtherAsset);
+        $guard->ensureDeletable($assetOtherAsset);
         $assetOtherAsset->delete();
         return response()->json(null, 204);
     }

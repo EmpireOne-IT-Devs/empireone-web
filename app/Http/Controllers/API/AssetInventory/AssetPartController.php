@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\AssetInventory\StoreAssetPartRequest;
 use App\Http\Resources\AssetInventory\AssetPartResource;
 use App\Models\AssetInventory\AssetPart;
+use App\Services\AssetUsageGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
@@ -47,16 +48,18 @@ class AssetPartController extends Controller
         return new AssetPartResource($assetPart);
     }
 
-    public function update_device(StoreAssetPartRequest $request, AssetPart $assetPart)
+    public function update_device(StoreAssetPartRequest $request, AssetPart $assetPart, AssetUsageGuard $guard)
     {
         Gate::authorize('update', $assetPart);
+        $guard->ensureEditable($assetPart);
         $assetPart->update($request->validated());
         return new AssetPartResource($assetPart->fresh());
     }
 
-    public function delete_device(AssetPart $assetPart)
+    public function delete_device(AssetPart $assetPart, AssetUsageGuard $guard)
     {
         Gate::authorize('delete', $assetPart);
+        $guard->ensureDeletable($assetPart);
         $assetPart->delete();
         return response()->json(null, 204);
     }

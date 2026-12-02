@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\AssetInventory\StoreAssetPeripheralRequest;
 use App\Http\Resources\AssetInventory\AssetPeripheralResource;
 use App\Models\AssetInventory\AssetPeripheral;
+use App\Services\AssetUsageGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
@@ -47,16 +48,18 @@ class AssetPeripheralController extends Controller
         return new AssetPeripheralResource($assetPeripheral);
     }
 
-    public function update_device(StoreAssetPeripheralRequest $request, AssetPeripheral $assetPeripheral)
+    public function update_device(StoreAssetPeripheralRequest $request, AssetPeripheral $assetPeripheral, AssetUsageGuard $guard)
     {
         Gate::authorize('update', $assetPeripheral);
+        $guard->ensureEditable($assetPeripheral);
         $assetPeripheral->update($request->validated());
         return new AssetPeripheralResource($assetPeripheral->fresh());
     }
 
-    public function delete_device(AssetPeripheral $assetPeripheral)
+    public function delete_device(AssetPeripheral $assetPeripheral, AssetUsageGuard $guard)
     {
         Gate::authorize('delete', $assetPeripheral);
+        $guard->ensureDeletable($assetPeripheral);
         $assetPeripheral->delete();
         return response()->json(null, 204);
     }

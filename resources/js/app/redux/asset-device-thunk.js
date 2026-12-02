@@ -2,7 +2,9 @@ import { createAsyncThunk } from "@reduxjs/toolkit";
 import {
     create_asset_device_service,
     delete_asset_device_service,
+    delete_inventory_asset_service,
     get_asset_devices_service,
+    get_inventory_asset_service,
     import_asset_devices_service,
     search_asset_inventory_service,
     update_asset_device_service,
@@ -12,6 +14,29 @@ const toError = (error, fallback) => ({
     message: error.response?.data?.message || fallback,
     errors: error.response?.data?.errors || {},
 });
+
+export const get_inventory_asset_thunk = createAsyncThunk(
+    "assetDevices/getInventoryAsset",
+    async ({ category, uuid }, { rejectWithValue }) => {
+        try {
+            return await get_inventory_asset_service(category, uuid);
+        } catch (error) {
+            return rejectWithValue(toError(error, "Unable to load the asset."));
+        }
+    },
+);
+
+export const delete_inventory_asset_thunk = createAsyncThunk(
+    "assetDevices/deleteInventoryAsset",
+    async ({ category, uuid }, { rejectWithValue }) => {
+        try {
+            await delete_inventory_asset_service(category, uuid);
+            return uuid;
+        } catch (error) {
+            return rejectWithValue(toError(error, "Unable to delete the asset."));
+        }
+    },
+);
 
 export const search_asset_inventory_thunk = createAsyncThunk(
     "assetDevices/searchInventory",

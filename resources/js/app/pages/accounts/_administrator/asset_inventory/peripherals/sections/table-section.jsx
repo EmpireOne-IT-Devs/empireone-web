@@ -1,9 +1,10 @@
 import React from "react";
-import { FiEye, FiInbox } from "react-icons/fi";
+import { FiInbox } from "react-icons/fi";
 import Table from "@/app/_components/table";
 import Badge from "@/app/_components/badge";
 import Button from "@/app/_components/button";
 import Pagination from "@/app/_components/pagination";
+import AssetRowActions from "../../_components/asset-row-actions";
 import {
     PERIPHERAL_STATUS_VARIANTS,
     STOCK_STATUS_VARIANTS,
@@ -47,13 +48,18 @@ export default function TableSection({
     hasFilters = false,
     onClearFilters,
     onView,
+    onEdit,
+    onDelete,
 }) {
     const columns = [
         {
             header: "Type",
-            accessor: "type",
+            accessor: "peripheralType",
             render: (row) => (
-                <span className="text-sm font-medium text-gray-900">{row.type}</span>
+                <div>
+                    <span className="text-sm font-medium text-gray-900">{row.peripheralType}</span>
+                    <div className="mt-0.5 font-mono text-[11px] text-gray-400">{row.assetTag}</div>
+                </div>
             ),
         },
         {
@@ -115,14 +121,12 @@ export default function TableSection({
             header: "Actions",
             accessor: "actions",
             render: (row) => (
-                <Button
-                    size="sm"
-                    variant="info"
-                    onClick={() => onView?.(row)}
-                    ariaLabel={`View ${row.brand} ${row.model}`}
-                >
-                    <FiEye className="h-3.5 w-3.5" />
-                </Button>
+                <AssetRowActions
+                    label={[row.brand, row.model].filter(Boolean).join(" ") || `peripheral ${row.assetTag}`}
+                    onView={() => onView?.(row)}
+                    onEdit={() => onEdit?.(row)}
+                    onDelete={() => onDelete?.(row)}
+                />
             ),
         },
     ];

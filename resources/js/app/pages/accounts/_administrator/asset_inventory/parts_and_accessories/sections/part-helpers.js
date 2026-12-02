@@ -14,6 +14,8 @@ export const PART_TYPES = [
 
 export const STOCK_STATUSES = ["In Stock", "Low Stock", "Out of Stock"];
 
+export const PART_STATUSES = ["New", "Working", "Defective", "For Repair"];
+
 export const STOCK_STATUS_VARIANTS = {
     "In Stock": "success",
     "Low Stock": "warning",

@@ -36,6 +36,26 @@ function PolicySections({ sections }) {
     ));
 }
 
+function acknowledgmentMoment(form) {
+    if (form.source === "paper") {
+        return form.paperSignedDate ?? " ";
+    }
+    if (!form.acknowledgedAt) {
+        return form.issueDate ?? " ";
+    }
+
+    const moment = new Date(form.acknowledgedAt);
+    if (Number.isNaN(moment.getTime())) {
+        return form.acknowledgedAt;
+    }
+
+    return moment.toLocaleDateString("en-PH", {
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+    });
+}
+
 export function LiabilityPdf({ form, logo }) {
     const document = getAccountabilityDocument(form);
     if (!document) throw new Error("Unsupported liability form template.");
@@ -70,7 +90,7 @@ export function LiabilityPdf({ form, logo }) {
                         <Text>{document.acknowledgment}</Text>
                         <View style={styles.signRow}>
                             <View style={styles.signBlock}>
-                                <Text>{form.paperSignedDate ?? form.issueDate ?? " "}</Text>
+                            <Text>{acknowledgmentMoment(form)}</Text>
                                 <Text style={styles.signLabel}>{document.dateLabel}</Text>
                             </View>
                             <View style={styles.signBlock}>

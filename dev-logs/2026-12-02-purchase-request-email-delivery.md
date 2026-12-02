@@ -1,0 +1,42 @@
+### Phase 1: Purchase request approval emails without a queue worker
+
+- **Timestamp:** 2026-12-02 22:05 +08:00
+- **Mode:** Agent
+- **Persona(s) Active:** Tech Lead + Backend + QA
+- **Files Modified/Created:**
+  - `app/Services/AssetPurchaseRequestService.php` — Run the purchase-email job synchronously after commit, matching Item Request behavior.
+  - `app/Jobs/SendAssetPurchaseRequestEmail.php` — Return a delivery result and warn when the mailer suppresses or rejects delivery.
+  - `tests/Feature/AssetPurchaseRequestTest.php` — Update queue expectations to immediate Mail transport messages and keep rollback coverage.
+  - `dev-logs/2026-12-02-purchase-request-email-delivery.md` — Record this phase.
+- **Issues Encountered:**
+  - Purchase request email code already had the correct recipients, approval sequence and template, but `queueEmail()` dispatched a queued job. It depended on a running queue worker.
+  - Several existing tests treated queue dispatch as the success condition and manually called the job.
+  - The same-approver test now correctly sees the third approval notice plus the final requester notice.
+- **Resolution:**
+  - `DB::afterCommit()` schedules the existing email job through Laravel's terminating callbacks.
+  - The callback runs once and invokes `SendAssetPurchaseRequestEmail::handle()` after the database write commits.
+  - Creation, approval and rejection retain their existing recipient and status checks.
+  - Mail delivery failures are reported/logged without undoing the purchase request or approval.
+  - No queue worker is required for new purchase requests.
+  - Existing queued jobs are unchanged; if a worker processes them later, it skips jobs whose status or approval step is stale.
+- **QA Checklist Result:**
+  - JavaScript purity: Pass; no frontend code changed.
+  - Backend routes: Pass; existing API routes unchanged.
+  - Form Request: Pass; existing validation unchanged.
+  - Policy: Pass; existing purchase approval/view policies unchanged.
+  - Eloquent Resource: Pass; existing API response unchanged.
+  - Migration: Pass; no migration or schema change.
+  - Service and job boundaries: Pass.
+  - Axios/Redux: Not applicable; no frontend state or API changes.
+  - 422 handling: Not applicable; no input validation changed.
+  - Internal links/layout: Not applicable.
+  - Reusable components: Not applicable.
+  - Loading/empty/confirmation states: Not applicable.
+  - Keyboard/responsive/modal checks: Not applicable.
+  - Sanctum: Pass; existing authenticated actions unchanged.
+  - Raw API arrays: Not applicable.
+  - Guarded commands: Pass; no migration, build, dev, destructive or git command run.
+  - PHP syntax: Pass for the service, job and test file.
+  - Purchase Request suite: Pass, 16 tests / 263 assertions.
+- **Not verified:** Live SMTP delivery and the approver inbox. The array mail transport used in tests confirms recipients and content, not external delivery.
+- **Next Steps:** Create a purchase request in the running application and verify the first approver receives the email. If mail is suppressed or rejected, check `storage/logs/laravel.log`.

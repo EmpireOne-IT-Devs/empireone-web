@@ -2,6 +2,7 @@ import { createSlice } from "@reduxjs/toolkit";
 import {
     create_asset_system_unit_thunk,
     get_asset_system_units_thunk,
+    update_asset_system_unit_thunk,
 } from "./asset-system-unit-thunk";
 
 const initialState = {
@@ -55,6 +56,19 @@ const assetSystemUnitsSlice = createSlice({
                 state.saving = false;
                 state.errors = action.payload?.errors || {};
                 state.saveError = action.payload?.message || "Unable to save the system unit.";
+            })
+            .addCase(update_asset_system_unit_thunk.pending, (state) => {
+                state.saving = true;
+                state.errors = {};
+                state.saveError = null;
+            })
+            .addCase(update_asset_system_unit_thunk.fulfilled, (state) => {
+                state.saving = false;
+            })
+            .addCase(update_asset_system_unit_thunk.rejected, (state, action) => {
+                state.saving = false;
+                state.errors = action.payload?.errors || {};
+                state.saveError = action.payload?.message || "Unable to update the system unit.";
             });
     },
 });

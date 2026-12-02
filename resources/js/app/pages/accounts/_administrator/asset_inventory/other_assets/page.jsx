@@ -5,8 +5,17 @@ import AssetInventory from "../layout";
 import { setAlert } from "@/app/redux/app-slice";
 import SmartImportModal from "../_components/smart-import-modal";
 import { analyze_import_thunk, commit_import_thunk } from "@/app/redux/asset-import-thunk";
-import { get_asset_other_assets_thunk, create_asset_other_assets_thunk } from "@/app/redux/asset-other-asset-thunk";
+import {
+    get_asset_other_assets_thunk,
+    create_asset_other_assets_thunk,
+    update_asset_other_assets_thunk,
+    delete_asset_other_assets_thunk,
+} from "@/app/redux/asset-other-asset-thunk";
 import { clearErrors } from "@/app/redux/asset-other-asset-slice";
+import { useAssetDelete, useAssetEditFromQuery } from "@/app/_hooks/use-asset-row-actions";
+import AssetDetailsModal from "../_components/asset-details-modal";
+import DeleteAssetDialog from "../_components/delete-asset-dialog";
+import { getAssetDetailFields } from "../_lib/asset-helpers";
 import HeaderSection from "./sections/header-section";
 import SearchSection from "./sections/search-section";
 import TableSection from "./sections/table-section";
@@ -22,6 +31,10 @@ export default function Page() {
     const [locationFilter, setLocationFilter] = useState("");
     const [currency, setCurrency] = useState("PHP");
     const [page, setPage] = useState(1);
+    const [reloadKey, setReloadKey] = useState(0);
+    const [editRecord, setEditRecord] = useState(null);
+    const [viewRow, setViewRow] = useState(null);
+    const [formError, setFormError] = useState(null);
     const { items, meta, loading, saving, errors } = useSelector((state) => state.asset_other_assets);
 
     // Debounced server-side fetch on any filter/page change.
@@ -38,7 +51,7 @@ export default function Page() {
             );
         }, 300);
         return () => clearTimeout(timer);
-    }, [dispatch, page, searchQuery, categoryFilter, statusFilter, locationFilter]);
+    }, [dispatch, page, searchQuery, categoryFilter, statusFilter, locationFilter, reloadKey]);
 
     const withPageReset = (setter) => (value) => {
         setter(value);
@@ -73,52 +86,109 @@ export default function Page() {
         const total = Object.values(summary ?? {}).reduce((sum, m) => sum + (m.imported ?? 0), 0);
         dispatch(setAlert({ open: true, type: "success", title: "Import complete", message: ` ${total} assets imported. ` }));
     };
+    const closeForm = () => {
+        setIsCreateOpen(false);
+        setFormError(null);
+        dispatch(clearErrors());
+    };
+
+    const openCreate = () => {
+        setEditRecord(null);
+        setIsCreateOpen(true);
+    };
+
+    const openEdit = (record) => {
+        setEditRecord(record);
+        setIsCreateOpen(true);
+    };
+
+    // A refusal that is not about one field (for example an asset awaiting acknowledgment) is shown in the form.
+    const reportFailure = (result) =>
+        setFormError(Object.keys(result.payload?.errors ?? {}).length ? null : (result.payload?.message ?? "Unable to save."));
+
+    useAssetEditFromQuery("other_assets", openEdit);
+
+    // A new asset gets a generated tag; an edit keeps the tag the form holds.
+    const toPayload = (values, editing) => ({
+        asset_tag: editing ? values.assetTag : `OA-${Date.now().toString(36).toUpperCase()}`,
+        name: values.name,
+        category: values.category,
+        details: values.details || null,
+        status: values.status,
+        price: values.purchasePrice,
+        purchase_date: values.purchaseDate,
+        assigned_to: values.assignedTo,
+        location: values.location || null,
+    });
+
     const handleCreateSubmit = async (values) => {
-        const result = await dispatch(
-            create_asset_other_assets_thunk({
-                asset_tag: `OA-${Date.now().toString(36).toUpperCase()}`,
-                name: values.name,
-                category: values.category,
-                details: values.details || null,
-                status: values.status,
-                price: values.purchasePrice,
-                purchase_date: values.purchaseDate,
-                assigned_to: values.assignedTo,
-                location: values.location || null,
+        setFormError(null);
+        const result = await dispatch(create_asset_other_assets_thunk(toPayload(values, false)));
+        if (!create_asset_other_assets_thunk.fulfilled.match(result)) {
+            reportFailure(result);
+            return;
+        }
+        closeForm();
+        dispatch(
+            setAlert({
+                open: true,
+                type: "success",
+                title: "Asset added",
+                message: `${values.name} was added to the inventory.`,
             }),
         );
-        if (create_asset_other_assets_thunk.fulfilled.match(result)) {
-            setIsCreateOpen(false);
-            dispatch(clearErrors());
+        dispatch(get_asset_other_assets_thunk({ page: 1, per_page: 10 }));
+        setPage(1);
+    };
+
+    const handleEditSubmit = async (values) => {
+        setFormError(null);
+        const result = await dispatch(
+            update_asset_other_assets_thunk({ uuid: editRecord.id, data: toPayload(values, true) }),
+        );
+        if (!update_asset_other_assets_thunk.fulfilled.match(result)) {
+            reportFailure(result);
+            return;
+        }
+        closeForm();
+        setReloadKey((value) => value + 1);
+        dispatch(
+            setAlert({
+                open: true,
+                type: "success",
+                title: "Asset updated",
+                message: `${values.name} was updated.`,
+            }),
+        );
+    };
+
+    const remover = useAssetDelete({
+        remove: async (row) => {
+            const result = await dispatch(delete_asset_other_assets_thunk(row.id));
+            return delete_asset_other_assets_thunk.fulfilled.match(result)
+                ? null
+                : (result.payload?.message ?? "Unable to delete the asset.");
+        },
+        onDeleted: (row) => {
+            // Deleting the only row on a later page would leave an empty page.
+            if (items.length === 1 && page > 1) setPage(page - 1);
+            else setReloadKey((value) => value + 1);
             dispatch(
                 setAlert({
                     open: true,
                     type: "success",
-                    title: "Asset added",
-                    message: `${values.name} was added to the inventory.`,
+                    title: "Asset deleted",
+                    message: `${row.name} (${row.assetTag}) was removed from the inventory.`,
                 }),
             );
-            dispatch(get_asset_other_assets_thunk({ page: 1, per_page: 10 }));
-            setPage(1);
-        }
-    };
-
-    const handleView = (row) => {
-        dispatch(
-            setAlert({
-                open: true,
-                type: "info",
-                title: row.name,
-                message: `${row.category} — ${row.status} at ${row.location}.`,
-            }),
-        );
-    };
+        },
+    });
 
     return (
         <Layout>
             <AssetInventory>
                 <div className="space-y-4">
-                    <HeaderSection onCreateClick={() => setIsCreateOpen(true)} onImportClick={() => setIsImportOpen(true)} />
+                    <HeaderSection onCreateClick={openCreate} onImportClick={() => setIsImportOpen(true)} />
 
                     <SearchSection
                         searchQuery={searchQuery}
@@ -140,18 +210,39 @@ export default function Page() {
                         onPageChange={setPage}
                         hasFilters={hasFilters}
                         onClearFilters={clearFilters}
-                        onView={handleView}
+                        onView={setViewRow}
+                        onEdit={openEdit}
+                        onDelete={remover.open}
                     />
 
                     <CreateOtherAssetSection
                         isOpen={isCreateOpen}
-                        onClose={() => {
-                            setIsCreateOpen(false);
-                            dispatch(clearErrors());
-                        }}
-                        onSubmit={handleCreateSubmit}
+                        onClose={closeForm}
+                        onSubmit={editRecord ? handleEditSubmit : handleCreateSubmit}
                         submitting={saving}
                         apiErrors={errors}
+                        saveError={formError}
+                        record={editRecord}
+                    />
+                    <AssetDetailsModal
+                        isOpen={Boolean(viewRow)}
+                        onClose={() => setViewRow(null)}
+                        title={viewRow?.name ?? "Asset"}
+                        subtitle={viewRow ? `Other asset · ${viewRow.assetTag}` : null}
+                        fields={getAssetDetailFields("other_assets", viewRow)}
+                    />
+                    <DeleteAssetDialog
+                        isOpen={Boolean(remover.target)}
+                        onClose={remover.close}
+                        onConfirm={remover.confirm}
+                        label={remover.target ? `${remover.target.name} (${remover.target.assetTag})` : null}
+                        warning={
+                            remover.target?.status === "Assigned"
+                                ? "This asset is marked as assigned. Deleting it does not record a return."
+                                : null
+                        }
+                        busy={remover.busy}
+                        error={remover.error}
                     />
                     <SmartImportModal isOpen={isImportOpen} onClose={() => setIsImportOpen(false)} onAnalyze={handleAnalyze} onImport={handleImport} onDone={handleImportDone} />
                 </div>

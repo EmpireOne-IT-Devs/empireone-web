@@ -56,7 +56,7 @@ const v1 = {
     acknowledgmentTitle: "Acknowledgment",
     acknowledgment: "I, the undersigned, acknowledge receipt of the above-listed company assets and agree to comply with the terms stated in this document, including the physical security policy. I understand that failure to comply may result in accountability measures under company policy and applicable labor regulations.",
     signatureLabel: "SIGNATURE OVER PRINTED NAME",
-    dateLabel: "DATE",
+    dateLabel: "DATE OF ACKNOWLEDGMENT",
     disclaimer: "This document and its contents are the property of EmpireOne BPO Solutions, Inc. and are intended for internal use only. Unauthorized reproduction, disclosure, or distribution of this material, in whole or in part, without prior written permission from the company is strictly prohibited.",
 };
 

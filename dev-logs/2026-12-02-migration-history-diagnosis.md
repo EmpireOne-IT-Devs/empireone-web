@@ -34,3 +34,83 @@
   - Security and guarded operations: Pass; no credentials or personal row contents collected, no git/build/dev/destructive commands, no migration execution, no table/history/data writes.
   - Automated tests: Not required for this read-only diagnosis and documentation-only deliverable.
 - **Next Steps:** Confirm whether the current database was restored/replaced and is the intended target. Present a separately approved recovery plan; do not reconcile history or run migrations under this diagnostic approval.
+
+### Phase 2: Targeted asset migrations (run by the user)
+
+- **Timestamp:** Verified 2026-12-02 21:33 +08:00
+- **Mode:** Agent
+- **Persona(s) Active:** Tech Lead + Backend + QA
+- **Files Modified/Created:** None.
+- **Context:** The user confirmed the local database was deleted and replaced with an export of production, which is behind the code. That explains the changed row counts and the missing migration history.
+- **Outcome:** The user ran the two targeted migrations with `--path`. Both are recorded (`2026_12_02_000000_add_on_behalf_to_asset_liability_forms` in batch 18, `2026_12_02_000001_reprefix_asset_item_request_ids` in batch 19). The on-behalf columns exist and the existing request reads `ITM-REQ-202611-0001`. The backup step was skipped at the user's request.
+- **QA Checklist Result:** Read-only verification only. No application code changed, so the frontend, Redux, UI and routing items do not apply. No guarded command was run by the assistant.
+- **Next Steps:** Unrestricted `php artisan migrate` still fails on `account_pendings`. Audit the remaining pending migrations.
+
+### Phase 3: Read-only audit of the 33 pending migrations
+
+- **Timestamp:** 2026-12-02 21:40:12 +08:00
+- **Mode:** Agent
+- **Persona(s) Active:** Tech Lead + Backend + QA
+- **Files Modified/Created:**
+  - `dev-logs/2026-12-02-migration-history-diagnosis.md` — This entry. No application source, migration file, schema, history row or data was changed.
+- **Method:** Read every pending migration file. Compared the columns and indexes each one declares with the actual schema, checked column types where a migration changes a type, and ran read-only counts for the migrations that change data.
+- **Findings — 33 pending migrations:**
+  - **Already applied, 19.** Columns and declared indexes all present, no outstanding data step: the three `account_pendings` migrations (0 rows with a NULL uuid), `defer_team_challenge_points_until_survey`, the three `engagement_e_store_*` create migrations, the five `create_asset_*` inventory migrations, the four purchase-request migrations, `create_asset_item_requests_tables`, `create_asset_liability_forms_table` and `add_paper_record_to_asset_liability_forms`.
+  - **Applied but missing indexes, 3.** `create_p_m_corrective_actions_table` (no index on `hr_user_id` or `hr_id`, 295 rows), `add_redemption_support_to_engagement_e_stores_table` (no `is_active` index, 0 rows) and `create_coe_requests_table` (no unique index on `uuid`, no `requested_at` indexes, 2 rows, no duplicate uuids). These three tables are InnoDB and do not follow Laravel's index naming, so they were not created by these migrations.
+  - **Partially applied, 3.** `leave_requests` has `approved_by`, `approved_at`, `declined_by`, `endorsed_by` and `endorsed_at`, with the three `*_by` columns as `varchar(255)` rather than foreign IDs; it lacks `declined_at`, `supervisor_note` and `accounting_note`, which the application writes. `p_m_pips` (81 rows) lacks `account`. Running these migrations as written fails on duplicate columns.
+  - **Not applied, 8.** `add_assigned_user_to_asset_request_steps` (column missing on both step tables), both `asset_system_units` migrations (table missing), `create_p_m_evaluations_table` (table missing), `relax_engagement_reward_recognition_award_category` (column is still an enum, 0 rows), `relabel_asset_item_request_steps` (old labels still stored), `separate_team_and_individual_daily_challenge_logs` (columns and indexes missing, 0 rows) and `redefer_unearned_team_challenge_points` (columns exist, data step not run).
+- **Issues Encountered:**
+  - Item request creation is currently broken on this database. Two requests created at 21:29:50 and 21:30:22 failed on the missing `assigned_user_id` column after the request row was written. `ITM-REQ-202612-0001` (row 6, part 39) and `ITM-REQ-202612-0002` (row 7, part 26) have no approval steps and each holds an active reservation. The tables are MyISAM, so the transaction did not roll back.
+  - Running `redefer_unearned_team_challenge_points` would change data: 2 approved team submissions currently match its condition and would have their awarded points moved to pending.
+  - `separate_team_and_individual_daily_challenge_logs` adds unique indexes on virtual generated columns. The table is MyISAM, and MySQL documents index support on virtual generated columns for InnoDB only. Not tested, because testing needs a write. If it fails it stops every later migration, and it drops the original unique index before reaching that point.
+  - The server default storage engine is MyISAM and `users` is MyISAM, so foreign keys declared by these migrations are not enforced. `leave_requests` is InnoDB, so adding a foreign key from it to `users` would fail.
+  - My first engine listing included tables from other databases on the same MySQL server, because Laravel's table listing spans all schemas. Corrected with a query scoped to this database: 89 MyISAM, 12 InnoDB.
+  - My first column-name pass counted the award-category migration as applied. The type check showed it is not.
+- **Resolution:** Findings only. Nothing was repaired in this phase.
+- **Limits of the audit:** Column names and declared indexes were compared for all 33. Column types, defaults and nullability were checked only for `leave_requests`, `coe_requests`, `engagement_e_stores`, the award category and the daily logs. Production itself was not inspected; statements about production rest on the user's statement that this database is its export.
+- **QA Checklist Result (diagnostic scope):**
+  - Read-only access: Pass; SELECT, SHOW CREATE TABLE and information_schema queries only.
+  - Guarded commands: Pass; no migration, git, build or destructive command run.
+  - Personal data: Pass; counts and schema only, no row contents printed.
+  - JavaScript, frontend, Redux, routing, resources, policies, UI and accessibility items: Not applicable; no application code changed.
+  - Automated tests: Not run; nothing executable changed.
+- **Next Steps:** Repair plan presented for approval: record the 22 already-applied migrations in the history, make the three partial migrations add only their missing columns, remove the two broken item requests, then run the remaining migrations.
+
+### Phase 4: Repair of the local migration history
+
+- **Timestamp:** 2026-12-02 21:50:12 +08:00
+- **Mode:** Agent
+- **Persona(s) Active:** Tech Lead + Backend + QA
+- **Files Modified/Created:**
+  - `database/migrations/2026_10_21_000001_add_review_columns_to_leave_requests_table.php` — `up()` adds each column only when it is missing.
+  - `database/migrations/2026_11_10_000001_add_endorsement_columns_to_leave_requests_table.php` — Same.
+  - `database/migrations/2026_11_13_180729_create_p_m_pips_table.php` — When the table already exists, `up()` adds `account` if missing and returns.
+  - `dev-logs/2026-12-02-migration-history-diagnosis.md` — This entry.
+- **Database changes (local `empireone_2026_db` only):**
+  - `engagement_reward_challenge_daily_logs` converted from MyISAM to InnoDB (0 rows; columns and indexes unchanged).
+  - 22 rows inserted into `migrations` as batch 20: the 19 already-applied migrations and the 3 applied-with-missing-indexes migrations listed in Phase 3.
+  - `asset_item_requests` rows 6 and 7 deleted (`ITM-REQ-202612-0001`, `ITM-REQ-202612-0002`). Both had no steps and no liability form. Step count, form count and part stock were unchanged; parts 39 and 26 have no active reservation.
+  - The user ran `php artisan migrate`, which applied the remaining 11 migrations as batch 21.
+- **Issues Encountered:**
+  - Mid-execution stop. The first step was a test on a temporary table, which showed MyISAM rejects the daily-logs migration's index (error 1478, "Index on virtual generated column"). Work stopped before any change and an amended plan was approved. Temporary copies showed two working fixes: converting the table to InnoDB, or keeping MyISAM with stored generated columns. The first was chosen because the table is empty and the migration file stays untouched.
+  - The user ran `php artisan migrate` once more while the amended plan was awaiting approval. It failed on its first migration and changed nothing.
+- **Resolution / Verification:**
+  - Zero pending migrations; 137 recorded; no duplicate names.
+  - `leave_requests` has `declined_at`, `supervisor_note` and `accounting_note`; its 2 rows remain and the three existing `*_by` columns are still `varchar(255)`.
+  - `p_m_pips` has `account` and still has 81 rows.
+  - Both step tables have `assigned_user_id`. `asset_system_units` (with import columns, `cpu` nullable) and `p_m_evaluations` exist. `award_category` is `varchar(255)`.
+  - The daily-logs table has both generated columns and both new unique indexes; the old shared unique index is gone.
+  - Stored step labels read Department Head, Site Director, Site IT Manager.
+  - No team submission matches the redefer condition any more. 3 submissions now hold pending points; the count before the migration was not recorded, so the split between newly moved and pre-existing is not confirmed (2 matched the condition beforehand).
+  - The three edited migrations were exercised on an in-memory SQLite database: unchanged behaviour on a fresh schema including rollback, only missing columns added on the imported shape with existing values and column types kept, and no change on a second run.
+- **QA Checklist Result:**
+  - JavaScript purity, frontend, Redux, naming of components, links, layouts, loading states, confirmations, validation, empty states, keyboard access, responsive layout, focus trapping: Not applicable; no JavaScript or UI changed.
+  - `web.php` / `api.php`, Form Requests, Policies, Resources, Service classes: Not applicable; none changed.
+  - Every migration has a valid `down()`: Pass; the three edited files keep their existing `down()`. On a database with the imported shape, the leave rollbacks would fail on the missing foreign key before dropping anything; rollback there was not part of this work.
+  - Security: Pass; no credentials or row contents printed, no table dropped.
+  - Guarded commands: Pass; no git, build, `migrate:fresh`, rollback or seed. The assistant did not run `php artisan migrate`; the user did. The two row deletions and the engine conversion were stated in the approved plan.
+  - PHP syntax: Pass for the three edited files.
+  - Feature suite `tests/Feature/AssetItemRequestTest.php`: 31 passed, **1 failed** (595 assertions). The failure is `email link returns to the assignees signing page after login`, the same test that failed earlier today before this work. Outside the local environment the login controller sends admins and employees to `MYEMPIRE_URL` instead of the page they were trying to open. That controller was not changed in this phase.
+- **Not verified:** No item request was created against the repaired database. Production was not inspected or changed.
+- **Limits:** The history rows and the engine conversion exist only in this local database. Production, if it matches this export, will fail `php artisan migrate` the same way and its daily-logs table will reject that migration while it is MyISAM. The three hand-built tables still lack the indexes listed in Phase 3. One recorded migration (`2026_08_10_184127_create_employee_attritions_table`) has no file; this affects only rollback.
+- **Next Steps:** Optional follow-up phases, each needing approval: restore the login return to the intended page; add the missing indexes; prepare the same repair for production.

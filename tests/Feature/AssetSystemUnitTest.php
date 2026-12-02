@@ -212,6 +212,40 @@ class AssetSystemUnitTest extends TestCase
             ->assertJsonValidationErrors(['type', 'status', 'per_page', 'page']);
     }
 
+    public function test_admins_can_view_update_and_delete_a_system_unit(): void
+    {
+        // Imported units have no specs or location; editing one must not require them.
+        $unit = $this->unit(['cpu' => null, 'ram' => null, 'storage' => null, 'os' => null, 'location' => null, 'serial_number' => 'SN-7']);
+        $url = self::API.'/'.$unit->uuid;
+        $changes = ['name' => 'Front Desk PC', 'type' => 'Workstation', 'status' => 'Assigned', 'station' => 'Station 02'];
+
+        $this->getJson($url)->assertUnauthorized();
+        $this->actingAs($this->user('employee', User::ROLE_EMPLOYEE), 'sanctum');
+        $this->getJson($url)->assertForbidden();
+        $this->putJson($url, $changes)->assertForbidden();
+        $this->deleteJson($url)->assertForbidden();
+        $this->assertSame('Dell OptiPlex 7010', $unit->refresh()->name);
+
+        $this->actingAs($this->user('admin'), 'sanctum');
+        $this->getJson($url)->assertOk()->assertJsonPath('data.uuid', $unit->uuid)->assertJsonPath('data.serialNumber', 'SN-7');
+        $this->getJson(self::API.'/'.Str::uuid())->assertNotFound();
+        $this->putJson($url, [...$changes, 'type' => 'Laptop', 'name' => ''])->assertUnprocessable()
+            ->assertJsonValidationErrors(['name', 'type'])->assertJsonMissingValidationErrors(['cpu', 'location']);
+
+        $this->putJson($url, [...$changes, 'asset_tag' => 'SU-9999', 'cpu' => 'Intel Core i7'])->assertOk()
+            ->assertJsonPath('data.name', 'Front Desk PC')->assertJsonPath('data.type', 'Workstation')
+            ->assertJsonPath('data.status', 'Assigned')->assertJsonPath('data.station', 'Station 02')
+            ->assertJsonPath('data.cpu', 'Intel Core i7')
+            // Fields the form does not send, and the generated tag, are left alone.
+            ->assertJsonPath('data.id', 'SU-0001')->assertJsonPath('data.serialNumber', 'SN-7')
+            ->assertJsonPath('data.location', null);
+
+        $this->deleteJson($url)->assertNoContent();
+        $this->assertSoftDeleted('asset_system_units', ['uuid' => $unit->uuid]);
+        $this->getJson($url)->assertNotFound();
+        $this->getJson(self::API)->assertOk()->assertJsonPath('meta.total', 0);
+    }
+
     public function test_migrations_are_reversible(): void
     {
         $imported = $this->unit(['cpu' => null, 'location' => null, 'serial_number' => 'SN-9']);

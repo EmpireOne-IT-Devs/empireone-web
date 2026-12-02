@@ -12,7 +12,6 @@ use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -216,12 +215,18 @@ class AssetPurchaseRequestService
     {
         $job = new SendAssetPurchaseRequestEmail($request->uuid, $request->status, $stepKey);
         DB::afterCommit(function () use ($job) {
-            try {
-                Bus::dispatch($job);
-            } catch (QueryException|RedisException|PredisException|AwsException|TransportExceptionInterface $exception) {
-                // The approval is already committed; report delivery setup failures without retrying the write.
-                report($exception);
-            }
+            $pending = true;
+            app()->terminating(function () use ($job, &$pending) {
+                if (! $pending) {
+                    return;
+                }
+                $pending = false;
+                try {
+                    $job->handle();
+                } catch (QueryException|RedisException|PredisException|AwsException|TransportExceptionInterface $exception) {
+                    report($exception);
+                }
+            });
         });
     }
 

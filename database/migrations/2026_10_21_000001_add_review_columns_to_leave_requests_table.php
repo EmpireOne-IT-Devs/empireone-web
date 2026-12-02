@@ -8,12 +8,25 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('leave_requests', function (Blueprint $table) {
-            $table->foreignId('approved_by')->nullable()->after('status')->constrained('users')->nullOnDelete();
-            $table->timestamp('approved_at')->nullable()->after('approved_by');
-            $table->foreignId('declined_by')->nullable()->after('approved_at')->constrained('users')->nullOnDelete();
-            $table->timestamp('declined_at')->nullable()->after('declined_by');
-            $table->text('supervisor_note')->nullable()->after('declined_at');
+        // Databases set up from a manual import already have some of these columns, so add only the missing ones.
+        $missing = fn (string $column) => ! Schema::hasColumn('leave_requests', $column);
+
+        Schema::table('leave_requests', function (Blueprint $table) use ($missing) {
+            if ($missing('approved_by')) {
+                $table->foreignId('approved_by')->nullable()->after('status')->constrained('users')->nullOnDelete();
+            }
+            if ($missing('approved_at')) {
+                $table->timestamp('approved_at')->nullable()->after('approved_by');
+            }
+            if ($missing('declined_by')) {
+                $table->foreignId('declined_by')->nullable()->after('approved_at')->constrained('users')->nullOnDelete();
+            }
+            if ($missing('declined_at')) {
+                $table->timestamp('declined_at')->nullable()->after('declined_by');
+            }
+            if ($missing('supervisor_note')) {
+                $table->text('supervisor_note')->nullable()->after('declined_at');
+            }
         });
     }
 

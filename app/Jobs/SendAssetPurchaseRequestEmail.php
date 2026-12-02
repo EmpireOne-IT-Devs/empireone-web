@@ -26,18 +26,18 @@ class SendAssetPurchaseRequestEmail implements ShouldQueue
         public readonly ?string $stepKey = null,
     ) {}
 
-    public function handle(): void
+    public function handle(): bool
     {
         $request = AssetPurchaseRequest::where('uuid', $this->requestUuid)->first();
         if (! $request || $request->status !== $this->expectedStatus) {
-            return;
+            return false;
         }
 
         $reference = $request->reference();
         if ($this->stepKey !== null) {
             $step = $request->steps()->where('status', 'pending')->first();
             if ($step?->key !== $this->stepKey) {
-                return;
+                return false;
             }
 
             $recipient = $step->assigned_user_id ? User::with('account_employee')->find($step->assigned_user_id) : null;
@@ -54,7 +54,7 @@ class SendAssetPurchaseRequestEmail implements ShouldQueue
                     : filter_var($eogs, FILTER_VALIDATE_EMAIL) !== false);
             if (! $allowed) {
                 $this->logMissingRecipient();
-                return;
+                return false;
             }
 
             $subject = "{$reference} needs your approval";
@@ -65,7 +65,7 @@ class SendAssetPurchaseRequestEmail implements ShouldQueue
             $allowed = $recipient && $recipient->hasVerifiedEmail() && Gate::forUser($recipient)->allows('view', $request);
             if (! $allowed) {
                 $this->logMissingRecipient();
-                return;
+                return false;
             }
 
             $approved = $request->status === AssetPurchaseRequest::APPROVED;
@@ -103,13 +103,24 @@ class SendAssetPurchaseRequestEmail implements ShouldQueue
             $itemText .= "\n".($index + 1).". {$item['description']} ({$item['quantity']} x {$unitCost} = {$lineTotal})";
         }
 
-        Mail::send([
+        $sent = Mail::send([
             'html' => 'emails.asset_inventory.purchase-request',
             'raw' => "{$body}\n\nRequest summary{$summaryText}\n\nRequested items{$itemText}\n\nGrand total: {$grandTotal}\n\nView purchase request: {$url}",
         ], compact('subject', 'body', 'url', 'summary', 'itemRows', 'grandTotal'), function (Message $message) use ($recipient, $subject) {
             $recipientAddress = trim((string) $recipient->account_employee?->eogs_email);
             $message->to(filter_var($recipientAddress, FILTER_VALIDATE_EMAIL) ? $recipientAddress : $recipient->email)->subject($subject);
         });
+        if ($sent === null) {
+            Log::warning('Purchase request email was not sent by the mailer.', [
+                'request_uuid' => $this->requestUuid,
+                'step' => $this->stepKey,
+                'status' => $this->expectedStatus,
+            ]);
+
+            return false;
+        }
+
+        return true;
     }
 
     private function formatAmount(string $amount): string

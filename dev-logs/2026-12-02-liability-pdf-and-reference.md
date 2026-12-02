@@ -62,3 +62,22 @@
   - Visual verification: Both generated pages rasterized with PDF.js and visually inspected. Correct logo, readable content and non-overlapping header confirmed.
 - **Limitations:** No live acknowledgment was submitted, no real email sent, and no browser-driven download was performed. The previously observed unrelated login-redirect test failure was not modified or included in this focused test run.
 - **Next Steps:** Reload the application and download the form again. No database migration is needed for this change.
+
+### Phase 2: Show acknowledgment date
+
+- **Timestamp:** 2026-12-02 22:20 +08:00
+- **Mode:** Agent
+- **Persona(s) Active:** Tech Lead + Frontend + UI/UX + QA
+- **Files Modified/Created:**
+  - `resources/js/app/pages/acknowledgment/liability_form/sections/accountability-template.js` — Rename the signature date label to `DATE OF ACKNOWLEDGMENT`.
+  - `resources/js/app/pages/acknowledgment/liability_form/sections/liability-pdf.jsx` — Display the saved `acknowledgedAt` ISO timestamp as a long-form Philippine date, for example `December 2, 2026`. Paper forms retain their signed-date value.
+- **Issues Encountered:** None.
+- **Resolution:** The PDF now uses the acknowledgment event date instead of the issue date or PDF download moment, with no time component.
+- **QA Checklist Result:**
+  - Plain JavaScript/JSX: Pass.
+  - Backend/API/schema: Not changed; existing `acknowledgedAt` resource value is reused.
+  - JSX transforms: Pass for both changed files.
+  - Focused tests: Pass, 3 tests / 127 assertions.
+  - Browser/PDF rendering: Not run live.
+  - Guarded commands: Pass; no migration, build, dev server or git command run.
+- **Next Steps:** Download an acknowledged form and verify it displays `December 2, 2026`-style date text under `DATE OF ACKNOWLEDGMENT`.

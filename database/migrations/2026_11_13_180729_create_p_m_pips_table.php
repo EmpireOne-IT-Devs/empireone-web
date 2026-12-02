@@ -11,6 +11,15 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // Databases set up from a manual import have this table from before `account` was added.
+        if (Schema::hasTable('p_m_pips')) {
+            if (! Schema::hasColumn('p_m_pips', 'account')) {
+                Schema::table('p_m_pips', fn (Blueprint $table) => $table->string('account')->nullable()->after('employee_email'));
+            }
+
+            return;
+        }
+
         Schema::create('p_m_pips', function (Blueprint $table) {
             $table->id();
 

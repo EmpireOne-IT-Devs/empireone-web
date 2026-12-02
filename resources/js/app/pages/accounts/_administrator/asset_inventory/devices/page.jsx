@@ -17,11 +17,22 @@ import {
 } from "@/app/redux/asset-import-thunk";
 import {
     create_asset_device_thunk,
+    delete_inventory_asset_thunk,
     get_asset_devices_thunk,
+    get_inventory_asset_thunk,
     search_asset_inventory_thunk,
+    update_asset_device_thunk,
 } from "@/app/redux/asset-device-thunk";
 import { clearErrors } from "@/app/redux/asset-device-slice";
+import { useAssetDelete } from "@/app/_hooks/use-asset-row-actions";
+import AssetDetailsModal from "../_components/asset-details-modal";
+import DeleteAssetDialog from "../_components/delete-asset-dialog";
+import { CATEGORY_PAGES, getAssetDetailFields } from "../_lib/asset-helpers";
 import { INVENTORY_CATEGORIES } from "./sections/device-helpers";
+
+// Combined-list ids look like "parts:<uuid>".
+const uuidOf = (row) => row.id.slice(row.category.length + 1);
+const nameOf = (row) => row.name ?? ([row.brand, row.model].filter(Boolean).join(" ") || row.deviceType || row.assetTag);
 
 export default function Page() {
     const dispatch = useDispatch();
@@ -39,6 +50,11 @@ export default function Page() {
     const [currency, setCurrency] = useState("PHP");
     const [page, setPage] = useState(1);
     const [refresh, setRefresh] = useState(0);
+    const [editRecord, setEditRecord] = useState(null);
+    const [formError, setFormError] = useState(null);
+    const [busyRowId, setBusyRowId] = useState(null);
+    // { row, loading, error, record } for the row being viewed.
+    const [view, setView] = useState(null);
 
     useEffect(() => {
         let request;
@@ -95,21 +111,57 @@ export default function Page() {
         setRefresh((value) => value + 1);
     };
 
+    const closeForm = () => {
+        setIsCreateOpen(false);
+        setFormError(null);
+        dispatch(clearErrors());
+    };
+
+    const openCreate = () => {
+        setEditRecord(null);
+        setIsCreateOpen(true);
+    };
+
+    // A refusal that is not about one field (for example an asset awaiting acknowledgment) is shown in the form.
+    const reportFailure = (result) =>
+        setFormError(Object.keys(result.payload?.errors ?? {}).length ? null : (result.payload?.message ?? "Unable to save."));
+
     const handleCreateSubmit = async (values) => {
+        setFormError(null);
         const result = await dispatch(create_asset_device_thunk(values));
-        if (create_asset_device_thunk.fulfilled.match(result)) {
-            setIsCreateOpen(false);
-            dispatch(clearErrors());
-            dispatch(
-                setAlert({
-                    open: true,
-                    type: "success",
-                    title: "Device added",
-                    message: `${values.asset_tag} was added to the inventory.`,
-                }),
-            );
-            refreshInventory();
+        if (!create_asset_device_thunk.fulfilled.match(result)) {
+            reportFailure(result);
+            return;
         }
+        closeForm();
+        dispatch(
+            setAlert({
+                open: true,
+                type: "success",
+                title: "Device added",
+                message: `${values.asset_tag} was added to the inventory.`,
+            }),
+        );
+        refreshInventory();
+    };
+
+    const handleEditSubmit = async (values) => {
+        setFormError(null);
+        const result = await dispatch(update_asset_device_thunk({ uuid: editRecord.id, data: values }));
+        if (!update_asset_device_thunk.fulfilled.match(result)) {
+            reportFailure(result);
+            return;
+        }
+        closeForm();
+        setRefresh((value) => value + 1);
+        dispatch(
+            setAlert({
+                open: true,
+                type: "success",
+                title: "Device updated",
+                message: `${values.asset_tag} was updated.`,
+            }),
+        );
     };
 
     const handleAnalyze = async (rows) => {
@@ -144,17 +196,67 @@ export default function Page() {
         refreshInventory();
     };
 
-    const handleView = (row) => {
-        const name = row.name ?? ([row.brand, row.model].filter(Boolean).join(" ") || row.deviceType);
-        dispatch(
-            setAlert({
-                open: true,
-                type: "info",
-                title: row.assetTag,
-                message: [INVENTORY_CATEGORIES[row.category], name, row.status, row.availability,
-                    row.quantity !== null ? `Quantity: ${row.quantity}` : null].filter(Boolean).join(" · "),
-            }),
+    // The combined list carries only a summary of each row, so the full record is loaded on demand.
+    const loadAsset = async (row) => {
+        const result = await dispatch(get_inventory_asset_thunk({ category: row.category, uuid: uuidOf(row) }));
+        return get_inventory_asset_thunk.fulfilled.match(result)
+            ? { record: result.payload.data }
+            : { error: result.payload?.message ?? "Unable to load the asset." };
+    };
+
+    const handleView = async (row) => {
+        setView({ row, loading: true, error: null, record: null });
+        const { record, error } = await loadAsset(row);
+        // Ignore the answer if the dialog was closed or another row was opened meanwhile.
+        setView((current) =>
+            current?.row.id === row.id ? { row, loading: false, error: error ?? null, record: record ?? null } : current,
         );
+    };
+
+    const handleEdit = async (row) => {
+        if (busyRowId) return;
+        setBusyRowId(row.id);
+        const { record, error } = await loadAsset(row);
+        setBusyRowId(null);
+        if (error) {
+            dispatch(setAlert({ open: true, type: "error", title: "Could not open the device", message: error }));
+            return;
+        }
+        setEditRecord(record);
+        setIsCreateOpen(true);
+    };
+
+    const remover = useAssetDelete({
+        remove: async (row) => {
+            const result = await dispatch(delete_inventory_asset_thunk({ category: row.category, uuid: uuidOf(row) }));
+            return delete_inventory_asset_thunk.fulfilled.match(result)
+                ? null
+                : (result.payload?.message ?? "Unable to delete the asset.");
+        },
+        onDeleted: (row) => {
+            // Deleting the only row on a later page would leave an empty page.
+            if (items.length === 1 && page > 1) setPage(page - 1);
+            else setRefresh((value) => value + 1);
+            dispatch(
+                setAlert({
+                    open: true,
+                    type: "success",
+                    title: "Asset deleted",
+                    message: `${row.assetTag} was removed from the inventory.`,
+                }),
+            );
+        },
+    });
+
+    const deleteWarning = (row) => {
+        if (!row) return null;
+        if (row.availability !== null && row.issuedTo) {
+            return `This asset is recorded as issued to ${row.issuedTo}. Deleting it does not record a return.`;
+        }
+        if (row.quantity > 0) {
+            return `This removes the whole record, including the ${row.quantity} still in stock.`;
+        }
+        return null;
     };
 
     return (
@@ -162,7 +264,7 @@ export default function Page() {
             <AssetInventory>
                 <div className="space-y-4">
                     <HeaderSection
-                        onCreateClick={() => setIsCreateOpen(true)}
+                        onCreateClick={openCreate}
                         onImportClick={() => setIsImportOpen(true)}
                     />
 
@@ -200,17 +302,54 @@ export default function Page() {
                         hasFilters={hasFilters}
                         onClearFilters={clearFilters}
                         onView={handleView}
+                        onEdit={handleEdit}
+                        onDelete={remover.open}
+                        editHref={(row) =>
+                            row.category === "devices"
+                                ? null
+                                : `${CATEGORY_PAGES[row.category]}?edit=${encodeURIComponent(uuidOf(row))}`
+                        }
+                        busyRowId={busyRowId}
                     />}
 
                     <CreateDeviceSection
                         isOpen={isCreateOpen}
-                        onClose={() => {
-                            setIsCreateOpen(false);
-                            dispatch(clearErrors());
-                        }}
-                        onSubmit={handleCreateSubmit}
+                        onClose={closeForm}
+                        onSubmit={editRecord ? handleEditSubmit : handleCreateSubmit}
                         submitting={saving}
                         apiErrors={errors}
+                        saveError={formError}
+                        record={editRecord}
+                    />
+
+                    <AssetDetailsModal
+                        isOpen={Boolean(view)}
+                        onClose={() => setView(null)}
+                        title={view ? nameOf(view.row) : "Asset"}
+                        subtitle={view ? `${INVENTORY_CATEGORIES[view.row.category]} · ${view.row.assetTag}` : null}
+                        loading={view?.loading}
+                        error={view?.error}
+                        onRetry={() => handleView(view.row)}
+                        fields={
+                            view?.record
+                                ? getAssetDetailFields(view.row.category, {
+                                      // Stock items take their recipients from the list; devices and monitors carry their own.
+                                      issuedTo: view.row.issuedTo,
+                                      receivedBy: view.row.receivedBy,
+                                      ...view.record,
+                                  })
+                                : []
+                        }
+                    />
+
+                    <DeleteAssetDialog
+                        isOpen={Boolean(remover.target)}
+                        onClose={remover.close}
+                        onConfirm={remover.confirm}
+                        label={remover.target?.assetTag}
+                        warning={deleteWarning(remover.target)}
+                        busy={remover.busy}
+                        error={remover.error}
                     />
 
                     <SmartImportModal

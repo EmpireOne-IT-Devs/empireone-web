@@ -1,0 +1,73 @@
+### Phase 1: View, Edit and Delete for inventory assets
+
+- **Timestamp:** 2026-12-02 22:58:19 +08:00
+- **Mode:** Agent
+- **Persona(s) Active:** Tech Lead + Backend + Frontend + UI/UX + QA
+- **Scope note:** Purchase request, item request and liability code were not changed. The new guard only reads item request and liability rows.
+- **Files Modified/Created:**
+  - `app/Services/AssetUsageGuard.php` — New. Answers whether an asset is reserved by an item request or waiting for acknowledgment.
+  - `app/Http/Controllers/API/AssetInventory/AssetDeviceController.php`, `AssetMonitorController.php`, `AssetPartController.php`, `AssetPeripheralController.php`, `AssetOtherAssetController.php` — Call the guard before update and delete.
+  - `app/Http/Controllers/API/AssetInventory/AssetSystemUnitController.php` — New view, update and delete actions. Only the fields that were sent are written.
+  - `app/Http/Requests/AssetInventory/StoreAssetSystemUnitRequest.php` — Authorises update as well as create. On update, specs and location may be empty, because imported units have none.
+  - `routes/api.php` — `GET`, `PUT`, `DELETE system_units/{asset_system_unit}`.
+  - `resources/js/app/services/asset-device-service.js`, `resources/js/app/redux/asset-device-thunk.js` — Load or delete one asset by category, for the combined list.
+  - `resources/js/app/services/asset-system-unit-service.js`, `resources/js/app/redux/asset-system-unit-thunk.js`, `asset-system-unit-slice.js` — Update and delete.
+  - `resources/js/app/_hooks/use-asset-row-actions.js` — New. Delete-confirmation state, and opening the edit form from `?edit=<uuid>`.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/_components/asset-row-actions.jsx`, `asset-details-modal.jsx`, `delete-asset-dialog.jsx` — New, shared by the six pages. They hold no Redux or API code.
+  - `.../asset_inventory/_lib/asset-helpers.js` — New. Field lists for the details dialog, select options that keep an unlisted current value, category page paths.
+  - `page.jsx`, `sections/table-section.jsx`, `sections/create-*-section.jsx` in `devices`, `system_unit`, `monitors`, `peripherals`, `parts_and_accessories`, `other_assets` — Three row actions; the Add form is also the Edit form.
+  - `.../parts_and_accessories/sections/part-helpers.js` — Part status list for the Edit form.
+  - `tests/Feature/AssetInventoryCrudTest.php` — New. `tests/Feature/AssetSystemUnitTest.php` — one new test.
+- **Behaviour:**
+  - **View** opens a dialog with every field of the record. On the combined Devices list the full record is loaded first.
+  - **Edit** opens the existing form prefilled. On the Devices list, a device is edited in place; a row from another category opens that category's page with the form open.
+  - **Delete** asks for confirmation, with a warning when the asset is marked as issued or still has stock. It is a soft delete; the tag cannot be reused.
+  - Delete is refused (409) while an item request has the asset reserved. Edit is refused (409) while its liability form is waiting for acknowledgment. The message names the request and is shown in the dialog or form.
+  - In Edit mode the Parts form also shows asset tag and status, and the Peripherals and Other Assets forms show asset tag, because the API requires them.
+- **Fixes included (as planned):**
+  - Parts and Peripherals Type column now reads `partType` / `peripheralType`.
+  - Other Assets price now reads `price`.
+  - Monitors have their own asset tag field; the serial number is no longer saved as the tag and is now optional.
+- **Issues Encountered:**
+  - A 409 from the guard carries no field errors, so the forms would have shown nothing. Each form now shows a non-field error above its buttons.
+  - Imported records can lack fields the Add forms require (brand, model, screen size, specs) or hold values outside the fixed lists. In Edit mode those fields are optional and the current value stays selectable.
+  - The Other Assets form writes the text "Available" as the assignee when the field is empty. In Edit mode an empty assignee now stays empty. The Add behaviour was left as it is; see Next Steps.
+  - The existing View buttons used `variant="info"`, which the shared Button does not define, so they had no styling. The new buttons use defined variants.
+  - The integrated browser had no signed-in session, so the screens could not be checked there.
+- **Resolution:** As described above.
+- **QA Checklist Result:**
+  - JavaScript purity: ✅ plain JavaScript/JSX.
+  - `web.php` only Inertia renders: ✅ unchanged. `api.php` only JSON routes: ✅.
+  - Form Request for every POST/PUT: ✅ the new PUT uses `StoreAssetSystemUnitRequest`.
+  - Policy on every new route: ✅ `AssetSystemUnitPolicy` view, update, delete.
+  - Eloquent Resource on every JSON response: ✅ (delete returns 204 with no body).
+  - Migration `down()`: not applicable; no migration.
+  - Service class for non-trivial logic: ✅ `AssetUsageGuard`.
+  - API calls only in services; thunks call services: ✅.
+  - 422 errors mapped to fields: ✅.
+  - Internal links use `<Link>`: ✅ the cross-page Edit link.
+  - Authenticated layout: ✅ unchanged.
+  - No `resources/js/app/_components/` component touches Redux or the API: ✅ none was changed. `_components/` was checked first; Button, Modal, Confirmation, Skeleton, Input, Select and TextArea are reused.
+  - Naming: ✅ kebab-case files, PascalCase components, snake_case thunks and services. No new slice.
+  - Loading states: ✅ save and delete buttons, spinner on Edit and skeleton on View in the Devices list.
+  - Destructive action confirmation: ✅.
+  - Inline validation errors: ✅.
+  - Empty states: ✅ unchanged.
+  - Keyboard access: Code-level ✅ — requires browser verification.
+  - Responsive layout: Code-level ✅ (details grid is one column, two from `sm`, three from `lg`) — requires browser verification.
+  - Focus trap: Code-level ✅ (delete dialog and details dialog) — requires browser verification. The Add/Edit forms use the shared Modal without a focus trap, as before.
+  - Sanctum: ✅ routes are inside the existing `auth:sanctum` group. No raw arrays returned. UUIDs in routes.
+  - Guarded commands: ✅ no migration, build, dev server or git command. One check script wrote and removed its own temporary file in the OS temp folder.
+  - Tests: `AssetInventoryCrudTest` 10 passed, `AssetSystemUnitTest` 8 passed. With `AssetItemRequestTest` in the same run: 49 passed, **1 failed** (884 assertions). The failure is `email link returns to the assignees signing page after login`, which was already failing before this phase and is in the login controller.
+  - Frontend static checks: the six pages bundle with esbuild with no errors or warnings; a Babel scope scan of 61 files found no undeclared identifiers; the details helper was run against sample records for all six categories.
+- **Not verified:** Nothing was clicked in a browser. In particular the `?edit=<uuid>` hand-off from the Devices list (which uses Inertia's `router.replace`) has only been checked for syntax and exports.
+- **Known limits:**
+  - An asset that is reserved but not yet approved can still be edited. Changing a reserved device to "Assigned" would make the final approval fail with "The reserved asset is no longer available."
+  - Local asset tables are MyISAM, so the guard check and the write are not atomic.
+  - No history of who edited or deleted an asset.
+- **Next Steps (each needs approval):**
+  1. Working filters, search and inventory-wide stat cards; reload after import; show load errors.
+  2. Other Assets: stop writing "Available" as the assignee on Add, which hides new assets from item requests.
+  3. Device Return saved to the database.
+  4. Dashboard and Report with real data.
+  5. Change history.

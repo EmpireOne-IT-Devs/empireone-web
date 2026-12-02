@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\AssetInventory\StoreAssetMonitorRequest;
 use App\Http\Resources\AssetInventory\AssetMonitorResource;
 use App\Models\AssetInventory\AssetMonitor;
+use App\Services\AssetUsageGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
@@ -47,16 +48,18 @@ class AssetMonitorController extends Controller
         return new AssetMonitorResource($assetMonitor);
     }
 
-    public function update_device(StoreAssetMonitorRequest $request, AssetMonitor $assetMonitor)
+    public function update_device(StoreAssetMonitorRequest $request, AssetMonitor $assetMonitor, AssetUsageGuard $guard)
     {
         Gate::authorize('update', $assetMonitor);
+        $guard->ensureEditable($assetMonitor);
         $assetMonitor->update($request->validated());
         return new AssetMonitorResource($assetMonitor->fresh());
     }
 
-    public function delete_device(AssetMonitor $assetMonitor)
+    public function delete_device(AssetMonitor $assetMonitor, AssetUsageGuard $guard)
     {
         Gate::authorize('delete', $assetMonitor);
+        $guard->ensureDeletable($assetMonitor);
         $assetMonitor->delete();
         return response()->json(null, 204);
     }

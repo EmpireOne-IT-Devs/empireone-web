@@ -5,15 +5,25 @@ import AssetInventory from "../layout";
 import { setAlert } from "@/app/redux/app-slice";
 import SmartImportModal from "../_components/smart-import-modal";
 import { analyze_import_thunk, commit_import_thunk } from "@/app/redux/asset-import-thunk";
-import { get_asset_peripherals_thunk, create_asset_peripherals_thunk } from "@/app/redux/asset-peripheral-thunk";
+import {
+    get_asset_peripherals_thunk,
+    create_asset_peripherals_thunk,
+    update_asset_peripherals_thunk,
+    delete_asset_peripherals_thunk,
+} from "@/app/redux/asset-peripheral-thunk";
 import { clearErrors } from "@/app/redux/asset-peripheral-slice";
+import { useAssetDelete, useAssetEditFromQuery } from "@/app/_hooks/use-asset-row-actions";
+import AssetDetailsModal from "../_components/asset-details-modal";
+import DeleteAssetDialog from "../_components/delete-asset-dialog";
+import { getAssetDetailFields } from "../_lib/asset-helpers";
 import HeaderSection from "./sections/header-section";
 import StatsSection from "./sections/stats-section";
 import CurrencyStrip from "./sections/currency-strip";
 import SearchSection from "./sections/search-section";
 import TableSection from "./sections/table-section";
 import CreatePeripheralSection from "./sections/create-peripheral-section";
-import { getStockStatus } from "./sections/peripheral-helpers";
+
+const nameOf = (row) => [row.brand, row.model].filter(Boolean).join(" ") || row.peripheralType;
 
 export default function Page() {
     const dispatch = useDispatch();
@@ -25,6 +35,10 @@ export default function Page() {
     const [locationFilter, setLocationFilter] = useState("");
     const [currency, setCurrency] = useState("PHP");
     const [page, setPage] = useState(1);
+    const [reloadKey, setReloadKey] = useState(0);
+    const [editRecord, setEditRecord] = useState(null);
+    const [viewRow, setViewRow] = useState(null);
+    const [formError, setFormError] = useState(null);
     const { items, meta, loading, saving, errors } = useSelector((state) => state.asset_peripherals);
 
     // Debounced server-side fetch on any filter/page change.
@@ -40,7 +54,7 @@ export default function Page() {
             );
         }, 300);
         return () => clearTimeout(timer);
-    }, [dispatch, page, searchQuery, typeFilter, stockFilter, locationFilter]);
+    }, [dispatch, page, searchQuery, typeFilter, stockFilter, locationFilter, reloadKey]);
 
     const withPageReset = (setter) => (value) => {
         setter(value);
@@ -75,53 +89,110 @@ export default function Page() {
         const total = Object.values(summary ?? {}).reduce((sum, m) => sum + (m.imported ?? 0), 0);
         dispatch(setAlert({ open: true, type: "success", title: "Import complete", message: ` ${total} assets imported. ` }));
     };
+    const closeForm = () => {
+        setIsCreateOpen(false);
+        setFormError(null);
+        dispatch(clearErrors());
+    };
+
+    const openCreate = () => {
+        setEditRecord(null);
+        setIsCreateOpen(true);
+    };
+
+    const openEdit = (record) => {
+        setEditRecord(record);
+        setIsCreateOpen(true);
+    };
+
+    // A refusal that is not about one field (for example an asset awaiting acknowledgment) is shown in the form.
+    const reportFailure = (result) =>
+        setFormError(Object.keys(result.payload?.errors ?? {}).length ? null : (result.payload?.message ?? "Unable to save."));
+
+    useAssetEditFromQuery("peripherals", openEdit);
+
+    // A new peripheral gets a generated tag; an edit keeps the tag the form holds.
+    const toPayload = (values, editing) => ({
+        asset_tag: editing ? values.assetTag : `PH-${Date.now().toString(36).toUpperCase()}`,
+        peripheral_type: values.type,
+        brand: values.brand || null,
+        model: values.model || null,
+        description: values.description || null,
+        quantity: values.quantity,
+        low_stock_threshold: values.lowStockThreshold,
+        status: values.status,
+        location: values.location || null,
+        price: values.price,
+    });
+
     const handleCreateSubmit = async (values) => {
-        const result = await dispatch(
-            create_asset_peripherals_thunk({
-                asset_tag: `PH-${Date.now().toString(36).toUpperCase()}`,
-                peripheral_type: values.type,
-                brand: values.brand || null,
-                model: values.model || null,
-                description: values.description || null,
-                quantity: values.quantity,
-                low_stock_threshold: values.lowStockThreshold,
-                status: values.status,
-                location: values.location || null,
-                price: values.price,
+        setFormError(null);
+        const result = await dispatch(create_asset_peripherals_thunk(toPayload(values, false)));
+        if (!create_asset_peripherals_thunk.fulfilled.match(result)) {
+            reportFailure(result);
+            return;
+        }
+        closeForm();
+        dispatch(
+            setAlert({
+                open: true,
+                type: "success",
+                title: "Peripheral added",
+                message: `${values.brand} ${values.model} was added to stock.`,
             }),
         );
-        if (create_asset_peripherals_thunk.fulfilled.match(result)) {
-            setIsCreateOpen(false);
-            dispatch(clearErrors());
+        dispatch(get_asset_peripherals_thunk({ page: 1, per_page: 10 }));
+        setPage(1);
+    };
+
+    const handleEditSubmit = async (values) => {
+        setFormError(null);
+        const result = await dispatch(
+            update_asset_peripherals_thunk({ uuid: editRecord.id, data: toPayload(values, true) }),
+        );
+        if (!update_asset_peripherals_thunk.fulfilled.match(result)) {
+            reportFailure(result);
+            return;
+        }
+        closeForm();
+        setReloadKey((value) => value + 1);
+        dispatch(
+            setAlert({
+                open: true,
+                type: "success",
+                title: "Peripheral updated",
+                message: `${values.assetTag} was updated.`,
+            }),
+        );
+    };
+
+    const remover = useAssetDelete({
+        remove: async (row) => {
+            const result = await dispatch(delete_asset_peripherals_thunk(row.id));
+            return delete_asset_peripherals_thunk.fulfilled.match(result)
+                ? null
+                : (result.payload?.message ?? "Unable to delete the peripheral.");
+        },
+        onDeleted: (row) => {
+            // Deleting the only row on a later page would leave an empty page.
+            if (items.length === 1 && page > 1) setPage(page - 1);
+            else setReloadKey((value) => value + 1);
             dispatch(
                 setAlert({
                     open: true,
                     type: "success",
-                    title: "Peripheral added",
-                    message: `${values.brand} ${values.model} was added to stock.`,
+                    title: "Peripheral deleted",
+                    message: `${nameOf(row)} (${row.assetTag}) was removed from the inventory.`,
                 }),
             );
-            dispatch(get_asset_peripherals_thunk({ page: 1, per_page: 10 }));
-            setPage(1);
-        }
-    };
-
-    const handleView = (row) => {
-        dispatch(
-            setAlert({
-                open: true,
-                type: "info",
-                title: `${row.brand} ${row.model}`,
-                message: `${row.type} — ${getStockStatus(row.quantity, row.lowStockThreshold)} (${row.quantity} in stock).`,
-            }),
-        );
-    };
+        },
+    });
 
     return (
         <Layout>
             <AssetInventory>
                 <div className="space-y-4">
-                    <HeaderSection onCreateClick={() => setIsCreateOpen(true)} onImportClick={() => setIsImportOpen(true)} />
+                    <HeaderSection onCreateClick={openCreate} onImportClick={() => setIsImportOpen(true)} />
 
                     {/* Stats reflect the current page until the API exposes a stats block. */}
                     <StatsSection items={items} />
@@ -147,18 +218,39 @@ export default function Page() {
                         onPageChange={setPage}
                         hasFilters={hasFilters}
                         onClearFilters={clearFilters}
-                        onView={handleView}
+                        onView={setViewRow}
+                        onEdit={openEdit}
+                        onDelete={remover.open}
                     />
 
                     <CreatePeripheralSection
                         isOpen={isCreateOpen}
-                        onClose={() => {
-                            setIsCreateOpen(false);
-                            dispatch(clearErrors());
-                        }}
-                        onSubmit={handleCreateSubmit}
+                        onClose={closeForm}
+                        onSubmit={editRecord ? handleEditSubmit : handleCreateSubmit}
                         submitting={saving}
                         apiErrors={errors}
+                        saveError={formError}
+                        record={editRecord}
+                    />
+                    <AssetDetailsModal
+                        isOpen={Boolean(viewRow)}
+                        onClose={() => setViewRow(null)}
+                        title={viewRow ? nameOf(viewRow) : "Peripheral"}
+                        subtitle={viewRow ? `Peripheral · ${viewRow.assetTag}` : null}
+                        fields={getAssetDetailFields("peripherals", viewRow)}
+                    />
+                    <DeleteAssetDialog
+                        isOpen={Boolean(remover.target)}
+                        onClose={remover.close}
+                        onConfirm={remover.confirm}
+                        label={remover.target ? `${nameOf(remover.target)} (${remover.target.assetTag})` : null}
+                        warning={
+                            remover.target?.quantity > 0
+                                ? `This removes the whole record, including the ${remover.target.quantity} still in stock.`
+                                : null
+                        }
+                        busy={remover.busy}
+                        error={remover.error}
                     />
                     <SmartImportModal isOpen={isImportOpen} onClose={() => setIsImportOpen(false)} onAnalyze={handleAnalyze} onImport={handleImport} onDone={handleImportDone} />
                 </div>

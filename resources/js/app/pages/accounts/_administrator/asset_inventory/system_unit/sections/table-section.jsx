@@ -1,9 +1,10 @@
 import React from "react";
-import { FiEye, FiInbox } from "react-icons/fi";
+import { FiInbox } from "react-icons/fi";
 import Table from "@/app/_components/table";
 import Badge from "@/app/_components/badge";
 import Button from "@/app/_components/button";
 import Pagination from "@/app/_components/pagination";
+import AssetRowActions from "../../_components/asset-row-actions";
 import {
     SYSTEM_STATUS_VARIANTS,
     SYSTEM_TYPE_VARIANTS,
@@ -56,6 +57,8 @@ export default function TableSection({
     onClearFilters,
     onCreate,
     onView,
+    onEdit,
+    onDelete,
 }) {
     const columns = [
         {
@@ -140,14 +143,12 @@ export default function TableSection({
             header: "Actions",
             accessor: "actions",
             render: (row) => (
-                <Button
-                    size="sm"
-                    variant="info"
-                    onClick={() => onView?.(row)}
-                    ariaLabel={`View system unit ${row.name}`}
-                >
-                    <FiEye className="h-3.5 w-3.5" />
-                </Button>
+                <AssetRowActions
+                    label={`system unit ${row.name}`}
+                    onView={() => onView?.(row)}
+                    onEdit={() => onEdit?.(row)}
+                    onDelete={() => onDelete?.(row)}
+                />
             ),
         },
     ];

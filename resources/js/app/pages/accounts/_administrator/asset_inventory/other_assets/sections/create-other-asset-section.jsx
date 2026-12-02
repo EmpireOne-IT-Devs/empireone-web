@@ -10,10 +10,11 @@ import {
     ASSET_CATEGORIES,
     ASSET_STATUSES,
     LOCATIONS,
-    toOptions,
 } from "./other-asset-helpers";
+import { optionsWith } from "../../_lib/asset-helpers";
 
 const DEFAULT_VALUES = {
+    assetTag: "",
     name: "",
     category: "Furniture",
     purchasePrice: "",
@@ -24,13 +25,24 @@ const DEFAULT_VALUES = {
     details: "",
 };
 
+const toFormValues = (record) => ({
+    assetTag: record.assetTag ?? "",
+    name: record.name ?? "",
+    category: record.category ?? "",
+    purchasePrice: record.price ?? "",
+    purchaseDate: record.purchaseDate ?? "",
+    location: record.location ?? "",
+    assignedTo: record.assignedTo ?? "",
+    status: record.status ?? "",
+    details: record.details ?? "",
+});
+
 function SectionHeading({ children }) {
     return <h3 className="text-sm font-semibold text-gray-900">{children}</h3>;
 }
 
 // Maps API field names (snake_case) to form field names (camelCase).
 const API_TO_FORM = {
-    asset_tag: "name",
     price: "purchasePrice",
     purchase_date: "purchaseDate",
     assigned_to: "assignedTo",
@@ -42,6 +54,8 @@ export default function CreateOtherAssetSection({
     onSubmit,
     submitting = false,
     apiErrors = {},
+    saveError = null,
+    record = null,
 }) {
     const {
         register,
@@ -51,20 +65,22 @@ export default function CreateOtherAssetSection({
         setError,
         formState: { errors, isSubmitting },
     } = useForm({ defaultValues: DEFAULT_VALUES });
+    const editing = Boolean(record);
 
-    // Always start from a clean form when the modal opens.
+    // Start from the record being edited, or from a clean form when adding.
     useEffect(() => {
-        if (isOpen) reset(DEFAULT_VALUES);
-    }, [isOpen, reset]);
+        if (isOpen) reset(record ? toFormValues(record) : DEFAULT_VALUES);
+    }, [isOpen, record, reset]);
 
     // Map Laravel 422 errors onto the matching inputs.
     useEffect(() => {
         Object.entries(apiErrors).forEach(([field, messages]) => {
-            const formField = API_TO_FORM[field] ?? field;
+            // The asset tag has its own input only when editing; a new asset gets a generated tag.
+            const formField = field === "asset_tag" ? (editing ? "assetTag" : "name") : (API_TO_FORM[field] ?? field);
             const message = Array.isArray(messages) ? messages[0] : String(messages);
             setError(formField, { type: "server", message });
         });
-    }, [apiErrors, setError]);
+    }, [apiErrors, setError, editing]);
 
     const handleClose = () => {
         reset(DEFAULT_VALUES);
@@ -74,8 +90,10 @@ export default function CreateOtherAssetSection({
     const submit = async (values) => {
         await onSubmit?.({
             ...values,
+            assetTag: values.assetTag.trim(),
             name: values.name.trim(),
-            assignedTo: values.assignedTo.trim() || "Available",
+            // An edit leaves an empty assignee empty instead of writing the placeholder used for new assets.
+            assignedTo: values.assignedTo.trim() || (editing ? null : "Available"),
             details: values.details.trim(),
             purchasePrice: values.purchasePrice === "" ? null : Number(values.purchasePrice),
             purchaseDate: values.purchaseDate || null,
@@ -91,10 +109,12 @@ export default function CreateOtherAssetSection({
                 <div>
                     <h2 className="flex items-center gap-2 text-[15px] font-semibold leading-snug text-neutral-800">
                         <FiArchive className="h-4 w-4 text-purple-600" />
-                        Add Other Asset
+                        {editing ? `Edit Asset ${record.assetTag}` : "Add Other Asset"}
                     </h2>
                     <p className="mt-0.5 text-xs text-gray-400">
-                        Register a facility, furniture, or miscellaneous asset.
+                        {editing
+                            ? "Update this asset's record."
+                            : "Register a facility, furniture, or miscellaneous asset."}
                     </p>
                 </div>
             }
@@ -107,6 +127,17 @@ export default function CreateOtherAssetSection({
                 {/* Asset information */}
                 <div className="space-y-4">
                     <SectionHeading>Asset information</SectionHeading>
+
+                    {editing && (
+                        <Input
+                            label="Asset tag *"
+                            name="assetTag"
+                            error={errors.assetTag}
+                            {...register("assetTag", {
+                                required: "Asset tag is required.",
+                            })}
+                        />
+                    )}
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <Input
@@ -127,7 +158,7 @@ export default function CreateOtherAssetSection({
                                 <Select
                                     label="Category *"
                                     name="category"
-                                    options={toOptions(ASSET_CATEGORIES)}
+                                    options={optionsWith(ASSET_CATEGORIES, record?.category)}
                                     value={field.value}
                                     onChange={field.onChange}
                                     error={errors.category}
@@ -170,7 +201,7 @@ export default function CreateOtherAssetSection({
                                 <Select
                                     label="Location"
                                     name="location"
-                                    options={toOptions(LOCATIONS)}
+                                    options={optionsWith(LOCATIONS, record?.location)}
                                     value={field.value}
                                     onChange={field.onChange}
                                     error={errors.location}
@@ -193,7 +224,7 @@ export default function CreateOtherAssetSection({
                             <Select
                                 label="Status"
                                 name="status"
-                                options={toOptions(ASSET_STATUSES)}
+                                options={optionsWith(ASSET_STATUSES, record?.status)}
                                 value={field.value}
                                 onChange={field.onChange}
                                 error={errors.status}
@@ -210,6 +241,12 @@ export default function CreateOtherAssetSection({
                     error={errors.details?.message}
                     {...register("details")}
                 />
+
+                {saveError && (
+                    <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                        {saveError}
+                    </p>
+                )}
 
                 <div className="mt-1 flex flex-col justify-end gap-2 border-t border-gray-100 pt-4 sm:flex-row">
                     <Button
@@ -229,7 +266,7 @@ export default function CreateOtherAssetSection({
                         className="w-full sm:w-auto"
                     >
                         <FiSave className="mr-2 h-4 w-4" />
-                        Save Asset
+                        {editing ? "Save changes" : "Save Asset"}
                     </Button>
                 </div>
             </form>

@@ -9,8 +9,8 @@ import {
     AVAILABILITY,
     DEVICE_STATUSES,
     DEVICE_TYPES,
-    toOptions,
 } from "./device-helpers";
+import { optionsWith } from "../../_lib/asset-helpers";
 
 const CONDITIONS = ["Brandnew", "Second Hand"];
 const NATURES = ["Dedicated", "Shared"];
@@ -34,6 +34,25 @@ const DEFAULT_VALUES = {
     site: "",
 };
 
+const toFormValues = (record) => ({
+    assetTag: record.assetTag ?? "",
+    serialNumber: record.serialNumber ?? "",
+    deviceType: record.deviceType ?? "",
+    brand: record.brand ?? "",
+    model: record.model ?? "",
+    status: record.status ?? "",
+    availability: record.availability ?? "",
+    condition: record.condition ?? "",
+    nature: record.nature ?? "",
+    price: record.price ?? "",
+    purchaseDate: record.purchaseDate ?? "",
+    account: record.account ?? "",
+    issuedTo: record.issuedTo ?? "",
+    receivedBy: record.receivedBy ?? "",
+    location: record.location ?? "",
+    site: record.site ?? "",
+});
+
 // Maps API field names (snake_case) to form field names (camelCase).
 const API_TO_FORM = {
     asset_tag: "assetTag",
@@ -50,6 +69,8 @@ export default function CreateDeviceSection({
     onSubmit,
     submitting = false,
     apiErrors = {},
+    saveError = null,
+    record = null,
 }) {
     const {
         register,
@@ -59,11 +80,12 @@ export default function CreateDeviceSection({
         setError,
         formState: { errors, isSubmitting },
     } = useForm({ defaultValues: DEFAULT_VALUES });
+    const editing = Boolean(record);
 
-    // Always start from a clean form when the modal opens.
+    // Start from the record being edited, or from a clean form when adding.
     useEffect(() => {
-        if (isOpen) reset(DEFAULT_VALUES);
-    }, [isOpen, reset]);
+        if (isOpen) reset(record ? toFormValues(record) : DEFAULT_VALUES);
+    }, [isOpen, record, reset]);
 
     // Map Laravel 422 errors onto the matching inputs.
     useEffect(() => {
@@ -108,10 +130,10 @@ export default function CreateDeviceSection({
             title={
                 <div>
                     <h2 className="text-[15px] font-semibold leading-snug text-neutral-800">
-                        Add Device
+                        {editing ? `Edit Device ${record.assetTag}` : "Add Device"}
                     </h2>
                     <p className="mt-0.5 text-xs text-gray-400">
-                        Register a new device in the inventory.
+                        {editing ? "Update this device's record." : "Register a new device in the inventory."}
                     </p>
                 </div>
             }
@@ -147,7 +169,7 @@ export default function CreateDeviceSection({
                             <Select
                                 label="Device type"
                                 name="deviceType"
-                                options={toOptions(DEVICE_TYPES)}
+                                options={optionsWith(DEVICE_TYPES, record?.deviceType)}
                                 value={field.value}
                                 onChange={field.onChange}
                                 error={errors.deviceType}
@@ -180,7 +202,7 @@ export default function CreateDeviceSection({
                             <Select
                                 label="Status"
                                 name="status"
-                                options={toOptions(DEVICE_STATUSES)}
+                                options={optionsWith(DEVICE_STATUSES, record?.status)}
                                 value={field.value}
                                 onChange={field.onChange}
                                 error={errors.status}
@@ -195,7 +217,7 @@ export default function CreateDeviceSection({
                             <Select
                                 label="Availability"
                                 name="availability"
-                                options={toOptions(AVAILABILITY)}
+                                options={optionsWith(AVAILABILITY, record?.availability)}
                                 value={field.value}
                                 onChange={field.onChange}
                                 error={errors.availability}
@@ -212,7 +234,7 @@ export default function CreateDeviceSection({
                             <Select
                                 label="Condition"
                                 name="condition"
-                                options={toOptions(CONDITIONS)}
+                                options={optionsWith(CONDITIONS, record?.condition)}
                                 value={field.value}
                                 onChange={field.onChange}
                                 error={errors.condition}
@@ -226,7 +248,7 @@ export default function CreateDeviceSection({
                             <Select
                                 label="Nature"
                                 name="nature"
-                                options={toOptions(NATURES)}
+                                options={optionsWith(NATURES, record?.nature)}
                                 value={field.value}
                                 onChange={field.onChange}
                                 error={errors.nature}
@@ -292,6 +314,12 @@ export default function CreateDeviceSection({
                     {...register("site")}
                 />
 
+                {saveError && (
+                    <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                        {saveError}
+                    </p>
+                )}
+
                 <div className="mt-2 flex flex-col justify-end gap-2 border-t border-gray-100 pt-4 sm:flex-row">
                     <Button
                         type="button"
@@ -310,7 +338,7 @@ export default function CreateDeviceSection({
                         className="w-full sm:w-auto"
                     >
                         <FiSave className="mr-2 h-4 w-4" />
-                        Save Device
+                        {editing ? "Save changes" : "Save Device"}
                     </Button>
                 </div>
             </form>

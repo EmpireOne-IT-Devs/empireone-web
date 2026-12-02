@@ -9,8 +9,8 @@ import {
     LOCATIONS,
     SYSTEM_STATUSES,
     SYSTEM_TYPES,
-    toOptions,
 } from "./system-unit-helpers";
+import { optionsWith } from "../../_lib/asset-helpers";
 
 const DEFAULT_VALUES = {
     name: "",
@@ -23,6 +23,18 @@ const DEFAULT_VALUES = {
     location: "Main office",
     station: "",
 };
+
+const toFormValues = (record) => ({
+    name: record.name ?? "",
+    type: record.type ?? "",
+    cpu: record.cpu ?? "",
+    ram: record.ram ?? "",
+    storage: record.storage ?? "",
+    os: record.os ?? "",
+    status: record.status ?? "",
+    location: record.location ?? "",
+    station: record.station ?? "",
+});
 
 function SectionHeading({ children }) {
     return (
@@ -37,6 +49,7 @@ export default function CreateSystemUnitSection({
     submitting = false,
     apiErrors = {},
     saveError = null,
+    record = null,
 }) {
     const {
         register,
@@ -47,11 +60,15 @@ export default function CreateSystemUnitSection({
         formState: { errors, isSubmitting },
     } = useForm({ defaultValues: DEFAULT_VALUES });
     const hasFieldErrors = Object.keys(apiErrors).length > 0;
+    // Imported units have no specs or location, so an edit does not insist on them.
+    const editing = Boolean(record);
+    const requiredOnAdd = (message) => (editing ? false : message);
+    const mark = (label) => (editing ? label : `${label} *`);
 
-    // Always start from a clean form when the modal opens.
+    // Start from the record being edited, or from a clean form when adding.
     useEffect(() => {
-        if (isOpen) reset(DEFAULT_VALUES);
-    }, [isOpen, reset]);
+        if (isOpen) reset(record ? toFormValues(record) : DEFAULT_VALUES);
+    }, [isOpen, record, reset]);
 
     // Show the server's validation messages under the matching fields.
     useEffect(() => {
@@ -89,10 +106,12 @@ export default function CreateSystemUnitSection({
                 <div>
                     <h2 className="flex items-center gap-2 text-[15px] font-semibold leading-snug text-neutral-800">
                         <FiMonitor className="h-4 w-4 text-purple-600" />
-                        Add System Unit
+                        {editing ? `Edit System Unit ${record.id}` : "Add System Unit"}
                     </h2>
                     <p className="mt-0.5 text-xs text-gray-400">
-                        Capture the configuration and availability of a computer system.
+                        {editing
+                            ? "Update the configuration and availability of this computer system."
+                            : "Capture the configuration and availability of a computer system."}
                     </p>
                 </div>
             }
@@ -125,7 +144,7 @@ export default function CreateSystemUnitSection({
                                 <Select
                                     label="Type *"
                                     name="type"
-                                    options={toOptions(SYSTEM_TYPES)}
+                                    options={optionsWith(SYSTEM_TYPES, record?.type)}
                                     value={field.value}
                                     onChange={field.onChange}
                                     error={errors.type}
@@ -136,42 +155,42 @@ export default function CreateSystemUnitSection({
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <Input
-                            label="CPU *"
+                            label={mark("CPU")}
                             name="cpu"
                             placeholder="e.g. Intel Core i5"
                             error={errors.cpu}
                             {...register("cpu", {
-                                required: "CPU is required.",
+                                required: requiredOnAdd("CPU is required."),
                             })}
                         />
                         <Input
-                            label="RAM *"
+                            label={mark("RAM")}
                             name="ram"
                             placeholder="e.g. 16 GB"
                             error={errors.ram}
                             {...register("ram", {
-                                required: "RAM is required.",
+                                required: requiredOnAdd("RAM is required."),
                             })}
                         />
                     </div>
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <Input
-                            label="Storage *"
+                            label={mark("Storage")}
                             name="storage"
                             placeholder="e.g. 512 GB SSD"
                             error={errors.storage}
                             {...register("storage", {
-                                required: "Storage is required.",
+                                required: requiredOnAdd("Storage is required."),
                             })}
                         />
                         <Input
-                            label="Operating system *"
+                            label={mark("Operating system")}
                             name="os"
                             placeholder="e.g. Windows 11 Pro"
                             error={errors.os}
                             {...register("os", {
-                                required: "Operating system is required.",
+                                required: requiredOnAdd("Operating system is required."),
                             })}
                         />
                     </div>
@@ -190,7 +209,7 @@ export default function CreateSystemUnitSection({
                                 <Select
                                     label="Status"
                                     name="status"
-                                    options={toOptions(SYSTEM_STATUSES)}
+                                    options={optionsWith(SYSTEM_STATUSES, record?.status)}
                                     value={field.value}
                                     onChange={field.onChange}
                                     error={errors.status}
@@ -200,12 +219,12 @@ export default function CreateSystemUnitSection({
                         <Controller
                             name="location"
                             control={control}
-                            rules={{ required: "Select a location." }}
+                            rules={{ required: requiredOnAdd("Select a location.") }}
                             render={({ field }) => (
                                 <Select
                                     label="Location"
                                     name="location"
-                                    options={toOptions(LOCATIONS)}
+                                    options={optionsWith(LOCATIONS, record?.location)}
                                     value={field.value}
                                     onChange={field.onChange}
                                     error={errors.location}
@@ -246,7 +265,7 @@ export default function CreateSystemUnitSection({
                         className="w-full sm:w-auto"
                     >
                         <FiSave className="mr-2 h-4 w-4" />
-                        Save System Unit
+                        {editing ? "Save changes" : "Save System Unit"}
                     </Button>
                 </div>
             </form>

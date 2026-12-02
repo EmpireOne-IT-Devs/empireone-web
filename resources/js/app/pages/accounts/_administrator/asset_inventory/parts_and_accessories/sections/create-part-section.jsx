@@ -8,11 +8,14 @@ import TextArea from "@/app/_components/textarea";
 import Button from "@/app/_components/button";
 import {
     LOCATIONS,
+    PART_STATUSES,
     PART_TYPES,
-    toOptions,
 } from "./part-helpers";
+import { optionsWith } from "../../_lib/asset-helpers";
 
 const DEFAULT_VALUES = {
+    assetTag: "",
+    status: "New",
     type: "Memory",
     brand: "",
     name: "",
@@ -23,13 +26,25 @@ const DEFAULT_VALUES = {
     description: "",
 };
 
+const toFormValues = (record) => ({
+    assetTag: record.assetTag ?? "",
+    status: record.status ?? "",
+    type: record.partType ?? "",
+    brand: record.brand ?? "",
+    name: record.name ?? "",
+    price: record.price ?? "",
+    quantity: String(record.quantity ?? 0),
+    lowStockThreshold: String(record.lowStockThreshold ?? 0),
+    location: record.location ?? "",
+    description: record.notes ?? "",
+});
+
 function SectionHeading({ children }) {
     return <h3 className="text-sm font-semibold text-gray-900">{children}</h3>;
 }
 
 // Maps API field names (snake_case) to form field names (camelCase).
 const API_TO_FORM = {
-    asset_tag: "name",
     part_type: "type",
     low_stock_threshold: "lowStockThreshold",
     notes: "description",
@@ -41,6 +56,8 @@ export default function CreatePartSection({
     onSubmit,
     submitting = false,
     apiErrors = {},
+    saveError = null,
+    record = null,
 }) {
     const {
         register,
@@ -50,20 +67,22 @@ export default function CreatePartSection({
         setError,
         formState: { errors, isSubmitting },
     } = useForm({ defaultValues: DEFAULT_VALUES });
+    const editing = Boolean(record);
 
-    // Always start from a clean form when the modal opens.
+    // Start from the record being edited, or from a clean form when adding.
     useEffect(() => {
-        if (isOpen) reset(DEFAULT_VALUES);
-    }, [isOpen, reset]);
+        if (isOpen) reset(record ? toFormValues(record) : DEFAULT_VALUES);
+    }, [isOpen, record, reset]);
 
     // Map Laravel 422 errors onto the matching inputs.
     useEffect(() => {
         Object.entries(apiErrors).forEach(([field, messages]) => {
-            const formField = API_TO_FORM[field] ?? field;
+            // The asset tag has its own input only when editing; a new part gets a generated tag.
+            const formField = field === "asset_tag" ? (editing ? "assetTag" : "name") : (API_TO_FORM[field] ?? field);
             const message = Array.isArray(messages) ? messages[0] : String(messages);
             setError(formField, { type: "server", message });
         });
-    }, [apiErrors, setError]);
+    }, [apiErrors, setError, editing]);
 
     const handleClose = () => {
         reset(DEFAULT_VALUES);
@@ -73,6 +92,7 @@ export default function CreatePartSection({
     const submit = async (values) => {
         await onSubmit?.({
             ...values,
+            assetTag: values.assetTag.trim(),
             brand: values.brand.trim(),
             name: values.name.trim(),
             description: values.description.trim(),
@@ -91,10 +111,12 @@ export default function CreatePartSection({
                 <div>
                     <h2 className="flex items-center gap-2 text-[15px] font-semibold leading-snug text-neutral-800">
                         <FiPackage className="h-4 w-4 text-purple-600" />
-                        Add Part
+                        {editing ? `Edit Part ${record.assetTag}` : "Add Part"}
                     </h2>
                     <p className="mt-0.5 text-xs text-gray-400">
-                        Record a component or accessory for your parts inventory.
+                        {editing
+                            ? "Update this part's record and stock."
+                            : "Record a component or accessory for your parts inventory."}
                     </p>
                 </div>
             }
@@ -108,6 +130,34 @@ export default function CreatePartSection({
                 <div className="space-y-4">
                     <SectionHeading>Part information</SectionHeading>
 
+                    {editing && (
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <Input
+                                label="Asset tag *"
+                                name="assetTag"
+                                error={errors.assetTag}
+                                {...register("assetTag", {
+                                    required: "Asset tag is required.",
+                                })}
+                            />
+                            <Controller
+                                name="status"
+                                control={control}
+                                rules={{ required: "Select a status." }}
+                                render={({ field }) => (
+                                    <Select
+                                        label="Status *"
+                                        name="status"
+                                        options={optionsWith(PART_STATUSES, record?.status)}
+                                        value={field.value}
+                                        onChange={field.onChange}
+                                        error={errors.status}
+                                    />
+                                )}
+                            />
+                        </div>
+                    )}
+
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <Controller
                             name="type"
@@ -117,7 +167,7 @@ export default function CreatePartSection({
                                 <Select
                                     label="Type *"
                                     name="type"
-                                    options={toOptions(PART_TYPES)}
+                                    options={optionsWith(PART_TYPES, record?.partType)}
                                     value={field.value}
                                     onChange={field.onChange}
                                     error={errors.type}
@@ -125,12 +175,13 @@ export default function CreatePartSection({
                             )}
                         />
                         <Input
-                            label="Brand *"
+                            label={editing ? "Brand" : "Brand *"}
                             name="brand"
                             placeholder="e.g. Kingston"
                             error={errors.brand}
                             {...register("brand", {
-                                required: "Brand is required.",
+                                // Imported parts can have no brand, so an edit does not insist on one.
+                                required: editing ? false : "Brand is required.",
                             })}
                         />
                     </div>
@@ -195,7 +246,7 @@ export default function CreatePartSection({
                             <Select
                                 label="Location"
                                 name="location"
-                                options={toOptions(LOCATIONS)}
+                                options={optionsWith(LOCATIONS, record?.location)}
                                 value={field.value}
                                 onChange={field.onChange}
                                 error={errors.location}
@@ -212,6 +263,12 @@ export default function CreatePartSection({
                     error={errors.description?.message}
                     {...register("description")}
                 />
+
+                {saveError && (
+                    <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                        {saveError}
+                    </p>
+                )}
 
                 <div className="mt-1 flex flex-col justify-end gap-2 border-t border-gray-100 pt-4 sm:flex-row">
                     <Button
@@ -231,7 +288,7 @@ export default function CreatePartSection({
                         className="w-full sm:w-auto"
                     >
                         <FiSave className="mr-2 h-4 w-4" />
-                        Save Part
+                        {editing ? "Save changes" : "Save Part"}
                     </Button>
                 </div>
             </form>

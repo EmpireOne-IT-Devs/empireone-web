@@ -8,9 +8,15 @@ import SmartImportModal from "../_components/smart-import-modal";
 import { analyze_import_thunk, commit_import_thunk } from "@/app/redux/asset-import-thunk";
 import {
     create_asset_system_unit_thunk,
+    delete_asset_system_unit_thunk,
     get_asset_system_units_thunk,
+    update_asset_system_unit_thunk,
 } from "@/app/redux/asset-system-unit-thunk";
 import { clearErrors } from "@/app/redux/asset-system-unit-slice";
+import { useAssetDelete } from "@/app/_hooks/use-asset-row-actions";
+import AssetDetailsModal from "../_components/asset-details-modal";
+import DeleteAssetDialog from "../_components/delete-asset-dialog";
+import { getAssetDetailFields } from "../_lib/asset-helpers";
 import HeaderSection from "./sections/header-section";
 import StatsSection from "./sections/stats-section";
 import CurrencyStrip from "./sections/currency-strip";
@@ -31,6 +37,8 @@ export default function Page() {
     const [currency, setCurrency] = useState("PHP");
     const [page, setPage] = useState(1);
     const [reloadKey, setReloadKey] = useState(0);
+    const [editRecord, setEditRecord] = useState(null);
+    const [viewRow, setViewRow] = useState(null);
     const { items, meta, stats, loading, error, saving, errors, saveError } = useSelector(
         (state) => state.asset_system_units,
     );
@@ -114,21 +122,31 @@ export default function Page() {
         dispatch(clearErrors());
     };
 
+    const openCreate = () => {
+        setEditRecord(null);
+        setIsCreateOpen(true);
+    };
+
+    const openEdit = (row) => {
+        setEditRecord(row);
+        setIsCreateOpen(true);
+    };
+
+    const toPayload = (values) => ({
+        name: values.name,
+        type: values.type,
+        cpu: values.cpu || null,
+        ram: values.ram || null,
+        storage: values.storage || null,
+        os: values.os || null,
+        status: values.status,
+        location: values.location || null,
+        station: values.station || null,
+    });
+
     // Returns true when the unit was saved so the form knows it can close.
     const handleCreateSubmit = async (values) => {
-        const result = await dispatch(
-            create_asset_system_unit_thunk({
-                name: values.name,
-                type: values.type,
-                cpu: values.cpu,
-                ram: values.ram,
-                storage: values.storage,
-                os: values.os,
-                status: values.status,
-                location: values.location,
-                station: values.station || null,
-            }),
-        );
+        const result = await dispatch(create_asset_system_unit_thunk(toPayload(values)));
         if (!create_asset_system_unit_thunk.fulfilled.match(result)) return false;
 
         const unit = result.payload.data;
@@ -145,24 +163,53 @@ export default function Page() {
         return true;
     };
 
-    const handleView = (row) => {
-        const specifications = [row.cpu, row.ram, row.storage].filter(Boolean).join(" • ");
+    const handleEditSubmit = async (values) => {
+        const result = await dispatch(
+            update_asset_system_unit_thunk({ uuid: editRecord.uuid, data: toPayload(values) }),
+        );
+        if (!update_asset_system_unit_thunk.fulfilled.match(result)) return false;
+
+        const unit = result.payload.data;
+        setReloadKey((value) => value + 1);
         dispatch(
             setAlert({
                 open: true,
-                type: "info",
-                title: row.name,
-                message: [specifications, row.status].filter(Boolean).join(" — "),
+                type: "success",
+                title: "System unit updated",
+                message: `${unit.name} (${unit.id}) was updated.`,
             }),
         );
+        return true;
     };
+
+    const remover = useAssetDelete({
+        remove: async (row) => {
+            const result = await dispatch(delete_asset_system_unit_thunk(row.uuid));
+            return delete_asset_system_unit_thunk.fulfilled.match(result)
+                ? null
+                : (result.payload?.message ?? "Unable to delete the system unit.");
+        },
+        onDeleted: (row) => {
+            // Deleting the only row on a later page would leave an empty page.
+            if (items.length === 1 && page > 1) setPage(page - 1);
+            else setReloadKey((value) => value + 1);
+            dispatch(
+                setAlert({
+                    open: true,
+                    type: "success",
+                    title: "System unit deleted",
+                    message: `${row.name} (${row.id}) was removed from the inventory.`,
+                }),
+            );
+        },
+    });
 
     return (
         <Layout>
             <AssetInventory>
                 <div className="space-y-4">
                     <HeaderSection
-                        onCreateClick={() => setIsCreateOpen(true)}
+                        onCreateClick={openCreate}
                         onImportClick={() => setIsImportOpen(true)}
                     />
 
@@ -209,18 +256,41 @@ export default function Page() {
                             onPageChange={setPage}
                             hasFilters={hasFilters}
                             onClearFilters={clearFilters}
-                            onCreate={() => setIsCreateOpen(true)}
-                            onView={handleView}
+                            onCreate={openCreate}
+                            onView={setViewRow}
+                            onEdit={openEdit}
+                            onDelete={remover.open}
                         />
                     )}
 
                     <CreateSystemUnitSection
                         isOpen={isCreateOpen}
                         onClose={closeCreate}
-                        onSubmit={handleCreateSubmit}
+                        onSubmit={editRecord ? handleEditSubmit : handleCreateSubmit}
                         submitting={saving}
                         apiErrors={errors}
                         saveError={saveError}
+                        record={editRecord}
+                    />
+                    <AssetDetailsModal
+                        isOpen={Boolean(viewRow)}
+                        onClose={() => setViewRow(null)}
+                        title={viewRow?.name ?? "System unit"}
+                        subtitle={viewRow ? `System unit · ${viewRow.id}` : null}
+                        fields={getAssetDetailFields("system_units", viewRow)}
+                    />
+                    <DeleteAssetDialog
+                        isOpen={Boolean(remover.target)}
+                        onClose={remover.close}
+                        onConfirm={remover.confirm}
+                        label={remover.target ? `${remover.target.name} (${remover.target.id})` : null}
+                        warning={
+                            remover.target?.status === "Assigned"
+                                ? "This system unit is marked as assigned. Deleting it does not record a return."
+                                : null
+                        }
+                        busy={remover.busy}
+                        error={remover.error}
                     />
                     <SmartImportModal
                         isOpen={isImportOpen}

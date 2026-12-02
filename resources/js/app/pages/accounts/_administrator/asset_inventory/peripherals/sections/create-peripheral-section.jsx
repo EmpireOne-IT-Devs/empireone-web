@@ -10,10 +10,11 @@ import {
     LOCATIONS,
     PERIPHERAL_STATUSES,
     PERIPHERAL_TYPES,
-    toOptions,
 } from "./peripheral-helpers";
+import { optionsWith } from "../../_lib/asset-helpers";
 
 const DEFAULT_VALUES = {
+    assetTag: "",
     type: "Keyboard",
     brand: "",
     model: "",
@@ -25,13 +26,25 @@ const DEFAULT_VALUES = {
     description: "",
 };
 
+const toFormValues = (record) => ({
+    assetTag: record.assetTag ?? "",
+    type: record.peripheralType ?? "",
+    brand: record.brand ?? "",
+    model: record.model ?? "",
+    price: record.price ?? "",
+    quantity: String(record.quantity ?? 0),
+    lowStockThreshold: String(record.lowStockThreshold ?? 0),
+    location: record.location ?? "",
+    status: record.status ?? "",
+    description: record.description ?? "",
+});
+
 function SectionHeading({ children }) {
     return <h3 className="text-sm font-semibold text-gray-900">{children}</h3>;
 }
 
 // Maps API field names (snake_case) to form field names (camelCase).
 const API_TO_FORM = {
-    asset_tag: "model",
     peripheral_type: "type",
     low_stock_threshold: "lowStockThreshold",
 };
@@ -42,6 +55,8 @@ export default function CreatePeripheralSection({
     onSubmit,
     submitting = false,
     apiErrors = {},
+    saveError = null,
+    record = null,
 }) {
     const {
         register,
@@ -51,20 +66,25 @@ export default function CreatePeripheralSection({
         setError,
         formState: { errors, isSubmitting },
     } = useForm({ defaultValues: DEFAULT_VALUES });
+    // Imported peripherals can lack a brand or model, so an edit does not insist on them.
+    const editing = Boolean(record);
+    const requiredOnAdd = (message) => (editing ? false : message);
+    const mark = (label) => (editing ? label : `${label} *`);
 
-    // Always start from a clean form when the modal opens.
+    // Start from the record being edited, or from a clean form when adding.
     useEffect(() => {
-        if (isOpen) reset(DEFAULT_VALUES);
-    }, [isOpen, reset]);
+        if (isOpen) reset(record ? toFormValues(record) : DEFAULT_VALUES);
+    }, [isOpen, record, reset]);
 
     // Map Laravel 422 errors onto the matching inputs.
     useEffect(() => {
         Object.entries(apiErrors).forEach(([field, messages]) => {
-            const formField = API_TO_FORM[field] ?? field;
+            // The asset tag has its own input only when editing; a new peripheral gets a generated tag.
+            const formField = field === "asset_tag" ? (editing ? "assetTag" : "model") : (API_TO_FORM[field] ?? field);
             const message = Array.isArray(messages) ? messages[0] : String(messages);
             setError(formField, { type: "server", message });
         });
-    }, [apiErrors, setError]);
+    }, [apiErrors, setError, editing]);
 
     const handleClose = () => {
         reset(DEFAULT_VALUES);
@@ -74,6 +94,7 @@ export default function CreatePeripheralSection({
     const submit = async (values) => {
         await onSubmit?.({
             ...values,
+            assetTag: values.assetTag.trim(),
             brand: values.brand.trim(),
             model: values.model.trim(),
             description: values.description.trim(),
@@ -92,10 +113,12 @@ export default function CreatePeripheralSection({
                 <div>
                     <h2 className="flex items-center gap-2 text-[15px] font-semibold leading-snug text-neutral-800">
                         <FiPackage className="h-4 w-4 text-purple-600" />
-                        Add Peripheral
+                        {editing ? `Edit Peripheral ${record.assetTag}` : "Add Peripheral"}
                     </h2>
                     <p className="mt-0.5 text-xs text-gray-400">
-                        Create a stock item for your organization.
+                        {editing
+                            ? "Update this stock item's record."
+                            : "Create a stock item for your organization."}
                     </p>
                 </div>
             }
@@ -109,6 +132,17 @@ export default function CreatePeripheralSection({
                 <div className="space-y-4">
                     <SectionHeading>Item information</SectionHeading>
 
+                    {editing && (
+                        <Input
+                            label="Asset tag *"
+                            name="assetTag"
+                            error={errors.assetTag}
+                            {...register("assetTag", {
+                                required: "Asset tag is required.",
+                            })}
+                        />
+                    )}
+
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <Controller
                             name="type"
@@ -118,7 +152,7 @@ export default function CreatePeripheralSection({
                                 <Select
                                     label="Type *"
                                     name="type"
-                                    options={toOptions(PERIPHERAL_TYPES)}
+                                    options={optionsWith(PERIPHERAL_TYPES, record?.peripheralType)}
                                     value={field.value}
                                     onChange={field.onChange}
                                     error={errors.type}
@@ -126,24 +160,24 @@ export default function CreatePeripheralSection({
                             )}
                         />
                         <Input
-                            label="Brand *"
+                            label={mark("Brand")}
                             name="brand"
                             placeholder="e.g. Logitech"
                             error={errors.brand}
                             {...register("brand", {
-                                required: "Brand is required.",
+                                required: requiredOnAdd("Brand is required."),
                             })}
                         />
                     </div>
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <Input
-                            label="Model *"
+                            label={mark("Model")}
                             name="model"
                             placeholder="e.g. K120"
                             error={errors.model}
                             {...register("model", {
-                                required: "Model is required.",
+                                required: requiredOnAdd("Model is required."),
                             })}
                         />
                         <Input
@@ -197,7 +231,7 @@ export default function CreatePeripheralSection({
                                 <Select
                                     label="Location"
                                     name="location"
-                                    options={toOptions(LOCATIONS)}
+                                    options={optionsWith(LOCATIONS, record?.location)}
                                     value={field.value}
                                     onChange={field.onChange}
                                     error={errors.location}
@@ -211,7 +245,7 @@ export default function CreatePeripheralSection({
                                 <Select
                                     label="Status"
                                     name="status"
-                                    options={toOptions(PERIPHERAL_STATUSES)}
+                                    options={optionsWith(PERIPHERAL_STATUSES, record?.status)}
                                     value={field.value}
                                     onChange={field.onChange}
                                     error={errors.status}
@@ -229,6 +263,12 @@ export default function CreatePeripheralSection({
                     error={errors.description?.message}
                     {...register("description")}
                 />
+
+                {saveError && (
+                    <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                        {saveError}
+                    </p>
+                )}
 
                 <div className="mt-1 flex flex-col justify-end gap-2 border-t border-gray-100 pt-4 sm:flex-row">
                     <Button
@@ -248,7 +288,7 @@ export default function CreatePeripheralSection({
                         className="w-full sm:w-auto"
                     >
                         <FiSave className="mr-2 h-4 w-4" />
-                        Save Peripheral
+                        {editing ? "Save changes" : "Save Peripheral"}
                     </Button>
                 </div>
             </form>
