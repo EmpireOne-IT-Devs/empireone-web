@@ -1,4 +1,9 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import Button from "@/app/_components/button";
+import Skeleton from "@/app/_components/skeleton";
+import { resetDashboard } from "@/app/redux/asset-dashboard-slice";
+import { get_asset_dashboard_thunk } from "@/app/redux/asset-dashboard-thunk";
 import AssetInventory from "../layout";
 import Layout from "../../../layout";
 import HeaderSection from "./sections/header-section";
@@ -10,30 +15,67 @@ import AlertInventorySection from "./sections/alert-inventory-section";
 import TotalAssetCardSection from "./sections/total-asset-card-section";
 
 export default function Page() {
+    const dispatch = useDispatch();
+    const { data, loading, error } = useSelector((state) => state.asset_dashboard);
+    const [currency, setCurrency] = useState("PHP");
+    const request = useRef(null);
+
+    useEffect(() => {
+        dispatch(resetDashboard());
+        const refresh = () => {
+            if (document.visibilityState !== "visible" || request.current) return;
+            const pending = dispatch(get_asset_dashboard_thunk());
+            request.current = pending;
+            pending.finally(() => {
+                if (request.current === pending) request.current = null;
+            });
+        };
+        refresh();
+        const timer = window.setInterval(refresh, 30000);
+        document.addEventListener("visibilitychange", refresh);
+        return () => {
+            window.clearInterval(timer);
+            document.removeEventListener("visibilitychange", refresh);
+            request.current?.abort();
+            request.current = null;
+            dispatch(resetDashboard());
+        };
+    }, [dispatch]);
+
+    const retry = () => {
+        if (request.current) return;
+        const pending = dispatch(get_asset_dashboard_thunk());
+        request.current = pending;
+        pending.finally(() => {
+            if (request.current === pending) request.current = null;
+        });
+    };
+
     return (
         <Layout>
             <AssetInventory>
-                <div className="space-y-3">
+                <div className="space-y-4">
                     <HeaderSection />
-                    <CardSection />
-                    <AssetsValueSection />
-                    <StatisticCardSection />
-                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 p-4 items-stretch">
-      {/* Left Column */}
-      <div className="lg:col-span-2">
-        <TransactionHistorySection />
-      </div>
-
-      {/* Right Column: Stretches full height to align flush with bottom */}
-      <div className="flex flex-col gap-4 h-full">
-        <div className="flex-1">
-          <TotalAssetCardSection />
-        </div>
-        <div>
-          <AlertInventorySection />
-        </div>
-      </div>
-    </div>
+                    {loading && data && <p role="status" className="text-sm text-gray-500">Refreshing dashboard…</p>}
+                    {error && (
+                        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+                            <span>{error}{data ? " Showing the last successful update." : ""}</span>
+                            <Button size="sm" variant="danger" outlined onClick={retry} loading={loading}>Retry</Button>
+                        </div>
+                    )}
+                    {!data && !error && <div role="status" aria-label="Loading dashboard" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((item) => <Skeleton key={item} variant="card" />)}</div>}
+                    {data && <>
+                        <CardSection categories={data.categories} stations={data.stations} />
+                        <AssetsValueSection currency={currency} setCurrency={setCurrency} />
+                        <StatisticCardSection data={data} currency={currency} />
+                        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+                            <div className="lg:col-span-2"><TransactionHistorySection activity={data.activity} /></div>
+                            <div className="space-y-4">
+                                <TotalAssetCardSection data={data} currency={currency} />
+                                <AlertInventorySection alerts={data.alerts} />
+                            </div>
+                        </div>
+                    </>}
                 </div>
             </AssetInventory>
         </Layout>

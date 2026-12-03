@@ -7,7 +7,7 @@ export default function HeaderSection() {
                 Inventory Dashboard
             </div>
             <div className="text-sm text-gray-600">
-                Real-time overview of your company's assets and performance metrics
+                Current inventory overview · refreshes every 30 seconds while visible
             </div>
         </div>
     );

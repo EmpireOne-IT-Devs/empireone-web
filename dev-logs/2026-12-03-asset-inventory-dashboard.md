@@ -1,0 +1,24 @@
+### Phase 1: Live inventory dashboard
+
+- **Timestamp:** 2026-12-03 18:46:01 +08:00
+- **Mode:** Agent
+- **Persona(s) Active:** Tech Lead, Backend, Frontend, UI/UX, QA
+- **Files Modified/Created:**
+  - `routes/api.php` — Authenticated dashboard GET route.
+  - `app/Http/Controllers/API/AssetInventory/AssetDashboardController.php` — Authorizes access using the existing asset policy.
+  - `app/Services/AssetDashboardService.php` and `app/Http/Resources/AssetInventory/AssetDashboardResource.php` — Aggregate current inventory and expose a bounded, recorded activity feed.
+  - `resources/js/app/services/asset-dashboard-service.js`, `resources/js/app/redux/asset-dashboard-thunk.js`, `asset-dashboard-slice.js`, and `resources/js/app/store/store.js` — Fetch and store dashboard data.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/dashboard/page.jsx` and its seven sections — Show current counts, values, alerts and activity, with loading, errors, retry, currency selection and refresh.
+  - `tests/Feature/AssetDashboardTest.php` — Test authorization, calculations, alerts, activity and current-data updates in isolated SQLite.
+- **Issues Encountered:** Historical valuation snapshots and issued-stock values are unavailable. System units have no recorded price. The shared select component does not support keyboard selection of options. Pint identified one formatting issue in the new test file.
+- **Resolution:** Label partial values and unavailable metrics explicitly; use the existing keyboard-operable radio component for currency; format the test. The currency conversion is a fixed display estimate at PHP 58 per USD. Activity is limited to recorded additions, submissions, approval steps and issuances; it is not a full audit trail.
+- **QA Checklist Result:** Scoped checks pass; browser verification remains outstanding.
+  - JavaScript: plain JS/JSX; dashboard bundle succeeds.
+  - Backend: existing web routes unchanged; new API route returns an API Resource, uses a service and is policy-protected. No new mutation endpoints, requests or migrations.
+  - Frontend: Axios service, thunk and registered slice; internal links use Inertia; authenticated layout and shared components reused. No new forms, 422 handling, shared Redux-connected components or destructive actions.
+  - Naming: new components, page, slice, thunk and service follow applicable naming conventions.
+  - UI: loading, errors, retry, empty states and bounded activity list present. Keyboard access and responsive layout: code-level pass, requires browser verification. No new modal or focus trap.
+  - Security: Sanctum and admin authorization checked; new response uses a Resource; activity links use UUIDs. No guarded commands were run.
+  - Tests: dashboard and related inventory suites: 21 passed, 324 assertions. Pint passes for new PHP files; route syntax and browser bundle pass. Reducer stale-response, refresh-error and reset behavior checked with Node.
+  - The PHP language server reports informational magic-model-property notices in the service and test and an unused Resource request parameter, not errors.
+- **Next Steps:** Browser verification of polling, tab return, currency, links, loading and retry with an authorized account. No purchase-request, item-request or liability code was changed.

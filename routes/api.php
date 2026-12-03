@@ -189,6 +189,7 @@ Route::prefix('')->middleware(['auth:sanctum'])->group(function () {
     Route::get('my_tickets', [TicketingController::class, 'my_tickets']);
 
     Route::prefix('asset_inventory')->group(function () {
+        Route::get('dashboard', \App\Http\Controllers\API\AssetInventory\AssetDashboardController::class)->name('asset-inventory.dashboard');
         Route::get('inventory-search', AssetInventorySearchController::class)->name('asset-inventory.search');
 
         Route::prefix('liability_forms')->name('asset-liability-forms.')->group(function () {
