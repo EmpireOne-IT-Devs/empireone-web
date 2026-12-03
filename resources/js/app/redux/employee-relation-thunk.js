@@ -29,6 +29,7 @@ import {
     search_employee_service,
     get_pip_service,
     get_pip_by_id_service,
+    get_reach_service,
 } from "../services/human-resources-service";
 import {
     get_performance_evaluation_by_id_service,
@@ -118,6 +119,14 @@ export function get_reach_specific_leader_thunk() {
         dispatch(employeeRelationSlice.actions.setReaches(result.data));
     };
 }
+export function get_reach_thunk() {
+    return async function (dispatch, getState) {
+        const result = await get_reach_service();
+        dispatch(employeeRelationSlice.actions.setReaches(result.data));
+    };
+}
+
+
 export function get_corrective_action_by_id_thunk(id) {
     return async function (dispatch, getState) {
         const result = await get_corrective_action_by_id_service(id);

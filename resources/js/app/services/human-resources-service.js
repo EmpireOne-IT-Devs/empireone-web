@@ -26,6 +26,10 @@ export async function create_reach_service(data) {
     return await axios.post(`/api/er/reach`, data);
 }
 
+export async function get_reach_service() {
+    return await axios.get(`/api/er/reach${window.location.search}`);
+}
+
 export async function create_pip_service(data) {
     return await axios.post(`/api/er/pip`, data);
 }

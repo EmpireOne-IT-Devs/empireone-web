@@ -12,10 +12,49 @@ use Illuminate\Validation\Rule;
 class PMReachController extends Controller
 {
 
-    /**
-     * Store a newly created resource in storage.
-     */
+    public function index(Request $request)
+    {
+        $query = PMReach::query()->with(['account', 'employee.location']);
 
+        if ($request->filled('supervisor_id')) {
+            $query->where('supervisor_user_id', $request->input('supervisor_id'));
+        }
+
+        if ($request->filled('account_id')) {
+            $query->where('account_id', $request->input('account_id'));
+        }
+
+        if ($request->filled('location_id')) {
+            $locationId = $request->input('location_id');
+            $query->whereHas('employee', function ($q) use ($locationId) {
+                $q->where('location_id', $locationId);
+            });
+        }
+
+        if ($request->filled('search')) {
+            $search = trim($request->input('search'));
+            $query->where(function ($q) use ($search) {
+                $q->where('first_name', 'like', "%{$search}%")
+                    ->orWhere('last_name', 'like', "%{$search}%")
+                    ->orWhereRaw("CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, '')) LIKE ?", ["%{$search}%"])
+                    ->orWhere('supervisor_first_name', 'like', "%{$search}%")
+                    ->orWhere('supervisor_last_name', 'like', "%{$search}%")
+                    ->orWhereRaw("CONCAT(COALESCE(supervisor_first_name, ''), ' ', COALESCE(supervisor_last_name, '')) LIKE ?", ["%{$search}%"])
+                    ->orWhere('employee_email', 'like', "%{$search}%")
+                    ->orWhere('kpi', 'like', "%{$search}%");
+            });
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+
+        $reaches = $query->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
+            ->paginate(10);
+
+        return response()->json($reaches, 200);
+    }
     public function acknowledge(Request $request, PMReach $pmReach)
     {
         // Check signature validity directly in code
