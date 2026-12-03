@@ -1,30 +1,113 @@
 import React from "react";
 import { Link } from "@inertiajs/react";
+import { motion } from "framer-motion";
+import { ArrowUpRight, Cpu, MapPin, Monitor, Mouse } from "lucide-react";
 import Card from "@/app/_components/card";
-import { Cpu, MapPin, Monitor, Mouse } from "lucide-react";
+import { fadeUp, staggerContainer } from "@/lib/animations";
+
+const CARD_THEMES = {
+    monitors: {
+        surface: "border-teal-200 bg-gradient-to-br from-teal-50 via-emerald-50/70 to-white",
+        label: "text-teal-800",
+        iconWrap: "bg-teal-600 text-white shadow-sm",
+        pill: "border border-teal-200 bg-teal-100/80 text-teal-800",
+        ring: "focus:ring-teal-500",
+    },
+    system_units: {
+        surface: "border-blue-200 bg-gradient-to-br from-blue-50 via-indigo-50/70 to-white",
+        label: "text-blue-800",
+        iconWrap: "bg-blue-600 text-white shadow-sm",
+        pill: "border border-blue-200 bg-blue-100/80 text-blue-800",
+        ring: "focus:ring-blue-500",
+    },
+    peripherals: {
+        surface: "border-rose-200 bg-gradient-to-br from-rose-50 via-pink-50/70 to-white",
+        label: "text-rose-800",
+        iconWrap: "bg-rose-600 text-white shadow-sm",
+        pill: "border border-rose-200 bg-rose-100/80 text-rose-800",
+        ring: "focus:ring-rose-500",
+    },
+    stations: {
+        surface: "border-amber-200 bg-gradient-to-br from-amber-50 via-yellow-50/70 to-white",
+        label: "text-amber-900",
+        iconWrap: "bg-amber-500 text-white shadow-sm",
+        pill: "border border-amber-200 bg-amber-100/80 text-amber-900",
+        ring: "focus:ring-amber-500",
+    },
+};
 
 export default function CardSection({ categories, stations }) {
     const cards = [
-        { ...categories.find((item) => item.key === "monitors"), icon: Monitor },
-        { ...categories.find((item) => item.key === "system_units"), icon: Cpu },
-        { ...categories.find((item) => item.key === "peripherals"), icon: Mouse },
-        { label: "Stations", count: stations, assigned: null, href: "/accounts/administrator/asset_inventory/system_unit", icon: MapPin },
+        { ...categories.find((item) => item.key === "monitors"), themeKey: "monitors", icon: Monitor },
+        { ...categories.find((item) => item.key === "system_units"), themeKey: "system_units", icon: Cpu },
+        { ...categories.find((item) => item.key === "peripherals"), themeKey: "peripherals", icon: Mouse },
+        {
+            key: "stations",
+            themeKey: "stations",
+            label: "Stations",
+            count: stations,
+            assigned: null,
+            href: "/accounts/administrator/asset_inventory/system_unit",
+            icon: MapPin,
+        },
     ];
+
     return (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {cards.map(({ label, count, assigned, href, icon: Icon }) => (
-                <Link key={label} href={href} className="rounded-2xl focus:outline-none focus:ring-2 focus:ring-purple-500">
-                    <Card padding="p-4" className="h-full rounded-2xl border-purple-100 transition-shadow hover:shadow-md">
-                        <div className="flex justify-between gap-3">
-                            <div><h2 className="text-sm font-semibold text-gray-600">{label}</h2><p className="mt-2 text-3xl font-bold text-gray-900">{count.toLocaleString()}</p></div>
-                            <div className="rounded-xl bg-purple-50 p-3 text-purple-700"><Icon className="h-5 w-5" /></div>
-                        </div>
-                        <p className="mt-4 text-xs text-gray-500">
-                            {label === "Stations" ? "Distinct non-empty station names" : assigned === null ? "Units currently in stock; issued count unavailable" : `${assigned.toLocaleString()} assigned`}
-                        </p>
-                    </Card>
-                </Link>
-            ))}
-        </div>
+        <motion.div
+            variants={staggerContainer}
+            initial="hidden"
+            animate="visible"
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        >
+            {cards.map(({ label, count = 0, assigned, href, icon: Icon, themeKey }) => {
+                const theme = CARD_THEMES[themeKey] ?? CARD_THEMES.monitors;
+                const badgeText =
+                    label === "Stations"
+                        ? "Distinct station names"
+                        : assigned === null
+                          ? "In stock · issued N/A"
+                          : `${assigned.toLocaleString()} assigned`;
+
+                return (
+                    <motion.div
+                        key={label}
+                        variants={fadeUp}
+                        whileHover={{ y: -3 }}
+                        transition={{ type: "spring", stiffness: 300, damping: 25 }}
+                    >
+                        <Link
+                            href={href}
+                            className={`group block h-full rounded-2xl focus:outline-none focus:ring-2 ${theme.ring}`}
+                        >
+                            <Card
+                                padding="p-5"
+                                className={`h-full justify-between rounded-2xl ${theme.surface} transition-shadow hover:shadow-md`}
+                            >
+                                <div className="flex items-start justify-between gap-3">
+                                    <div>
+                                        <h2 className={`text-sm font-bold ${theme.label}`}>
+                                            {label}
+                                        </h2>
+                                        <p className="mt-2 text-3xl font-bold text-gray-900">
+                                            {count.toLocaleString()}
+                                        </p>
+                                    </div>
+                                    <div className={`rounded-xl p-3 ${theme.iconWrap}`}>
+                                        <Icon className="h-5 w-5" />
+                                    </div>
+                                </div>
+
+                                <div className="mt-4 flex items-center justify-between gap-2 pt-1">
+                                    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${theme.pill}`}>
+                                        {badgeText}
+                                    </span>
+                                    <ArrowUpRight className="h-4 w-4 text-gray-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-gray-700" />
+                                </div>
+                            </Card>
+                        </Link>
+                    </motion.div>
+                );
+            })}
+        </motion.div>
     );
 }

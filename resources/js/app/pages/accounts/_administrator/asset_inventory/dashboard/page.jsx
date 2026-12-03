@@ -55,27 +55,34 @@ export default function Page() {
         <Layout>
             <AssetInventory>
                 <div className="space-y-4">
-                    <HeaderSection />
-                    {loading && data && <p role="status" className="text-sm text-gray-500">Refreshing dashboard…</p>}
+                    <HeaderSection loading={loading} onRefresh={retry} updatedAt={data?.updatedAt} />
                     {error && (
-                        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-                            <span>{error}{data ? " Showing the last successful update." : ""}</span>
+                        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-gradient-to-r from-rose-50 to-red-50 p-4 text-sm text-rose-900 shadow-sm">
+                            <span className="font-medium">{error}{data ? " Showing the last successful update." : ""}</span>
                             <Button size="sm" variant="danger" outlined onClick={retry} loading={loading}>Retry</Button>
                         </div>
                     )}
-                    {!data && !error && <div role="status" aria-label="Loading dashboard" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((item) => <Skeleton key={item} variant="card" />)}</div>}
-                    {data && <>
-                        <CardSection categories={data.categories} stations={data.stations} />
-                        <AssetsValueSection currency={currency} setCurrency={setCurrency} />
-                        <StatisticCardSection data={data} currency={currency} />
-                        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
-                            <div className="lg:col-span-2"><TransactionHistorySection activity={data.activity} /></div>
-                            <div className="space-y-4">
-                                <TotalAssetCardSection data={data} currency={currency} />
-                                <AlertInventorySection alerts={data.alerts} />
-                            </div>
+                    {!data && !error && (
+                        <div role="status" aria-label="Loading dashboard" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                            {[0, 1, 2, 3].map((item) => <Skeleton key={item} variant="card" />)}
                         </div>
-                    </>}
+                    )}
+                    {data && (
+                        <>
+                            <CardSection categories={data.categories} stations={data.stations} />
+                            <AssetsValueSection currency={currency} setCurrency={setCurrency} />
+                            <StatisticCardSection data={data} currency={currency} />
+                            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+                                <div className="lg:col-span-2">
+                                    <TransactionHistorySection activity={data.activity} />
+                                </div>
+                                <div className="space-y-4">
+                                    <TotalAssetCardSection data={data} currency={currency} />
+                                    <AlertInventorySection alerts={data.alerts} />
+                                </div>
+                            </div>
+                        </>
+                    )}
                 </div>
             </AssetInventory>
         </Layout>
