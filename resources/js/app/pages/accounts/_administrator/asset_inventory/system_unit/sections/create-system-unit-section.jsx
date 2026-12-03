@@ -101,6 +101,8 @@ export default function CreateSystemUnitSection({
         <Modal
             isOpen={isOpen}
             onClose={handleClose}
+            trapFocus
+            ariaLabel={editing ? `Edit System Unit ${record.id}` : "Add System Unit"}
             width="max-w-xl"
             title={
                 <div>
@@ -142,6 +144,7 @@ export default function CreateSystemUnitSection({
                             rules={{ required: "Select a type." }}
                             render={({ field }) => (
                                 <Select
+                                    keyboardNavigation
                                     label="Type *"
                                     name="type"
                                     options={optionsWith(SYSTEM_TYPES, record?.type)}
@@ -207,6 +210,7 @@ export default function CreateSystemUnitSection({
                             rules={{ required: "Select a status." }}
                             render={({ field }) => (
                                 <Select
+                                    keyboardNavigation
                                     label="Status"
                                     name="status"
                                     options={optionsWith(SYSTEM_STATUSES, record?.status)}
@@ -222,6 +226,7 @@ export default function CreateSystemUnitSection({
                             rules={{ required: requiredOnAdd("Select a location.") }}
                             render={({ field }) => (
                                 <Select
+                                    keyboardNavigation
                                     label="Location"
                                     name="location"
                                     options={optionsWith(LOCATIONS, record?.location)}

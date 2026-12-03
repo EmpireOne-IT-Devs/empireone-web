@@ -18,7 +18,7 @@ const CATEGORIES = [
     { label: "All categories", value: "" },
     ...Object.entries(INVENTORY_CATEGORIES).map(([value, label]) => ({ value, label })),
 ];
-const STATUSES = [...DEVICE_STATUSES, "Active", "Inactive", "Available", "Assigned", "Deployed", "In Maintenance", "Out of Service", "Retired"];
+const STATUSES = [...DEVICE_STATUSES, "Active", "Inactive", "Available", "Assigned", "Deployed", "Maintenance", "In Maintenance", "Out of Service", "Retired"];
 
 export default function SearchSection({
     searchQuery,
@@ -58,11 +58,12 @@ export default function SearchSection({
                         />
                     </div>
                     <div className="lg:w-48">
-                        <Select label="Category" name="inventory_category_filter" options={CATEGORIES}
+                        <Select keyboardNavigation label="Category" name="inventory_category_filter" options={CATEGORIES}
                             value={category} onChange={setCategory} error={fieldErrors?.category?.[0]} />
                     </div>
                     <div className="lg:w-40">
                         <Select
+                            keyboardNavigation
                             label="Status"
                             name="device_status_filter"
                             options={withAll("All statuses", STATUSES)}
@@ -73,6 +74,7 @@ export default function SearchSection({
                     </div>
                     {category === "devices" && <div className="lg:w-40">
                         <Select
+                            keyboardNavigation
                             label="Type"
                             name="device_type_filter"
                             options={withAll("All Types", DEVICE_TYPES)}
@@ -83,6 +85,7 @@ export default function SearchSection({
                     </div>}
                     {(category === "devices" || category === "monitors") && <div className="lg:w-44">
                         <Select
+                            keyboardNavigation
                             label="Availability"
                             name="device_availability_filter"
                             options={withAll("All Availability", AVAILABILITY)}

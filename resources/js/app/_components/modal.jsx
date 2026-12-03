@@ -8,6 +8,7 @@ export default function Modal({
     isOpen,
     onClose,
     title = "",
+    ariaLabel,
     children,
     width = "sm:max-w-lg",
     closeOnClickOutside = false,
@@ -100,7 +101,7 @@ export default function Modal({
                             }}
                             role="dialog"
                             aria-modal="true"
-                            aria-label={typeof title === "string" ? title : undefined}
+                            aria-label={ariaLabel ?? (typeof title === "string" ? title : undefined)}
                             className={`relative flex w-full ${width} max-h-[85vh] sm:max-h-[90vh] transform flex-col overflow-hidden 
                 rounded-t-2xl sm:rounded-xl bg-white p-4 sm:p-6 text-left align-middle shadow-2xl transition-all touch-pan-y`}
                             onClick={(e) => e.stopPropagation()}

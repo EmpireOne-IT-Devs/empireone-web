@@ -1,0 +1,1 @@
+import{b as e,j as t}from"./app-C7TE2VHD.js";import{P as n}from"./pagination-Dt_zELdm.js";import"./iconBase-Dikdv4Gl.js";function m(){const{teams:o}=e(a=>a.departments);return console.log("teams",o),t.jsx(t.Fragment,{children:t.jsx(n,{data:o})})}export{m as default};

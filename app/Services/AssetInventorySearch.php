@@ -9,6 +9,7 @@ use App\Models\AssetInventory\AssetMonitor;
 use App\Models\AssetInventory\AssetOtherAsset;
 use App\Models\AssetInventory\AssetPart;
 use App\Models\AssetInventory\AssetPeripheral;
+use App\Models\AssetInventory\AssetSystemUnit;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 
@@ -20,6 +21,7 @@ class AssetInventorySearch
         AssetPeripheral::class => ['peripherals', 'peripheral_type', ['brand', 'model', 'quantity', 'description']],
         AssetPart::class => ['parts', 'part_type', ['name', 'brand', 'quantity']],
         AssetOtherAsset::class => ['other_assets', 'category', ['name', 'assigned_to']],
+        AssetSystemUnit::class => ['system_units', 'system_type', ['name', 'station']],
     ];
 
     public function paginate(array $filters): LengthAwarePaginator
@@ -35,9 +37,11 @@ class AssetInventorySearch
             }
 
             $query = $model::query()->select([
-                'id as asset_id', 'uuid', 'asset_tag', 'serial_number', 'status', 'condition', 'price', 'purchase_date', 'created_at',
-                $type.' as asset_type',
-            ])->selectRaw('? as inventory_category', [$key]);
+                'id as asset_id', 'uuid', 'asset_tag', 'serial_number', 'status', 'condition',
+            ]);
+            $key === 'system_units' ? $query->selectRaw('NULL as price') : $query->addSelect('price');
+            $query->addSelect('purchase_date', 'created_at', $type.' as asset_type')
+                ->selectRaw('? as inventory_category', [$key]);
 
             foreach (['name', 'brand', 'model', 'availability', 'issued_to', 'received_by', 'quantity'] as $field) {
                 if (in_array($field, $columns, true)) {
@@ -51,7 +55,7 @@ class AssetInventorySearch
 
             if ($search !== '') {
                 $searchColumns = array_merge(['asset_tag', 'serial_number', $type],
-                    array_intersect(['name', 'brand', 'model', 'description', 'issued_to', 'assigned_to'], $columns));
+                    array_intersect(['name', 'brand', 'model', 'description', 'issued_to', 'assigned_to', 'station'], $columns));
                 $query->where(function ($query) use ($pattern, $searchColumns) {
                     $grammar = $query->getQuery()->getGrammar();
                     foreach ($searchColumns as $field) {

@@ -1,0 +1,25 @@
+### Phase 1: Combined inventory on Devices
+
+- **Timestamp:** 2026-12-03 19:25:22 +08:00
+- **Mode:** Agent
+- **Persona(s) Active:** Tech Lead, Backend, Frontend, UI/UX, QA
+- **Files Modified/Created:**
+  - `app/Services/AssetInventorySearch.php` — Add system units to the existing paginated inventory search, with a null price and station search.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/devices/sections/device-helpers.js` and `search-section.jsx` — Add the category, Maintenance status and keyboard-enabled filters.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/_lib/asset-helpers.js` — Map system units to their management page.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/system_unit/page.jsx` — Open the requested system unit in its existing edit form.
+  - `resources/js/app/_components/select.jsx` — Add opt-in keyboard navigation and combobox semantics without changing legacy selectors.
+  - `resources/js/app/_components/modal.jsx` — Accept an optional accessible label for dialogs with JSX titles.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/devices/sections/create-device-section.jsx`, `currency-strip.jsx`, and `system_unit/sections/create-system-unit-section.jsx` — Enable keyboard selection and named, focus-trapped forms.
+  - `tests/Feature/AssetInventorySearchTest.php` — Cover all six categories, pagination, system-unit search, authorization and missing price.
+  - `tests/Feature/AssetItemRequestTest.php` — Add system-unit migrations to the isolated search-test fixture only.
+- **Issues Encountered:** System units had no price and were omitted from the combined query. Their edit page did not handle the combined-list hand-off. Existing Select controls lacked keyboard navigation and the form modals did not trap focus. Pint reports existing formatting violations in the item-request test file outside the two fixture lines.
+- **Resolution:** Project a null price, reuse the existing edit-query hook, opt in only the affected selectors to keyboard support, and opt the two forms into focus trapping. The existing test-file formatting was left unchanged to avoid unrelated edits. Purchase-request, item-request and liability production code was not modified.
+- **QA Checklist Result:** Scoped checks pass; live application browser verification remains outstanding.
+  - JavaScript: plain JS/JSX; both affected pages bundle successfully.
+  - Backend: no web-route change or new route, mutation, Form Request or production migration; existing search Resource and category policies remain in use.
+  - Redux: existing service, thunk and registered slice reused. Existing validation and authenticated layouts remain in place.
+  - UI: existing primitives, loading, empty and error states and delete confirmation retained. Isolated browser checks passed for keyboard selection, filtering, Escape, opt-out behavior and focus trapping; responsive layout and the authenticated cross-page edit hand-off still require live browser verification.
+  - Security: existing Sanctum and admin authorization preserved; search responses use the existing Resource and UUID-based action URLs. No guarded commands were run.
+  - Tests: inventory search, system-unit and CRUD suites passed 20 tests with 322 assertions. Existing inventory-search regressions passed 2 tests with 38 assertions. Pint passes for the changed search service and new test; the existing fixture file passes PHP syntax but has unrelated pre-existing Pint violations.
+- **Next Steps:** Verify the combined list and System Unit edit hand-off in an authenticated browser.

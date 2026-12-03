@@ -7,6 +7,7 @@ export const optionsWith = (values, current) =>
 // Where each inventory category is managed. Used by the combined Devices list to open the right page.
 export const CATEGORY_PAGES = {
     devices: "/accounts/administrator/asset_inventory/devices",
+    system_units: "/accounts/administrator/asset_inventory/system_unit",
     monitors: "/accounts/administrator/asset_inventory/monitors",
     peripherals: "/accounts/administrator/asset_inventory/peripherals",
     parts: "/accounts/administrator/asset_inventory/parts_and_accessories",

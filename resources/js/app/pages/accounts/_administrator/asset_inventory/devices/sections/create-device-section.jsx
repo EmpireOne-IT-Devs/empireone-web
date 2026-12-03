@@ -126,6 +126,8 @@ export default function CreateDeviceSection({
         <Modal
             isOpen={isOpen}
             onClose={handleClose}
+            trapFocus
+            ariaLabel={editing ? `Edit Device ${record.assetTag}` : "Add Device"}
             width="max-w-xl"
             title={
                 <div>
@@ -167,6 +169,7 @@ export default function CreateDeviceSection({
                         rules={{ required: "Select a device type." }}
                         render={({ field }) => (
                             <Select
+                                keyboardNavigation
                                 label="Device type"
                                 name="deviceType"
                                 options={optionsWith(DEVICE_TYPES, record?.deviceType)}
@@ -200,6 +203,7 @@ export default function CreateDeviceSection({
                         rules={{ required: "Select a status." }}
                         render={({ field }) => (
                             <Select
+                                keyboardNavigation
                                 label="Status"
                                 name="status"
                                 options={optionsWith(DEVICE_STATUSES, record?.status)}
@@ -215,6 +219,7 @@ export default function CreateDeviceSection({
                         rules={{ required: "Select availability." }}
                         render={({ field }) => (
                             <Select
+                                keyboardNavigation
                                 label="Availability"
                                 name="availability"
                                 options={optionsWith(AVAILABILITY, record?.availability)}
@@ -232,6 +237,7 @@ export default function CreateDeviceSection({
                         control={control}
                         render={({ field }) => (
                             <Select
+                                keyboardNavigation
                                 label="Condition"
                                 name="condition"
                                 options={optionsWith(CONDITIONS, record?.condition)}
@@ -246,6 +252,7 @@ export default function CreateDeviceSection({
                         control={control}
                         render={({ field }) => (
                             <Select
+                                keyboardNavigation
                                 label="Nature"
                                 name="nature"
                                 options={optionsWith(NATURES, record?.nature)}

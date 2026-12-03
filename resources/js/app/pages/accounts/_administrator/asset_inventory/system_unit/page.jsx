@@ -13,7 +13,7 @@ import {
     update_asset_system_unit_thunk,
 } from "@/app/redux/asset-system-unit-thunk";
 import { clearErrors } from "@/app/redux/asset-system-unit-slice";
-import { useAssetDelete } from "@/app/_hooks/use-asset-row-actions";
+import { useAssetDelete, useAssetEditFromQuery } from "@/app/_hooks/use-asset-row-actions";
 import AssetDetailsModal from "../_components/asset-details-modal";
 import DeleteAssetDialog from "../_components/delete-asset-dialog";
 import { getAssetDetailFields } from "../_lib/asset-helpers";
@@ -131,6 +131,8 @@ export default function Page() {
         setEditRecord(row);
         setIsCreateOpen(true);
     };
+
+    useAssetEditFromQuery("system_units", openEdit);
 
     const toPayload = (values) => ({
         name: values.name,

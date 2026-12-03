@@ -1,1 +1,0 @@
-import{j as e}from"./app-DjB6VbA9.js";function s(){return e.jsxs("div",{className:"px-1 pb-3 pt-1",children:[e.jsx("div",{className:"text-2xl font-black text-gray-900",children:"Inventory Dashboard"}),e.jsx("div",{className:"text-sm text-gray-600",children:"Current inventory overview · refreshes every 30 seconds while visible"})]})}export{s as default};

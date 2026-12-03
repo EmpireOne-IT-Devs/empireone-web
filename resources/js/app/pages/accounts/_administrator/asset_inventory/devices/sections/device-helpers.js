@@ -6,6 +6,7 @@ export const DEVICE_TYPES = ["Laptop", "MAC", "Desktop", "Mobile", "Tablet"];
 
 export const INVENTORY_CATEGORIES = {
     devices: "Devices",
+    system_units: "System Units",
     monitors: "Monitors",
     peripherals: "Peripherals",
     parts: "Parts & Accessories",

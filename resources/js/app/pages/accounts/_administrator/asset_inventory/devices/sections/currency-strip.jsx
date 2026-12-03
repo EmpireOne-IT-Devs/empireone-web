@@ -17,6 +17,7 @@ export default function CurrencyStrip({ currency, setCurrency }) {
 
             <div className="w-full sm:w-56">
                 <Select
+                    keyboardNavigation
                     label="Currency"
                     name="display_currency"
                     options={CURRENCIES}

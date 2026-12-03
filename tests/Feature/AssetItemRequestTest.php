@@ -72,6 +72,8 @@ class AssetItemRequestTest extends TestCase
         foreach (glob(database_path('migrations'.DIRECTORY_SEPARATOR.'2026_11_10_*_create_asset_*_table.php')) as $path) {
             (require $path)->up();
         }
+        (require database_path('migrations/2026_11_23_100000_create_asset_system_units_table.php'))->up();
+        (require database_path('migrations/2026_11_24_000000_add_import_fields_to_asset_system_units.php'))->up();
         (require database_path('migrations/2026_02_24_104636_create_account_employees_table.php'))->up();
         (require database_path('migrations/2026_11_21_000000_create_asset_item_requests_tables.php'))->up();
         (require database_path('migrations/2026_11_21_000001_create_asset_liability_forms_table.php'))->up();
