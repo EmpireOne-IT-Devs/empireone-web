@@ -1,0 +1,1 @@
+import{j as r}from"./app-DhIcW_FJ.js";import{B as t}from"./button-BybnA9e2.js";import"./index-BaHOHh8H.js";import"./index-8pfsFyi1.js";import"./iconBase-CwBPLfPx.js";function n(){return r.jsx("div",{children:r.jsx(t,{variant:"primary",children:"Add Category"})})}export{n as default};

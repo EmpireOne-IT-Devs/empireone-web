@@ -1,0 +1,1 @@
+import{j as e}from"./app-DhIcW_FJ.js";import{i as t}from"./index-DD1glL_T.js";import"./iconBase-CwBPLfPx.js";function m(){return e.jsx("div",{children:e.jsx("button",{title:"Overtime",className:"p-1 rounded-md hover:bg-blue-500 text-white bg-blue-400",children:e.jsx(t,{})})})}export{m as default};

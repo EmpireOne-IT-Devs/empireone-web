@@ -11,6 +11,8 @@ use Illuminate\Validation\ValidationException;
 
 class ApproveAccountPendingService
 {
+    public function __construct(private FindDuplicateEmployeeService $duplicateEmployeeFinder) {}
+
     public function approve(AccountPending $accountPending, User $approver): AccountPending
     {
         $initialPassword = config('accounts.pending_employee_initial_password');
@@ -33,15 +35,13 @@ class ApproveAccountPendingService
                 ]);
             }
 
-            if (User::query()->where('email', $pending->employee_email)->exists()) {
+            if ($this->duplicateEmployeeFinder->hasDuplicate([
+                'full_name' => $pending->full_name,
+                'eid' => $pending->eid,
+                'employee_email' => $pending->employee_email,
+            ])) {
                 throw ValidationException::withMessages([
-                    'employee_email' => 'An account already exists for this email address.',
-                ]);
-            }
-
-            if (AccountEmployee::query()->where('employee_id', $pending->eid)->exists()) {
-                throw ValidationException::withMessages([
-                    'eid' => 'An employee account already exists for this EID.',
+                    'duplicate_details' => 'Your details already exist in the system. Please verify your information.',
                 ]);
             }
 

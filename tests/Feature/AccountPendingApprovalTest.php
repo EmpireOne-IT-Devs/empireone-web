@@ -80,6 +80,7 @@ class AccountPendingApprovalTest extends TestCase
             $table->id();
             $table->foreignId('user_id');
             $table->string('employee_id')->unique();
+            $table->string('eogs_email')->nullable();
             $table->foreignId('location_id')->nullable();
             $table->string('position')->nullable();
             $table->timestamps();
@@ -291,6 +292,88 @@ class AccountPendingApprovalTest extends TestCase
 
         $this->assertDatabaseCount('users', 2, 'account_pending_approval_testing');
         $this->assertDatabaseCount('account_employees', 1, 'account_pending_approval_testing');
+    }
+
+    public function test_approval_is_rejected_when_the_employee_id_already_exists(): void
+    {
+        [$pending, $admin] = $this->createApprovalWithExistingEmployee(
+            'Other Employee',
+            'E1024',
+            'other@example.com',
+        );
+
+        $this->assertDuplicateApprovalIsBlocked($pending, $admin);
+    }
+
+    public function test_approval_is_rejected_when_the_employee_email_already_exists(): void
+    {
+        [$pending, $admin] = $this->createApprovalWithExistingEmployee(
+            'Other Employee',
+            'E2048',
+            'other@example.com',
+            'taylor@example.com',
+        );
+
+        $this->assertDuplicateApprovalIsBlocked($pending, $admin);
+    }
+
+    public function test_approval_is_rejected_when_the_employee_name_already_exists(): void
+    {
+        [$pending, $admin] = $this->createApprovalWithExistingEmployee(
+            'Different Display Name',
+            'E2048',
+            'other@example.com',
+            'other-work@example.com',
+            'Taylor Example',
+        );
+
+        $this->assertDuplicateApprovalIsBlocked($pending, $admin);
+    }
+
+    private function createApprovalWithExistingEmployee(
+        string $name,
+        string $eid,
+        string $email,
+        ?string $eogsEmail = null,
+        ?string $personalName = null,
+    ): array {
+        $locationId = DB::table('locations')->insertGetId([
+            'name' => 'San Carlos',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $pending = $this->createPendingAccount($locationId);
+        $admin = $this->createUser('admin@example.com', User::ROLE_ADMIN);
+        $employee = $this->createUser($email, User::ROLE_EMPLOYEE);
+        AccountEmployee::create([
+            'user_id' => $employee->id,
+            'employee_id' => $eid,
+            'eogs_email' => $eogsEmail ?? $email,
+        ]);
+        [$firstName, $lastName] = array_pad(explode(' ', $personalName ?? $name, 2), 2, null);
+        AccountPersonalInformation::create([
+            'user_id' => $employee->id,
+            'first_name' => $firstName,
+            'last_name' => $lastName,
+        ]);
+
+        return [$pending, $admin];
+    }
+
+    private function assertDuplicateApprovalIsBlocked(AccountPending $pending, User $admin): void
+    {
+        $this->actingAs($admin, 'sanctum')
+            ->postJson("/api/accounts/account-pendings/{$pending->uuid}/approve")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['duplicate_details'])
+            ->assertJsonPath(
+                'errors.duplicate_details.0',
+                'Your details already exist in the system. Please verify your information.',
+            );
+
+        $this->assertSame('pending', $pending->fresh()->status);
+        $this->assertDatabaseCount('account_employees', 1, 'account_pending_approval_testing');
+        $this->assertDatabaseCount('users', 2, 'account_pending_approval_testing');
     }
 
     private function createPendingAccount(int $locationId): AccountPending
