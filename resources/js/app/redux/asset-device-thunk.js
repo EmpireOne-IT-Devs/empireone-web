@@ -98,7 +98,7 @@ const CHUNK_SIZE = 200;
 
 export const import_asset_devices_thunk = createAsyncThunk(
     "assetDevices/import",
-    async (rows, { rejectWithValue }) => {
+    async ({ rows, siteId }, { rejectWithValue }) => {
         const summary = { imported: 0, skipped: [], failed: [] };
         const chunks = [];
         for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
@@ -107,7 +107,7 @@ export const import_asset_devices_thunk = createAsyncThunk(
 
         try {
             for (let c = 0; c < chunks.length; c++) {
-                const result = await import_asset_devices_service(chunks[c]);
+                const result = await import_asset_devices_service(chunks[c], siteId);
                 summary.imported += result.imported ?? 0;
                 summary.skipped.push(...(result.skipped ?? []));
             }

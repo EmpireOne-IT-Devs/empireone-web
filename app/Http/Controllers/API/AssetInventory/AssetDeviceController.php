@@ -8,6 +8,7 @@ use App\Http\Requests\AssetInventory\StoreAssetDeviceRequest;
 use App\Http\Resources\AssetInventory\AssetDeviceResource;
 use App\Models\AssetInventory\AssetDevice;
 use App\Services\AssetDeviceImportService;
+use App\Services\AssetSiteService;
 use App\Services\AssetUsageGuard;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Http\Request;
@@ -54,11 +55,11 @@ class AssetDeviceController extends Controller
         ]);
     }
 
-    public function create_device(StoreAssetDeviceRequest $request)
+    public function create_device(StoreAssetDeviceRequest $request, AssetSiteService $sites)
     {
         Gate::authorize('create', AssetDevice::class);
 
-        $device = AssetDevice::create($request->validated());
+        $device = AssetDevice::create($sites->attributes($request->validated()));
 
         return (new AssetDeviceResource($device))
             ->response()
@@ -72,12 +73,12 @@ class AssetDeviceController extends Controller
         return new AssetDeviceResource($assetDevice);
     }
 
-    public function update_device(StoreAssetDeviceRequest $request, AssetDevice $assetDevice, AssetUsageGuard $guard)
+    public function update_device(StoreAssetDeviceRequest $request, AssetDevice $assetDevice, AssetUsageGuard $guard, AssetSiteService $sites)
     {
         Gate::authorize('update', $assetDevice);
         $guard->ensureEditable($assetDevice);
 
-        $assetDevice->update($request->validated());
+        $assetDevice->update($sites->attributes($request->validated(), $assetDevice));
 
         return new AssetDeviceResource($assetDevice->fresh());
     }
@@ -96,7 +97,7 @@ class AssetDeviceController extends Controller
     {
         Gate::authorize('import', AssetDevice::class);
 
-        $result = $service->import($request->validated('rows'));
+        $result = $service->import($request->validated('rows'), $request->validated('siteId'));
 
         return response()->json($result, 200);
     }

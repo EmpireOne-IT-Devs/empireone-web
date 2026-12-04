@@ -7,14 +7,17 @@ use Illuminate\Support\Facades\DB;
 
 class AssetDeviceImportService
 {
+    public function __construct(private AssetSiteService $sites) {}
+
     /**
      * Insert validated rows, skipping duplicates by asset_tag or serial_number.
      *
      * @param  array<int, array<string, mixed>>  $rows  Validated rows (see ImportAssetDevicesRequest).
      * @return array{imported: int, skipped: array<int, array{row: int, asset_tag: string, reason: string}>}
      */
-    public function import(array $rows): array
+    public function import(array $rows, ?int $siteId = null): array
     {
+        $assignment = $siteId === null ? [] : $this->sites->attributes(['siteId' => $siteId]);
         $assetTags = collect($rows)->pluck('asset_tag')->filter()->unique()->values();
         $serials = collect($rows)->pluck('serial_number')->filter()->unique()->values();
 
@@ -77,6 +80,7 @@ class AssetDeviceImportService
                 'imported_at' => $now,
                 'created_at' => $now,
                 'updated_at' => $now,
+                ...$assignment,
             ];
         }
 

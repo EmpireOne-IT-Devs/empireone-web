@@ -16,6 +16,7 @@ class StoreAssetPartRequest extends FormRequest
         $id = $this->route('asset_part')?->id;
 
         return [
+            'siteId' => [$id ? 'nullable' : 'required', 'integer', 'exists:sites,id'],
             'asset_tag' => ['required', 'string', 'max:100', 'unique:asset_parts,asset_tag' . ($id ? ',' . $id : '')],
             'serial_number' => ['nullable', 'string', 'max:100', 'unique:asset_parts,serial_number' . ($id ? ',' . $id : '')],
             'name' => ['required', 'string', 'max:150'],

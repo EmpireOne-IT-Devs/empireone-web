@@ -2,13 +2,14 @@
 
 namespace App\Models\AssetInventory;
 
+use App\Models\AssetInventory\Concerns\HasAssetSite;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
 class AssetMonitor extends Model
 {
-    use SoftDeletes;
+    use HasAssetSite, SoftDeletes;
 
     protected $table = 'asset_monitors';
 
@@ -17,6 +18,7 @@ class AssetMonitor extends Model
         'resolution', 'monitor_type', 'status', 'availability', 'condition',
         'nature', 'price', 'purchase_date', 'account', 'issued_to',
         'received_by', 'location', 'site', 'notes', 'imported_at',
+        'site_id', 'location_id',
     ];
 
     protected $casts = [

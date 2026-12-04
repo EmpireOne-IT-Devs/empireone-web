@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Resources\SiteResource;
 use App\Models\Site;
 use Illuminate\Http\Request;
 
@@ -9,11 +10,11 @@ class SiteController extends Controller
 {
     public function index()
     {
-        $sites = Site::orderBy('created_at', 'desc')->get();
+        $sites = Site::with('location')->orderBy('created_at', 'desc')->get();
 
         return response()->json([
             'message' => 'Sites retrieved successfully!',
-            'data' => $sites
+            'data' => SiteResource::collection($sites)
         ], 200);
     }
 

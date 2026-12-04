@@ -7,11 +7,11 @@ import Select from "@/app/_components/select";
 import TextArea from "@/app/_components/textarea";
 import Button from "@/app/_components/button";
 import {
-    LOCATIONS,
     PART_STATUSES,
     PART_TYPES,
 } from "./part-helpers";
 import { optionsWith } from "../../_lib/asset-helpers";
+import AssetSiteField from "../../_components/asset-site-field";
 
 const DEFAULT_VALUES = {
     assetTag: "",
@@ -22,7 +22,7 @@ const DEFAULT_VALUES = {
     price: "",
     quantity: "0",
     lowStockThreshold: "5",
-    location: "Main office",
+    siteId: "",
     description: "",
 };
 
@@ -35,7 +35,7 @@ const toFormValues = (record) => ({
     price: record.price ?? "",
     quantity: String(record.quantity ?? 0),
     lowStockThreshold: String(record.lowStockThreshold ?? 0),
-    location: record.location ?? "",
+    siteId: record.siteId == null ? "" : String(record.siteId),
     description: record.notes ?? "",
 });
 
@@ -58,6 +58,7 @@ export default function CreatePartSection({
     apiErrors = {},
     saveError = null,
     record = null,
+    siteLookup,
 }) {
     const {
         register,
@@ -106,6 +107,8 @@ export default function CreatePartSection({
         <Modal
             isOpen={isOpen}
             onClose={handleClose}
+            trapFocus
+            ariaLabel={editing ? `Edit Part ${record.assetTag}` : "Add Part"}
             width="max-w-xl"
             title={
                 <div>
@@ -239,20 +242,7 @@ export default function CreatePartSection({
                         />
                     </div>
 
-                    <Controller
-                        name="location"
-                        control={control}
-                        render={({ field }) => (
-                            <Select
-                                label="Location"
-                                name="location"
-                                options={optionsWith(LOCATIONS, record?.location)}
-                                value={field.value}
-                                onChange={field.onChange}
-                                error={errors.location}
-                            />
-                        )}
-                    />
+                    <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} />
                 </div>
 
                 {/* Description */}

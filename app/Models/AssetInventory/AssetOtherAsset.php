@@ -2,13 +2,14 @@
 
 namespace App\Models\AssetInventory;
 
+use App\Models\AssetInventory\Concerns\HasAssetSite;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
 class AssetOtherAsset extends Model
 {
-    use SoftDeletes;
+    use HasAssetSite, SoftDeletes;
 
     protected $table = 'asset_other_assets';
 
@@ -16,6 +17,7 @@ class AssetOtherAsset extends Model
         'uuid', 'asset_tag', 'serial_number', 'name', 'category', 'details',
         'status', 'condition', 'nature', 'price', 'purchase_date', 'account',
         'assigned_to', 'location', 'site', 'notes', 'imported_at',
+        'site_id', 'location_id',
     ];
 
     protected $casts = [

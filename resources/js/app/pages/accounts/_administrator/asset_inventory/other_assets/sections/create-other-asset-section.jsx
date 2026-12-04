@@ -9,9 +9,9 @@ import Button from "@/app/_components/button";
 import {
     ASSET_CATEGORIES,
     ASSET_STATUSES,
-    LOCATIONS,
 } from "./other-asset-helpers";
 import { optionsWith } from "../../_lib/asset-helpers";
+import AssetSiteField from "../../_components/asset-site-field";
 
 const DEFAULT_VALUES = {
     assetTag: "",
@@ -19,7 +19,7 @@ const DEFAULT_VALUES = {
     category: "Furniture",
     purchasePrice: "",
     purchaseDate: "",
-    location: "Main office",
+    siteId: "",
     assignedTo: "",
     status: "Available",
     details: "",
@@ -31,7 +31,7 @@ const toFormValues = (record) => ({
     category: record.category ?? "",
     purchasePrice: record.price ?? "",
     purchaseDate: record.purchaseDate ?? "",
-    location: record.location ?? "",
+    siteId: record.siteId == null ? "" : String(record.siteId),
     assignedTo: record.assignedTo ?? "",
     status: record.status ?? "",
     details: record.details ?? "",
@@ -56,6 +56,7 @@ export default function CreateOtherAssetSection({
     apiErrors = {},
     saveError = null,
     record = null,
+    siteLookup,
 }) {
     const {
         register,
@@ -104,6 +105,8 @@ export default function CreateOtherAssetSection({
         <Modal
             isOpen={isOpen}
             onClose={handleClose}
+            trapFocus
+            ariaLabel={editing ? `Edit Other Asset ${record.assetTag}` : "Add Other Asset"}
             width="max-w-xl"
             title={
                 <div>
@@ -194,20 +197,7 @@ export default function CreateOtherAssetSection({
                     <SectionHeading>Location and assignment</SectionHeading>
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <Controller
-                            name="location"
-                            control={control}
-                            render={({ field }) => (
-                                <Select
-                                    label="Location"
-                                    name="location"
-                                    options={optionsWith(LOCATIONS, record?.location)}
-                                    value={field.value}
-                                    onChange={field.onChange}
-                                    error={errors.location}
-                                />
-                            )}
-                        />
+                        <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} />
                         <Input
                             label="Assigned to"
                             name="assignedTo"

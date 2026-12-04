@@ -16,6 +16,7 @@ class StoreAssetOtherAssetRequest extends FormRequest
         $id = $this->route('asset_other_asset')?->id;
 
         return [
+            'siteId' => [$id ? 'nullable' : 'required', 'integer', 'exists:sites,id'],
             'asset_tag' => ['required', 'string', 'max:100', 'unique:asset_other_assets,asset_tag' . ($id ? ',' . $id : '')],
             'serial_number' => ['nullable', 'string', 'max:100', 'unique:asset_other_assets,serial_number' . ($id ? ',' . $id : '')],
             'name' => ['required', 'string', 'max:150'],

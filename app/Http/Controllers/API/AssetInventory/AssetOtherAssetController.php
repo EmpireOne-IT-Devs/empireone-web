@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\AssetInventory\StoreAssetOtherAssetRequest;
 use App\Http\Resources\AssetInventory\AssetOtherAssetResource;
 use App\Models\AssetInventory\AssetOtherAsset;
+use App\Services\AssetSiteService;
 use App\Services\AssetUsageGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -35,10 +36,10 @@ class AssetOtherAssetController extends Controller
         return AssetOtherAssetResource::collection($query->paginate($perPage)->appends($request->query()));
     }
 
-    public function create_device(StoreAssetOtherAssetRequest $request)
+    public function create_device(StoreAssetOtherAssetRequest $request, AssetSiteService $sites)
     {
         Gate::authorize('create', AssetOtherAsset::class);
-        $model = AssetOtherAsset::create($request->validated());
+        $model = AssetOtherAsset::create($sites->attributes($request->validated()));
         return (new AssetOtherAssetResource($model))->response()->setStatusCode(201);
     }
 
@@ -48,11 +49,11 @@ class AssetOtherAssetController extends Controller
         return new AssetOtherAssetResource($assetOtherAsset);
     }
 
-    public function update_device(StoreAssetOtherAssetRequest $request, AssetOtherAsset $assetOtherAsset, AssetUsageGuard $guard)
+    public function update_device(StoreAssetOtherAssetRequest $request, AssetOtherAsset $assetOtherAsset, AssetUsageGuard $guard, AssetSiteService $sites)
     {
         Gate::authorize('update', $assetOtherAsset);
         $guard->ensureEditable($assetOtherAsset);
-        $assetOtherAsset->update($request->validated());
+        $assetOtherAsset->update($sites->attributes($request->validated(), $assetOtherAsset));
         return new AssetOtherAssetResource($assetOtherAsset->fresh());
     }
 

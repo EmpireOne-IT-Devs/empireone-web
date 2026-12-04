@@ -16,6 +16,7 @@ class StoreAssetPeripheralRequest extends FormRequest
         $id = $this->route('asset_peripheral')?->id;
 
         return [
+            'siteId' => [$id ? 'nullable' : 'required', 'integer', 'exists:sites,id'],
             'asset_tag' => ['required', 'string', 'max:100', 'unique:asset_peripherals,asset_tag' . ($id ? ',' . $id : '')],
             'serial_number' => ['nullable', 'string', 'max:100', 'unique:asset_peripherals,serial_number' . ($id ? ',' . $id : '')],
             'peripheral_type' => ['required', 'string', 'max:100'],

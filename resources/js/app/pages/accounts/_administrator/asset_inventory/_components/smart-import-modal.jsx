@@ -15,6 +15,7 @@ import Badge from "@/app/_components/badge";
 import Stepper from "@/app/_components/stepper";
 import ProgressBar from "@/app/_components/progressbar";
 import { cleanCell, readWorkbook } from "../_lib/excel-utils";
+import { AssetSiteSelect } from "./asset-site-field";
 
 const STEPS = [
     { key: "upload", label: "Upload" },
@@ -55,7 +56,7 @@ const ROW_STATUS_VARIANTS = {
  * Props:
  * - isOpen, onClose
  * - onAnalyze(rows): Promise<analysis>   — POST rows to /import/analyze
- * - onImport(modules): Promise<summary>  — POST routed rows to /import/commit
+ * - onImport(modules, siteId): Promise<summary> — POST routed rows and batch site to /import/commit
  * - onDone(summary)
  */
 export default function SmartImportModal({
@@ -64,6 +65,7 @@ export default function SmartImportModal({
     onAnalyze,
     onImport,
     onDone,
+    siteLookup,
 }) {
     const [step, setStep] = useState(0);
     const [workbook, setWorkbook] = useState(null);
@@ -74,6 +76,8 @@ export default function SmartImportModal({
     const [importing, setImporting] = useState(false);
     const [summary, setSummary] = useState(null);
     const [dragOver, setDragOver] = useState(false);
+    const [siteId, setSiteId] = useState("");
+    const [siteError, setSiteError] = useState(null);
 
     const sheetData = useMemo(() => {
         if (!workbook || !sheetName) return { headers: [], rows: [] };
@@ -90,6 +94,8 @@ export default function SmartImportModal({
         setImporting(false);
         setSummary(null);
         setDragOver(false);
+        setSiteId("");
+        setSiteError(null);
     };
 
     const handleClose = () => {
@@ -109,6 +115,10 @@ export default function SmartImportModal({
 
     // Send raw rows to the analyze endpoint.
     const runAnalysis = async () => {
+        if (!siteId) {
+            setSiteError("Select a site before analyzing the file.");
+            return;
+        }
         setAnalyzing(true);
         try {
             const rawRows = sheetData.rows.map((raw) => {
@@ -148,6 +158,10 @@ export default function SmartImportModal({
 
     const runImport = async () => {
         if (!analysis) return;
+        if (!siteId) {
+            setSiteError("Select a site before importing.");
+            return;
+        }
         setStep(3);
         setImporting(true);
         try {
@@ -157,11 +171,17 @@ export default function SmartImportModal({
                 if (!modules[row.module]) modules[row.module] = { rows: [] };
                 modules[row.module].rows.push(row.payload);
             });
-            const result = await onImport(modules);
+            const result = await onImport(modules, Number(siteId));
             setSummary({ ok: true, modules: result });
             onDone?.(result);
         } catch (error) {
-            setSummary({ ok: false, message: error?.message || "Import failed." });
+            if (error?.errors?.siteId) {
+                const messages = error.errors.siteId;
+                setSiteError(Array.isArray(messages) ? messages[0] : messages);
+                setStep(2);
+            } else {
+                setSummary({ ok: false, message: error?.message || "Import failed." });
+            }
         } finally {
             setImporting(false);
         }
@@ -171,6 +191,8 @@ export default function SmartImportModal({
         <Modal
             isOpen={isOpen}
             onClose={handleClose}
+            trapFocus
+            ariaLabel="Import inventory from Excel"
             width="max-w-4xl"
             title={
                 <div>
@@ -185,6 +207,23 @@ export default function SmartImportModal({
             }
         >
             <div className="mt-4 p-2">
+                {step < 3 && (
+                    <div className="mb-6 space-y-2">
+                        <AssetSiteSelect
+                            name="import-site"
+                            value={siteId}
+                            onChange={(value) => {
+                                setSiteId(value);
+                                setSiteError(null);
+                            }}
+                            required
+                            disabled={analyzing}
+                            error={siteError}
+                            lookup={siteLookup}
+                        />
+                        <p className="text-xs text-gray-600">Choose a location and site. This destination applies to every asset in this import, overriding spreadsheet locations.</p>
+                    </div>
+                )}
                 <Stepper
                     steps={STEPS}
                     currentStep={step}
@@ -205,7 +244,7 @@ export default function SmartImportModal({
                             setDragOver(false);
                             handleFile(e.dataTransfer.files?.[0]);
                         }}
-                        className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-14 text-center transition-colors ${
+                        className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-14 text-center transition-colors focus-within:border-purple-400 focus-within:ring-2 focus-within:ring-purple-500 ${
                             dragOver
                                 ? "border-purple-400 bg-purple-50"
                                 : "border-gray-300 bg-gray-50 hover:border-purple-300 hover:bg-purple-50/40"
@@ -223,7 +262,8 @@ export default function SmartImportModal({
                         <input
                             type="file"
                             accept=".xlsx,.xls,.csv"
-                            className="hidden"
+                            className="sr-only"
+                            aria-label="Choose inventory Excel file"
                             onChange={(e) => handleFile(e.target.files?.[0])}
                         />
                     </label>
@@ -239,6 +279,7 @@ export default function SmartImportModal({
                             </p>
                             <div className="w-full sm:w-64">
                                 <Select
+                                    keyboardNavigation
                                     label="Worksheet"
                                     name="import_sheet"
                                     options={workbook.sheetNames.map((n) => ({
@@ -272,7 +313,7 @@ export default function SmartImportModal({
                                 variant="secondary"
                                 onClick={runAnalysis}
                                 loading={analyzing}
-                                disabled={analyzing}
+                                disabled={analyzing || !siteId || siteLookup.loading || Boolean(siteLookup.error)}
                             >
                                 Analyze {sheetData.rows.length} rows
                                 <FiArrowRight className="ml-1.5 h-4 w-4" />
@@ -354,7 +395,7 @@ export default function SmartImportModal({
                             </Button>
                             <Button
                                 variant="success"
-                                disabled={readyCount === 0}
+                                disabled={readyCount === 0 || !siteId || siteLookup.loading || Boolean(siteLookup.error)}
                                 onClick={runImport}
                             >
                                 <FiCheckCircle className="mr-1.5 h-4 w-4" />

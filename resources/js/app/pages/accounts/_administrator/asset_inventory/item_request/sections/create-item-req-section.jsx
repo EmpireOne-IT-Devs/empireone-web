@@ -24,6 +24,12 @@ const DEFAULT_VALUES = {
     approverIds: ["", "", ""],
 };
 
+const REQUEST_TYPE_DESCRIPTIONS = {
+    "New Assignment": "Request an asset for a new or additional work need.",
+    Replacement: "Replace an assigned asset that is damaged or no longer suitable.",
+    "Temporary Loan": "Borrow an asset temporarily; include its expected return date.",
+};
+
 function useLookupSearch(isOpen, query, key, dispatch) {
     const [retry, setRetry] = useState(0);
     useEffect(() => {
@@ -218,13 +224,18 @@ export default function CreateItemReqSection({ isOpen, onClose, onSubmit, submit
 
     const today = moment().format("YYYY-MM-DD");
     const fromDate = watch("fromDate");
+    const isTemporaryLoan = watch("requestType") === "Temporary Loan";
     const busy = isSubmitting || submitting;
+
+    useEffect(() => {
+        if (!isTemporaryLoan) clearErrors(["fromDate", "untilDate"]);
+    }, [clearErrors, isTemporaryLoan]);
 
     return (
         <Modal
             isOpen={isOpen}
             onClose={handleClose}
-            width="max-w-xl"
+            width="max-w-2xl"
             title="Create Item Request"
         >
             <form onSubmit={handleSubmit(submit)} className="mt-4 flex flex-col gap-4 p-2" noValidate>
@@ -309,14 +320,24 @@ export default function CreateItemReqSection({ isOpen, onClose, onSubmit, submit
                         control={control}
                         rules={{ required: "Select a request type." }}
                         render={({ field }) => (
-                            <Select
-                                label="Request Type"
-                                name="requestType"
-                                options={toOptions(REQUEST_TYPES)}
-                                value={field.value}
-                                onChange={field.onChange}
-                                error={errors.requestType}
-                            />
+                            <div className="space-y-1">
+                                <Select
+                                    label="Request Type"
+                                    name="requestType"
+                                    options={toOptions(REQUEST_TYPES)}
+                                    value={field.value}
+                                    onChange={field.onChange}
+                                    error={errors.requestType}
+                                    aria-describedby="request-type-description"
+                                />
+                                <p
+                                    id="request-type-description"
+                                    className="text-xs text-gray-500"
+                                    aria-live="polite"
+                                >
+                                    {REQUEST_TYPE_DESCRIPTIONS[field.value]}
+                                </p>
+                            </div>
                         )}
                     />
                     <Controller
@@ -338,24 +359,29 @@ export default function CreateItemReqSection({ isOpen, onClose, onSubmit, submit
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <Input
-                        label="From Date (Optional)"
+                        label={isTemporaryLoan ? "From Date (Required)" : "From Date (Optional)"}
                         name="fromDate"
                         type="date"
+                        required={isTemporaryLoan}
                         min={today}
                         error={errors.fromDate}
                         {...register("fromDate", {
-                            validate: (value) =>
-                                !value || moment(value).isSameOrAfter(today, "day") || "From date cannot be in the past.",
+                            validate: (value) => {
+                                if (isTemporaryLoan && !value) return "From date is required for a temporary loan.";
+                                return !value || moment(value).isSameOrAfter(today, "day") || "From date cannot be in the past.";
+                            },
                         })}
                     />
                     <Input
-                        label="Until Date (Optional)"
+                        label={isTemporaryLoan ? "Until Date (Required)" : "Until Date (Optional)"}
                         name="untilDate"
                         type="date"
+                        required={isTemporaryLoan}
                         min={fromDate || today}
                         error={errors.untilDate}
                         {...register("untilDate", {
                             validate: (value) => {
+                                if (isTemporaryLoan && !value) return "Until date is required for a temporary loan.";
                                 if (!value) return true;
                                 const from = getValues("fromDate");
                                 if (!from) return "Enter a from date before choosing an until date.";

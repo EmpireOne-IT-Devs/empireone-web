@@ -2,13 +2,14 @@
 
 namespace App\Models\AssetInventory;
 
+use App\Models\AssetInventory\Concerns\HasAssetSite;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
 class AssetPart extends Model
 {
-    use SoftDeletes;
+    use HasAssetSite, SoftDeletes;
 
     protected $table = 'asset_parts';
 
@@ -17,6 +18,7 @@ class AssetPart extends Model
         'quantity', 'low_stock_threshold', 'status', 'condition', 'nature',
         'price', 'purchase_date', 'account', 'location', 'site', 'notes',
         'imported_at',
+        'site_id', 'location_id',
     ];
 
     protected $casts = [

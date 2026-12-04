@@ -14,6 +14,7 @@ class ImportAssetDevicesRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'siteId' => ['required', 'integer', 'exists:sites,id'],
             'rows' => ['required', 'array', 'min:1', 'max:500'],
             'rows.*.asset_tag' => ['required', 'string', 'max:100'],
             'rows.*.serial_number' => ['nullable', 'string', 'max:100'],

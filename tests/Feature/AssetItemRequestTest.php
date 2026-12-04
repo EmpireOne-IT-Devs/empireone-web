@@ -101,6 +101,53 @@ class AssetItemRequestTest extends TestCase
             ->assertCreated()->assertJsonPath('data.id', 'ITM-REQ-202701-0001');
     }
 
+    public function test_return_and_reassign_is_not_a_new_item_request_type_and_existing_records_remain_visible(): void
+    {
+        $this->actingAs($this->user('creator'), 'sanctum');
+        $employee = $this->employee();
+        $asset = $this->asset();
+        $values = $this->values($employee, $asset);
+
+        $this->postJson(self::API, [...$values, 'requestType' => 'Return & Reassign'])
+            ->assertUnprocessable()->assertJsonValidationErrors('requestType');
+
+        $uuid = $this->postJson(self::API, $values)->assertCreated()->json('data.uuid');
+        AssetItemRequest::where('uuid', $uuid)->update(['request_type' => 'Return & Reassign']);
+
+        $this->getJson(self::API)->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.requestType', 'Return & Reassign');
+    }
+
+    public function test_temporary_loan_requires_both_dates(): void
+    {
+        $this->actingAs($this->user('creator'), 'sanctum');
+        $employee = $this->employee();
+        $asset = $this->asset();
+        $values = [...$this->values($employee, $asset), 'requestType' => 'Temporary Loan'];
+
+        $this->postJson(self::API, $values)
+            ->assertUnprocessable()->assertJsonValidationErrors(['fromDate', 'untilDate']);
+
+        $this->postJson(self::API, [
+            ...$values,
+            'fromDate' => now()->addDay()->toDateString(),
+            'untilDate' => now()->addDays(2)->toDateString(),
+        ])->assertCreated();
+    }
+
+    public function test_new_assignment_and_replacement_can_omit_dates(): void
+    {
+        $this->actingAs($this->user('creator'), 'sanctum');
+        $employee = $this->employee();
+
+        foreach (['New Assignment', 'Replacement'] as $index => $requestType) {
+            $values = [...$this->values($employee, $this->asset('LT-OPTIONAL-'.$index)), 'requestType' => $requestType];
+
+            $this->postJson(self::API, $values)->assertCreated();
+        }
+    }
+
     public function test_item_request_id_migration_preserves_linked_records_and_is_reversible(): void
     {
         $uuid = $this->approveItem($this->user('reviewer'), $this->values($this->employee(), $this->asset()));

@@ -16,6 +16,7 @@ class StoreAssetDeviceRequest extends FormRequest
         $deviceId = $this->route('asset_device')?->id;
 
         return [
+            'siteId' => [$deviceId ? 'nullable' : 'required', 'integer', 'exists:sites,id'],
             'asset_tag' => ['required', 'string', 'max:100', 'unique:asset_devices,asset_tag' . ($deviceId ? ',' . $deviceId : '')],
             'serial_number' => ['nullable', 'string', 'max:100', 'unique:asset_devices,serial_number' . ($deviceId ? ',' . $deviceId : '')],
             'device_type' => ['required', 'string', 'in:Laptop,MAC,Desktop,Mobile,Tablet'],

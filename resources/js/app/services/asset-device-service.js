@@ -22,8 +22,8 @@ export async function delete_asset_device_service(uuid) {
     return (await axios.delete(`${BASE}/${uuid}`)).data;
 }
 
-export async function import_asset_devices_service(rows) {
-    return (await axios.post(`${BASE}/import`, { rows })).data;
+export async function import_asset_devices_service(rows, siteId) {
+    return (await axios.post(`${BASE}/import`, { rows, siteId })).data;
 }
 
 // The inventory categories share the same URL shape, so one pair of calls covers the combined list.

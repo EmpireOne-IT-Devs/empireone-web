@@ -23,6 +23,7 @@ class StoreAssetSystemUnitRequest extends FormRequest
         $spec = $this->route('asset_system_unit') ? 'nullable' : 'required';
 
         return [
+            'siteId' => [$this->route('asset_system_unit') ? 'nullable' : 'required', 'integer', 'exists:sites,id'],
             'name' => ['required', 'string', 'min:2', 'max:150'],
             'type' => ['required', Rule::in(AssetSystemUnit::TYPES)],
             'cpu' => [$spec, 'string', 'max:150'],
@@ -30,7 +31,7 @@ class StoreAssetSystemUnitRequest extends FormRequest
             'storage' => [$spec, 'string', 'max:150'],
             'os' => [$spec, 'string', 'max:150'],
             'status' => ['required', Rule::in(AssetSystemUnit::STATUSES)],
-            'location' => [$spec, 'string', 'max:150'],
+            'location' => [$this->filled('siteId') ? 'nullable' : $spec, 'string', 'max:150'],
             'station' => ['nullable', 'string', 'max:100'],
         ];
     }

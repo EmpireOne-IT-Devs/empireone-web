@@ -9,6 +9,6 @@ return [
         'asset_custodian' => ['label' => 'Site Director', 'description' => 'Reviews and endorses the request for the site', 'email' => $approver],
         'general_manager' => ['label' => 'Site IT Manager', 'description' => 'Final sign-off to release the item', 'email' => $approver],
     ],
-    'types' => ['New Assignment', 'Replacement', 'Temporary Loan', 'Return & Reassign'],
+    'types' => ['New Assignment', 'Replacement', 'Temporary Loan'],
     'priorities' => ['Low', 'Normal', 'High', 'Urgent'],
 ];

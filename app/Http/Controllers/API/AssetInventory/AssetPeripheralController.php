@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\AssetInventory\StoreAssetPeripheralRequest;
 use App\Http\Resources\AssetInventory\AssetPeripheralResource;
 use App\Models\AssetInventory\AssetPeripheral;
+use App\Services\AssetSiteService;
 use App\Services\AssetUsageGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -35,10 +36,10 @@ class AssetPeripheralController extends Controller
         return AssetPeripheralResource::collection($query->paginate($perPage)->appends($request->query()));
     }
 
-    public function create_device(StoreAssetPeripheralRequest $request)
+    public function create_device(StoreAssetPeripheralRequest $request, AssetSiteService $sites)
     {
         Gate::authorize('create', AssetPeripheral::class);
-        $model = AssetPeripheral::create($request->validated());
+        $model = AssetPeripheral::create($sites->attributes($request->validated()));
         return (new AssetPeripheralResource($model))->response()->setStatusCode(201);
     }
 
@@ -48,11 +49,11 @@ class AssetPeripheralController extends Controller
         return new AssetPeripheralResource($assetPeripheral);
     }
 
-    public function update_device(StoreAssetPeripheralRequest $request, AssetPeripheral $assetPeripheral, AssetUsageGuard $guard)
+    public function update_device(StoreAssetPeripheralRequest $request, AssetPeripheral $assetPeripheral, AssetUsageGuard $guard, AssetSiteService $sites)
     {
         Gate::authorize('update', $assetPeripheral);
         $guard->ensureEditable($assetPeripheral);
-        $assetPeripheral->update($request->validated());
+        $assetPeripheral->update($sites->attributes($request->validated(), $assetPeripheral));
         return new AssetPeripheralResource($assetPeripheral->fresh());
     }
 

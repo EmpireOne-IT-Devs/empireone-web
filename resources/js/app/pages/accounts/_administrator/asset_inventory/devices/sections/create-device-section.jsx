@@ -11,6 +11,7 @@ import {
     DEVICE_TYPES,
 } from "./device-helpers";
 import { optionsWith } from "../../_lib/asset-helpers";
+import AssetSiteField from "../../_components/asset-site-field";
 
 const CONDITIONS = ["Brandnew", "Second Hand"];
 const NATURES = ["Dedicated", "Shared"];
@@ -30,8 +31,7 @@ const DEFAULT_VALUES = {
     account: "",
     issuedTo: "",
     receivedBy: "",
-    location: "",
-    site: "",
+    siteId: "",
 };
 
 const toFormValues = (record) => ({
@@ -49,8 +49,7 @@ const toFormValues = (record) => ({
     account: record.account ?? "",
     issuedTo: record.issuedTo ?? "",
     receivedBy: record.receivedBy ?? "",
-    location: record.location ?? "",
-    site: record.site ?? "",
+    siteId: record.siteId == null ? "" : String(record.siteId),
 });
 
 // Maps API field names (snake_case) to form field names (camelCase).
@@ -71,6 +70,7 @@ export default function CreateDeviceSection({
     apiErrors = {},
     saveError = null,
     record = null,
+    siteLookup,
 }) {
     const {
         register,
@@ -117,8 +117,7 @@ export default function CreateDeviceSection({
             account: values.account.trim() || null,
             issued_to: values.issuedTo.trim() || null,
             received_by: values.receivedBy.trim() || null,
-            location: values.location.trim() || null,
-            site: values.site.trim() || null,
+            ...(values.siteId ? { siteId: Number(values.siteId) } : {}),
         });
     };
 
@@ -306,20 +305,9 @@ export default function CreateDeviceSection({
                         error={errors.receivedBy}
                         {...register("receivedBy")}
                     />
-                    <Input
-                        label="Location"
-                        name="location"
-                        error={errors.location}
-                        {...register("location")}
-                    />
                 </div>
 
-                <Input
-                    label="Site"
-                    name="site"
-                    error={errors.site}
-                    {...register("site")}
-                />
+                <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} />
 
                 {saveError && (
                     <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">

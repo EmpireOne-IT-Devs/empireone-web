@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\AssetInventory\AssetSystemUnit;
+use App\Models\Location;
+use App\Models\Site;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -18,6 +20,8 @@ class AssetSystemUnitTest extends TestCase
     private const IMPORT_FIELDS_MIGRATION = 'migrations/2026_11_24_000000_add_import_fields_to_asset_system_units.php';
 
     private const IMPORT_API = '/api/asset_inventory/import';
+
+    private Site $site;
 
     protected function setUp(): void
     {
@@ -41,6 +45,14 @@ class AssetSystemUnitTest extends TestCase
         });
         (require database_path(self::MIGRATION))->up();
         (require database_path(self::IMPORT_FIELDS_MIGRATION))->up();
+        (require database_path('migrations/2026_01_15_115932_create_locations_table.php'))->up();
+        (require database_path('migrations/2026_02_05_070127_create_sites_table.php'))->up();
+        foreach (glob(database_path('migrations'.DIRECTORY_SEPARATOR.'2026_11_10_*_create_asset_*_table.php')) as $path) {
+            (require $path)->up();
+        }
+        (require database_path('migrations/2026_12_04_000000_add_site_and_location_to_asset_tables.php'))->up();
+        $location = Location::create(['name' => 'Main office']);
+        $this->site = Site::create(['name' => 'Main site', 'location_id' => $location->id]);
     }
 
     public function test_inventory_import_sends_pc_rows_to_system_units_and_treats_none_as_empty(): void
@@ -82,7 +94,7 @@ class AssetSystemUnitTest extends TestCase
             ->json('rows');
 
         $units = ['system_units' => ['rows' => array_column(array_slice($analysis, 0, 3), 'payload')]];
-        $this->postJson(self::IMPORT_API.'/commit', ['modules' => $units])->assertOk()
+        $this->postJson(self::IMPORT_API.'/commit', ['modules' => $units, 'siteId' => $this->site->id])->assertOk()
             ->assertJsonPath('modules.system_units.imported', 3)
             ->assertJsonPath('modules.system_units.skipped', []);
         $this->assertSame(
@@ -91,7 +103,7 @@ class AssetSystemUnitTest extends TestCase
         );
 
         // A second import skips the row it can recognise by its tag.
-        $this->postJson(self::IMPORT_API.'/commit', ['modules' => $units])->assertOk()
+        $this->postJson(self::IMPORT_API.'/commit', ['modules' => $units, 'siteId' => $this->site->id])->assertOk()
             ->assertJsonPath('modules.system_units.skipped.0.reason', 'Duplicate asset tag');
         $this->assertSame(1, AssetSystemUnit::where('asset_tag', 'EOG001')->count());
 
@@ -284,6 +296,7 @@ class AssetSystemUnitTest extends TestCase
         return [
             'name' => 'Dell OptiPlex 7010', 'type' => 'Desktop', 'cpu' => 'Intel Core i5-13500', 'ram' => '16 GB',
             'storage' => '512 GB SSD', 'os' => 'Windows 11 Pro', 'status' => 'Available', 'location' => 'Main office',
+            'siteId' => $this->site->id,
         ];
     }
 }

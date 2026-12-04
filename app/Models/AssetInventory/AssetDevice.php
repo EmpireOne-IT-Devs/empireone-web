@@ -2,13 +2,14 @@
 
 namespace App\Models\AssetInventory;
 
+use App\Models\AssetInventory\Concerns\HasAssetSite;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
 class AssetDevice extends Model
 {
-    use SoftDeletes;
+    use HasAssetSite, SoftDeletes;
 
     protected $table = 'asset_devices';
 
@@ -30,6 +31,8 @@ class AssetDevice extends Model
         'received_by',
         'location',
         'site',
+        'site_id',
+        'location_id',
         'notes',
         'imported_at',
     ];

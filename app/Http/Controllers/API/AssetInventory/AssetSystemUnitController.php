@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\AssetInventory\StoreAssetSystemUnitRequest;
 use App\Http\Resources\AssetInventory\AssetSystemUnitResource;
 use App\Models\AssetInventory\AssetSystemUnit;
+use App\Services\AssetSiteService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -52,9 +53,9 @@ class AssetSystemUnitController extends Controller
         )->additional(['stats' => $stats]);
     }
 
-    public function create_device(StoreAssetSystemUnitRequest $request)
+    public function create_device(StoreAssetSystemUnitRequest $request, AssetSiteService $sites)
     {
-        $attributes = $this->attributes($request->validated());
+        $attributes = $sites->attributes($this->attributes($request->validated()));
 
         // Two saves can pick the same asset tag; the unique index rejects one and it retries with the next tag.
         $unit = retry(
@@ -74,9 +75,9 @@ class AssetSystemUnitController extends Controller
         return new AssetSystemUnitResource($assetSystemUnit);
     }
 
-    public function update_device(StoreAssetSystemUnitRequest $request, AssetSystemUnit $assetSystemUnit)
+    public function update_device(StoreAssetSystemUnitRequest $request, AssetSystemUnit $assetSystemUnit, AssetSiteService $sites)
     {
-        $assetSystemUnit->update($this->attributes($request->validated()));
+        $assetSystemUnit->update($sites->attributes($this->attributes($request->validated()), $assetSystemUnit));
 
         return new AssetSystemUnitResource($assetSystemUnit->fresh());
     }
@@ -93,7 +94,7 @@ class AssetSystemUnitController extends Controller
     {
         $columns = ['type' => 'system_type'];
         $attributes = [];
-        foreach (['name', 'type', 'cpu', 'ram', 'storage', 'os', 'status', 'location', 'station'] as $key) {
+        foreach (['name', 'type', 'cpu', 'ram', 'storage', 'os', 'status', 'location', 'station', 'siteId'] as $key) {
             // Only what was sent is written, so a partial update cannot blank the other columns.
             if (array_key_exists($key, $values)) {
                 $attributes[$columns[$key] ?? $key] = $values[$key];

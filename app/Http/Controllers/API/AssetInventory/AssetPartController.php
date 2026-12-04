@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\AssetInventory\StoreAssetPartRequest;
 use App\Http\Resources\AssetInventory\AssetPartResource;
 use App\Models\AssetInventory\AssetPart;
+use App\Services\AssetSiteService;
 use App\Services\AssetUsageGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -35,10 +36,10 @@ class AssetPartController extends Controller
         return AssetPartResource::collection($query->paginate($perPage)->appends($request->query()));
     }
 
-    public function create_device(StoreAssetPartRequest $request)
+    public function create_device(StoreAssetPartRequest $request, AssetSiteService $sites)
     {
         Gate::authorize('create', AssetPart::class);
-        $model = AssetPart::create($request->validated());
+        $model = AssetPart::create($sites->attributes($request->validated()));
         return (new AssetPartResource($model))->response()->setStatusCode(201);
     }
 
@@ -48,11 +49,11 @@ class AssetPartController extends Controller
         return new AssetPartResource($assetPart);
     }
 
-    public function update_device(StoreAssetPartRequest $request, AssetPart $assetPart, AssetUsageGuard $guard)
+    public function update_device(StoreAssetPartRequest $request, AssetPart $assetPart, AssetUsageGuard $guard, AssetSiteService $sites)
     {
         Gate::authorize('update', $assetPart);
         $guard->ensureEditable($assetPart);
-        $assetPart->update($request->validated());
+        $assetPart->update($sites->attributes($request->validated(), $assetPart));
         return new AssetPartResource($assetPart->fresh());
     }
 

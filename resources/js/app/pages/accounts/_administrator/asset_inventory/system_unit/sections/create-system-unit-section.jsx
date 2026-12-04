@@ -6,11 +6,11 @@ import Input from "@/app/_components/input";
 import Select from "@/app/_components/select";
 import Button from "@/app/_components/button";
 import {
-    LOCATIONS,
     SYSTEM_STATUSES,
     SYSTEM_TYPES,
 } from "./system-unit-helpers";
 import { optionsWith } from "../../_lib/asset-helpers";
+import AssetSiteField from "../../_components/asset-site-field";
 
 const DEFAULT_VALUES = {
     name: "",
@@ -20,7 +20,7 @@ const DEFAULT_VALUES = {
     storage: "",
     os: "",
     status: "Available",
-    location: "Main office",
+    siteId: "",
     station: "",
 };
 
@@ -32,7 +32,7 @@ const toFormValues = (record) => ({
     storage: record.storage ?? "",
     os: record.os ?? "",
     status: record.status ?? "",
-    location: record.location ?? "",
+    siteId: record.siteId == null ? "" : String(record.siteId),
     station: record.station ?? "",
 });
 
@@ -50,6 +50,7 @@ export default function CreateSystemUnitSection({
     apiErrors = {},
     saveError = null,
     record = null,
+    siteLookup,
 }) {
     const {
         register,
@@ -220,22 +221,7 @@ export default function CreateSystemUnitSection({
                                 />
                             )}
                         />
-                        <Controller
-                            name="location"
-                            control={control}
-                            rules={{ required: requiredOnAdd("Select a location.") }}
-                            render={({ field }) => (
-                                <Select
-                                    keyboardNavigation
-                                    label="Location"
-                                    name="location"
-                                    options={optionsWith(LOCATIONS, record?.location)}
-                                    value={field.value}
-                                    onChange={field.onChange}
-                                    error={errors.location}
-                                />
-                            )}
-                        />
+                        <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} />
                         <Input
                             label="Station"
                             name="station"

@@ -9,13 +9,16 @@ use Illuminate\Support\Facades\DB;
  */
 class AssetImportService
 {
+    public function __construct(private AssetSiteService $sites) {}
+
     /**
      * @param  class-string  $modelClass  Eloquent model with asset_tag / serial_number.
      * @param  array<int, array<string, mixed>>  $rows  Normalized payloads.
      * @return array{imported: int, skipped: array<int, array{row: int, asset_tag: string, reason: string}>}
      */
-    public function import(string $modelClass, array $rows): array
+    public function import(string $modelClass, array $rows, ?int $siteId = null): array
     {
+        $assignment = $siteId === null ? [] : $this->sites->attributes(['siteId' => $siteId]);
         $assetTags = collect($rows)->pluck('asset_tag')->filter()->unique()->values();
         $serials = collect($rows)->pluck('serial_number')->filter()->unique()->values();
 
@@ -38,6 +41,9 @@ class AssetImportService
         $toInsert = [];
 
         foreach ($rows as $index => $row) {
+            // Only the validated batch selection may assign a site or location ID.
+            unset($row['siteId'], $row['site_id'], $row['location_id'], $row['locationId']);
+            $row = [...$row, ...$assignment];
             $tag = trim((string) ($row['asset_tag'] ?? ''));
             $serial = isset($row['serial_number']) ? trim((string) $row['serial_number']) : null;
             $serial = $serial === '' ? null : $serial;

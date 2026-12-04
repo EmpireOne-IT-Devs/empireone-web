@@ -23,6 +23,7 @@ import CurrencyStrip from "./sections/currency-strip";
 import SearchSection from "./sections/search-section";
 import TableSection from "./sections/table-section";
 import CreateSystemUnitSection from "./sections/create-system-unit-section";
+import { useAssetSites } from "@/app/_hooks/use-asset-sites";
 
 const PER_PAGE = 10;
 
@@ -30,6 +31,7 @@ export default function Page() {
     const dispatch = useDispatch();
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [isImportOpen, setIsImportOpen] = useState(false);
+    const siteLookup = useAssetSites(isCreateOpen || isImportOpen);
     const [searchQuery, setSearchQuery] = useState("");
     const [typeFilter, setTypeFilter] = useState("");
     const [statusFilter, setStatusFilter] = useState("");
@@ -94,8 +96,8 @@ export default function Page() {
         throw result.payload;
     };
 
-    const handleImport = async (modules) => {
-        const result = await dispatch(commit_import_thunk(modules));
+    const handleImport = async (modules, siteId) => {
+        const result = await dispatch(commit_import_thunk({ modules, siteId }));
         if (commit_import_thunk.fulfilled.match(result)) return result.payload;
         throw result.payload;
     };
@@ -142,7 +144,7 @@ export default function Page() {
         storage: values.storage || null,
         os: values.os || null,
         status: values.status,
-        location: values.location || null,
+        ...(values.siteId ? { siteId: Number(values.siteId) } : {}),
         station: values.station || null,
     });
 
@@ -266,6 +268,7 @@ export default function Page() {
                     )}
 
                     <CreateSystemUnitSection
+                        siteLookup={siteLookup}
                         isOpen={isCreateOpen}
                         onClose={closeCreate}
                         onSubmit={editRecord ? handleEditSubmit : handleCreateSubmit}
@@ -295,6 +298,7 @@ export default function Page() {
                         error={remover.error}
                     />
                     <SmartImportModal
+                        siteLookup={siteLookup}
                         isOpen={isImportOpen}
                         onClose={() => setIsImportOpen(false)}
                         onAnalyze={handleAnalyze}

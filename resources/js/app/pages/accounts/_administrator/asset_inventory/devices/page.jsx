@@ -29,6 +29,7 @@ import AssetDetailsModal from "../_components/asset-details-modal";
 import DeleteAssetDialog from "../_components/delete-asset-dialog";
 import { CATEGORY_PAGES, getAssetDetailFields } from "../_lib/asset-helpers";
 import { INVENTORY_CATEGORIES } from "./sections/device-helpers";
+import { useAssetSites } from "@/app/_hooks/use-asset-sites";
 
 // Combined-list ids look like "parts:<uuid>".
 const uuidOf = (row) => row.id.slice(row.category.length + 1);
@@ -42,6 +43,7 @@ export default function Page() {
 
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [isImportOpen, setIsImportOpen] = useState(false);
+    const siteLookup = useAssetSites(isCreateOpen || isImportOpen);
     const [searchQuery, setSearchQuery] = useState("");
     const [category, setCategory] = useState("");
     const [statusFilter, setStatusFilter] = useState("");
@@ -172,8 +174,8 @@ export default function Page() {
         throw result.payload;
     };
 
-    const handleImport = async (modules) => {
-        const result = await dispatch(commit_import_thunk(modules));
+    const handleImport = async (modules, siteId) => {
+        const result = await dispatch(commit_import_thunk({ modules, siteId }));
         if (commit_import_thunk.fulfilled.match(result)) {
             return result.payload;
         }
@@ -313,6 +315,7 @@ export default function Page() {
                     />}
 
                     <CreateDeviceSection
+                        siteLookup={siteLookup}
                         isOpen={isCreateOpen}
                         onClose={closeForm}
                         onSubmit={editRecord ? handleEditSubmit : handleCreateSubmit}
@@ -353,6 +356,7 @@ export default function Page() {
                     />
 
                     <SmartImportModal
+                        siteLookup={siteLookup}
                         isOpen={isImportOpen}
                         onClose={() => setIsImportOpen(false)}
                         onAnalyze={handleAnalyze}

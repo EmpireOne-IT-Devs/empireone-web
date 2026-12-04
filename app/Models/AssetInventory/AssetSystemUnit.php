@@ -2,13 +2,14 @@
 
 namespace App\Models\AssetInventory;
 
+use App\Models\AssetInventory\Concerns\HasAssetSite;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
 class AssetSystemUnit extends Model
 {
-    use SoftDeletes;
+    use HasAssetSite, SoftDeletes;
 
     public const TYPES = ['Desktop', 'Workstation', 'Server'];
 
@@ -21,6 +22,7 @@ class AssetSystemUnit extends Model
     protected $fillable = [
         'asset_tag', 'serial_number', 'name', 'system_type', 'cpu', 'ram', 'storage', 'os', 'status',
         'condition', 'nature', 'purchase_date', 'account', 'location', 'station', 'imported_at',
+        'site_id', 'location_id',
     ];
 
     protected $casts = [

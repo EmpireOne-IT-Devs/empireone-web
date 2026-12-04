@@ -22,11 +22,13 @@ import CurrencyStrip from "./sections/currency-strip";
 import SearchSection from "./sections/search-section";
 import TableSection from "./sections/table-section";
 import CreatePartSection from "./sections/create-part-section";
+import { useAssetSites } from "@/app/_hooks/use-asset-sites";
 
 export default function Page() {
     const dispatch = useDispatch();
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [isImportOpen, setIsImportOpen] = useState(false);
+    const siteLookup = useAssetSites(isCreateOpen || isImportOpen);
     const [searchQuery, setSearchQuery] = useState("");
     const [typeFilter, setTypeFilter] = useState("");
     const [brandFilter, setBrandFilter] = useState("");
@@ -84,8 +86,8 @@ export default function Page() {
         throw result.payload;
     };
 
-    const handleImport = async (modules) => {
-        const result = await dispatch(commit_import_thunk(modules));
+    const handleImport = async (modules, siteId) => {
+        const result = await dispatch(commit_import_thunk({ modules, siteId }));
         if (commit_import_thunk.fulfilled.match(result)) return result.payload;
         throw result.payload;
     };
@@ -125,7 +127,7 @@ export default function Page() {
         quantity: values.quantity,
         low_stock_threshold: values.lowStockThreshold,
         status: editing ? values.status : "New",
-        location: values.location || null,
+        ...(values.siteId ? { siteId: Number(values.siteId) } : {}),
         price: values.price,
         notes: values.description || null,
     });
@@ -234,6 +236,7 @@ export default function Page() {
                     />
 
                     <CreatePartSection
+                        siteLookup={siteLookup}
                         isOpen={isCreateOpen}
                         onClose={closeForm}
                         onSubmit={editRecord ? handleEditSubmit : handleCreateSubmit}
@@ -262,7 +265,7 @@ export default function Page() {
                         busy={remover.busy}
                         error={remover.error}
                     />
-                    <SmartImportModal isOpen={isImportOpen} onClose={() => setIsImportOpen(false)} onAnalyze={handleAnalyze} onImport={handleImport} onDone={handleImportDone} />
+                    <SmartImportModal siteLookup={siteLookup} isOpen={isImportOpen} onClose={() => setIsImportOpen(false)} onAnalyze={handleAnalyze} onImport={handleImport} onDone={handleImportDone} />
                 </div>
             </AssetInventory>
         </Layout>

@@ -35,7 +35,6 @@ export const REQUEST_TYPES = [
     "New Assignment",
     "Replacement",
     "Temporary Loan",
-    "Return & Reassign",
 ];
 
 export const REQUEST_TYPE_VARIANTS = {

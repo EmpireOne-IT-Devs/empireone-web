@@ -35,7 +35,7 @@ export const analyze_import_thunk = createAsyncThunk(
 
 export const commit_import_thunk = createAsyncThunk(
     "assetImport/commit",
-    async (modules, { rejectWithValue }) => {
+    async ({ modules, siteId }, { rejectWithValue }) => {
         // Chunk each module's rows to stay under the 500-row request cap.
         const summary = {};
         try {
@@ -46,7 +46,7 @@ export const commit_import_thunk = createAsyncThunk(
                     const chunk = rows.slice(i, i + CHUNK_SIZE);
                     const result = await commit_import_service({
                         [module]: { rows: chunk },
-                    });
+                    }, siteId);
                     const mod = result.modules?.[module];
                     moduleSummary.imported += mod?.imported ?? 0;
                     moduleSummary.skipped.push(...(mod?.skipped ?? []));

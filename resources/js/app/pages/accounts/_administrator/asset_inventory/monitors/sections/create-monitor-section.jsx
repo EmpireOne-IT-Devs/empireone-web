@@ -11,6 +11,7 @@ import {
     MONITOR_TYPES,
 } from "./monitor-helpers";
 import { optionsWith } from "../../_lib/asset-helpers";
+import AssetSiteField from "../../_components/asset-site-field";
 
 const DEFAULT_VALUES = {
     assetTag: "",
@@ -22,7 +23,7 @@ const DEFAULT_VALUES = {
     resolution: "",
     status: "Available",
     availability: "Available",
-    location: "",
+    siteId: "",
     station: "",
     issuedTo: "",
     price: "",
@@ -38,7 +39,7 @@ const toFormValues = (record) => ({
     resolution: record.resolution ?? "",
     status: record.status ?? "",
     availability: record.availability ?? "",
-    location: record.location ?? "",
+    siteId: record.siteId == null ? "" : String(record.siteId),
     station: record.site ?? "",
     issuedTo: record.issuedTo ?? "",
     price: record.price ?? "",
@@ -66,6 +67,7 @@ export default function CreateMonitorSection({
     apiErrors = {},
     saveError = null,
     record = null,
+    siteLookup,
 }) {
     const {
         register,
@@ -108,7 +110,6 @@ export default function CreateMonitorSection({
             model: values.model.trim(),
             screenSize: values.screenSize.trim(),
             resolution: values.resolution.trim(),
-            location: values.location.trim(),
             station: values.station.trim(),
             issuedTo: values.issuedTo.trim() || null,
             price: values.price === "" ? null : Number(values.price),
@@ -119,6 +120,8 @@ export default function CreateMonitorSection({
         <Modal
             isOpen={isOpen}
             onClose={handleClose}
+            trapFocus
+            ariaLabel={editing ? `Edit Monitor ${record.assetTag}` : "Add Monitor"}
             width="max-w-xl"
             title={
                 <div>
@@ -255,13 +258,7 @@ export default function CreateMonitorSection({
                     </div>
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <Input
-                            label="Location"
-                            name="location"
-                            placeholder="e.g. Main office"
-                            error={errors.location}
-                            {...register("location")}
-                        />
+                        <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} />
                         <Input
                             label="Station"
                             name="station"

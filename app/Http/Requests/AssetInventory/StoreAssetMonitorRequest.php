@@ -16,6 +16,7 @@ class StoreAssetMonitorRequest extends FormRequest
         $id = $this->route('asset_monitor')?->id;
 
         return [
+            'siteId' => [$id ? 'nullable' : 'required', 'integer', 'exists:sites,id'],
             'asset_tag' => ['required', 'string', 'max:100', 'unique:asset_monitors,asset_tag' . ($id ? ',' . $id : '')],
             'serial_number' => ['nullable', 'string', 'max:100', 'unique:asset_monitors,serial_number' . ($id ? ',' . $id : '')],
             'brand' => ['required', 'string', 'max:100'],

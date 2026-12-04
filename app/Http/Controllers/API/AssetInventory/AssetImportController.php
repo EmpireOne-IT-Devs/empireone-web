@@ -111,6 +111,7 @@ class AssetImportController extends Controller
         Gate::authorize('import', AssetDevice::class);
 
         $request->validate([
+            'siteId' => ['required', 'integer', 'exists:sites,id'],
             'modules' => ['required', 'array'],
             'modules.*.rows' => ['required', 'array', 'min:1', 'max:500'],
         ]);
@@ -122,7 +123,7 @@ class AssetImportController extends Controller
                 continue;
             }
             $modelClass = self::MODULE_MODELS[$module];
-            $result = $service->import($modelClass, $payload['rows']);
+            $result = $service->import($modelClass, $payload['rows'], $request->input('siteId'));
             $summary[$module] = $result;
         }
 
