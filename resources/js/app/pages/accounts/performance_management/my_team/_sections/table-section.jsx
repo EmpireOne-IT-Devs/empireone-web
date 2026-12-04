@@ -11,6 +11,7 @@ const calculateCompletion = (res) => {
     const fields = [
         res?.employee_id,
         res?.department_id,
+        res?.account_id,
         res?.position,
         res?.eogs_email,
         res?.personal_information?.first_name,
