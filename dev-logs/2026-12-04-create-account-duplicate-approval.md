@@ -1,0 +1,21 @@
+### Phase 2: Recheck duplicate employee details during approval
+
+- **Timestamp:** 2026-12-04 20:59:16 +08:00
+- **Mode:** Agent
+- **Persona(s) Active:** 🏗️ Tech Lead, ⚙️ Backend, 🧪 QA
+- **Files Modified/Created:**
+  - `app/Services/Account/ApproveAccountPendingService.php` — Reuse the duplicate employee checker inside the existing approval transaction before creating a user or employee record.
+  - `tests/Feature/AccountPendingApprovalTest.php` — Cover duplicate name, EID, and employee email; assert approval remains pending and creates no account.
+  - `dev-logs/2026-12-04-create-account-duplicate-approval.md` — This log.
+- **Issues Encountered:** The approval test schema did not include `account_employees.eogs_email`, which the shared checker examines.
+- **Resolution:** Added the production employee email column to the isolated test schema. Production schema and migrations were not changed.
+- **QA Checklist Result:**
+  - JavaScript purity: ✅ No frontend code changed in this phase.
+  - Backend integrity: ✅ Existing API route, authorization Form Request, controller/resource response, and transaction remain. Duplicate matching is delegated to the account service. No route, migration, or new API resource was needed.
+  - Frontend and Redux integrity: ✅ No frontend, service, thunk, slice, or store changes.
+  - Naming and structure: ✅ Reused the existing account service and feature test patterns.
+  - UI/UX quality: ✅ No UI changed; approval failures remain validation responses through the existing API flow. Browser-only UI checks are not applicable.
+  - Security: ✅ Authorization still occurs before service execution; duplicate details return the same generic message. No guarded terminal command was run.
+  - Validation: ✅ `AccountPendingApprovalTest.php` and `AccountPendingRegistrationTest.php` passed (17 tests, 98 assertions); changed PHP files passed `php -l`.
+- **Not verified:** Production database behavior and browser interaction were not tested.
+- **Next Steps:** Both planned phases are complete. No further work is planned without a new request.

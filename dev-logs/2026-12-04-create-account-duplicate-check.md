@@ -1,0 +1,23 @@
+### Phase 1: Reject duplicate employee details during registration
+
+- **Timestamp:** 2026-12-04 20:56:18 +08:00
+- **Mode:** Agent
+- **Persona(s) Active:** 🏗️ Tech Lead, ⚙️ Backend, 🖥️ Frontend, 🧪 QA
+- **Files Modified/Created:**
+  - `app/Services/Account/FindDuplicateEmployeeService.php` — Check existing employee IDs, employee emails, user emails, and names recorded on employee accounts.
+  - `app/Http/Requests/StoreAccountPendingRequest.php` — Reject registration with a generic duplicate-details validation message before storing a pending request.
+  - `resources/js/app/pages/auth/register/page.jsx` — Show the requested duplicate message in the registration error banner.
+  - `tests/Feature/AccountPendingRegistrationTest.php` — Cover duplicate EID, employee email, user email, personal-information names including a single-part name, case/spacing variations, valid registration, and unknown location.
+  - `dev-logs/2026-12-04-create-account-duplicate-check.md` — This log.
+- **Issues Encountered:** None.
+- **Resolution:** N/A.
+- **QA Checklist Result:**
+  - JavaScript purity: ✅ Frontend remains plain JavaScript/JSX; esbuild parsed the changed registration page.
+  - Backend integrity: ✅ No route or controller change. Existing Form Request validates and rejects before the store action; duplicate matching is isolated in a service. No API resource or migration change was needed.
+  - Frontend and Redux integrity: ✅ Existing Axios/thunk flow and Redux store remain unchanged. The duplicate validation message is shown in the existing alert banner. No navigation or layout code changed.
+  - Naming and structure: ✅ Service and test files follow current project patterns; no new component or slice was added.
+  - UI/UX quality: ✅ Existing loading, inline field errors, and general error alert remain. Duplicate error gets visible alert feedback. Keyboard, responsive, and focus behavior are unchanged and were not browser-verified.
+  - Security: ✅ Public endpoint remains under its existing throttle. Duplicate responses use the same generic message regardless of which value matched. No guarded terminal command was run.
+  - Validation: ✅ `AccountPendingRegistrationTest.php` and `AccountPendingApprovalTest.php` passed (14 tests, 77 assertions); all changed PHP files passed `php -l`; esbuild parsed the changed JSX.
+- **Not verified:** Production database behavior and browser interaction were not tested. No production build was run.
+- **Next Steps:** Phase 2 plan: recheck all three duplicate values when HR approves an already-pending registration, and preserve the same generic message; awaiting separate approval.

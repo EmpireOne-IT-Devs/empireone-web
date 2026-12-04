@@ -119,11 +119,15 @@ export default function Page() {
                     ]),
                 ),
             );
+            const duplicateDetailsMessage = Array.isArray(errors.duplicate_details)
+                ? errors.duplicate_details[0]
+                : errors.duplicate_details;
             setSubmitError(
-                Object.keys(errors).length
+                duplicateDetailsMessage ||
+                    (Object.keys(errors).length
                     ? ""
                     : error?.message ||
-                          "Unable to submit your registration. Please try again.",
+                          "Unable to submit your registration. Please try again."),
             );
         }
     };
