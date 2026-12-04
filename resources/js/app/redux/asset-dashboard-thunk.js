@@ -3,9 +3,9 @@ import { get_asset_dashboard_service } from "@/app/services/asset-dashboard-serv
 
 export const get_asset_dashboard_thunk = createAsyncThunk(
     "assetDashboard/get",
-    async (_, { rejectWithValue, signal }) => {
+    async (params, { rejectWithValue, signal }) => {
         try {
-            return await get_asset_dashboard_service(signal);
+            return await get_asset_dashboard_service(params, signal);
         } catch (error) {
             if (signal.aborted) throw error;
             return rejectWithValue(error.response?.data?.message || "Unable to load the dashboard.");

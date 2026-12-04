@@ -10,6 +10,7 @@ use App\Models\AssetInventory\AssetOtherAsset;
 use App\Models\AssetInventory\AssetPart;
 use App\Models\AssetInventory\AssetPeripheral;
 use App\Models\AssetInventory\AssetSystemUnit;
+use App\Models\Location;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 
@@ -52,6 +53,7 @@ class AssetInventorySearch
                     $query->selectRaw("NULL as {$field}");
                 }
             }
+            $query->addSelect('location_id');
 
             if ($search !== '') {
                 $searchColumns = array_merge(['asset_tag', 'serial_number', $type],
@@ -77,6 +79,11 @@ class AssetInventorySearch
                     ? $query->where('device_type', $filters['device_type'])
                     : $query->whereRaw('1 = 0');
             }
+            if (($filters['location'] ?? null) === 'unassigned') {
+                $query->whereNull('location_id');
+            } elseif (isset($filters['location'])) {
+                $query->where('location_id', $filters['location']);
+            }
 
             $branch = $query->toBase();
             $union = $union === null ? $branch : $union->unionAll($branch);
@@ -86,6 +93,13 @@ class AssetInventorySearch
             ->orderByDesc('created_at')->orderBy('inventory_category')->orderBy('uuid')
             ->paginate($filters['per_page'] ?? 10, ['*'], 'page', $filters['page'] ?? 1)
             ->appends($filters);
+
+        $locationNames = Location::query()
+            ->whereIn('id', $inventory->getCollection()->pluck('location_id')->filter()->unique())
+            ->pluck('name', 'id');
+        foreach ($inventory->getCollection() as $item) {
+            $item->location_name = $locationNames->get($item->location_id);
+        }
 
         $stockItems = $inventory->getCollection()->whereIn('inventory_category', ['parts', 'peripherals']);
         if ($stockItems->isEmpty()) {

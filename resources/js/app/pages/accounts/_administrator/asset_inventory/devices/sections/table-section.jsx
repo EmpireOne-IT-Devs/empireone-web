@@ -84,6 +84,13 @@ export default function TableSection({
             ),
         },
         {
+            header: "Location",
+            accessor: "locationName",
+            render: (row) => (
+                <span className="text-sm text-gray-700">{row.locationName ?? "—"}</span>
+            ),
+        },
+        {
             header: "Name / Model",
             accessor: "name",
             render: (row) => (

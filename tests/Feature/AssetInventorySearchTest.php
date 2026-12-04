@@ -8,6 +8,7 @@ use App\Models\AssetInventory\AssetOtherAsset;
 use App\Models\AssetInventory\AssetPart;
 use App\Models\AssetInventory\AssetPeripheral;
 use App\Models\AssetInventory\AssetSystemUnit;
+use App\Models\Location;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -36,6 +37,8 @@ class AssetInventorySearchTest extends TestCase
             $table->unsignedTinyInteger('role');
             $table->timestamps();
         });
+        (require database_path('migrations'.DIRECTORY_SEPARATOR.'2026_01_15_115932_create_locations_table.php'))->up();
+        (require database_path('migrations'.DIRECTORY_SEPARATOR.'2026_02_05_070127_create_sites_table.php'))->up();
         foreach (glob(database_path('migrations'.DIRECTORY_SEPARATOR.'2026_11_10_*_create_asset_*_table.php')) as $path) {
             (require $path)->up();
         }
@@ -47,6 +50,7 @@ class AssetInventorySearchTest extends TestCase
         ] as $migration) {
             (require database_path('migrations'.DIRECTORY_SEPARATOR.$migration))->up();
         }
+        (require database_path('migrations'.DIRECTORY_SEPARATOR.'2026_12_04_000000_add_site_and_location_to_asset_tables.php'))->up();
     }
 
     public function test_combined_search_includes_all_six_categories_across_pages(): void
@@ -88,6 +92,42 @@ class AssetInventorySearchTest extends TestCase
             ->getJson(self::API.'?category=system_units')->assertForbidden();
         $this->actingAs($this->user('admin', User::ROLE_ADMIN), 'sanctum')
             ->getJson(self::API.'?category=unknown')->assertUnprocessable()->assertJsonValidationErrors('category');
+    }
+
+    public function test_combined_search_filters_by_location_and_includes_unassigned_assets(): void
+    {
+        $this->actingAs($this->user('admin', User::ROLE_ADMIN), 'sanctum');
+        $north = Location::create(['name' => 'North Office']);
+        $south = Location::create(['name' => 'South Office']);
+        AssetDevice::create([
+            'asset_tag' => 'NORTH-DEVICE', 'device_type' => 'Laptop', 'brand' => 'Dell',
+            'status' => 'Working', 'availability' => 'Available', 'location_id' => $north->id,
+        ]);
+        AssetMonitor::create([
+            'asset_tag' => 'SOUTH-MONITOR', 'brand' => 'AOC', 'status' => 'Available',
+            'availability' => 'Available', 'location_id' => $south->id,
+        ]);
+        AssetPart::create([
+            'asset_tag' => 'UNASSIGNED-PART', 'name' => 'Adapter', 'part_type' => 'Adapter',
+            'status' => 'Working', 'quantity' => 2,
+        ]);
+
+        $this->getJson(self::API.'?location='.$north->id)->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.assetTag', 'NORTH-DEVICE')
+            ->assertJsonPath('data.0.locationId', $north->id)
+            ->assertJsonPath('data.0.locationName', 'North Office');
+        $this->getJson(self::API.'?location='.$south->id)->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.assetTag', 'SOUTH-MONITOR')
+            ->assertJsonPath('data.0.locationName', 'South Office');
+        $this->getJson(self::API.'?location=unassigned')->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.assetTag', 'UNASSIGNED-PART')
+            ->assertJsonPath('data.0.locationId', null)
+            ->assertJsonPath('data.0.locationName', null);
+        $this->getJson(self::API.'?location=999999')->assertUnprocessable()
+            ->assertJsonValidationErrors('location');
     }
 
     private function user(string $name, int $role): User

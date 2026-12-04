@@ -19,6 +19,11 @@ const CATEGORIES = [
     ...Object.entries(INVENTORY_CATEGORIES).map(([value, label]) => ({ value, label })),
 ];
 const STATUSES = [...DEVICE_STATUSES, "Active", "Inactive", "Available", "Assigned", "Deployed", "Maintenance", "In Maintenance", "Out of Service", "Retired"];
+const locationOptions = (locations) => [
+    { label: "All locations", value: "" },
+    ...locations.map((location) => ({ label: location.name, value: String(location.id) })),
+    { label: "Unassigned", value: "unassigned" },
+];
 
 export default function SearchSection({
     searchQuery,
@@ -27,6 +32,9 @@ export default function SearchSection({
     setCategory,
     statusFilter,
     setStatusFilter,
+    locationFilter,
+    setLocationFilter,
+    locations = [],
     typeFilter,
     setTypeFilter,
     availabilityFilter,
@@ -45,7 +53,7 @@ export default function SearchSection({
                     </p>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center lg:justify-end">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:flex lg:flex-wrap lg:items-center lg:justify-end">
                     <div className="sm:col-span-2 lg:w-72">
                         <Input
                             label="Search by tag, serial, name, or model"
@@ -70,6 +78,17 @@ export default function SearchSection({
                             value={statusFilter}
                             onChange={setStatusFilter}
                             error={fieldErrors?.status?.[0]}
+                        />
+                    </div>
+                    <div className="lg:w-44">
+                        <Select
+                            keyboardNavigation
+                            label="Location"
+                            name="inventory_location_filter"
+                            options={locationOptions(locations)}
+                            value={locationFilter}
+                            onChange={setLocationFilter}
+                            error={fieldErrors?.location?.[0]}
                         />
                     </div>
                     {category === "devices" && <div className="lg:w-40">

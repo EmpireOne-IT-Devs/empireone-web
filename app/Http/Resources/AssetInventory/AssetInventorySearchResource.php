@@ -26,6 +26,8 @@ class AssetInventorySearchResource extends JsonResource
             'purchaseDate' => $this->purchase_date,
             'issuedTo' => $this->issued_to,
             'receivedBy' => $this->received_by,
+            'locationId' => $this->location_id === null ? null : (int) $this->location_id,
+            'locationName' => $this->location_name,
         ];
     }
 }

@@ -43,10 +43,11 @@ export default function Page() {
 
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [isImportOpen, setIsImportOpen] = useState(false);
-    const siteLookup = useAssetSites(isCreateOpen || isImportOpen);
+    const siteLookup = useAssetSites(true);
     const [searchQuery, setSearchQuery] = useState("");
     const [category, setCategory] = useState("");
     const [statusFilter, setStatusFilter] = useState("");
+    const [locationFilter, setLocationFilter] = useState("");
     const [typeFilter, setTypeFilter] = useState("");
     const [availabilityFilter, setAvailabilityFilter] = useState("");
     const [currency, setCurrency] = useState("PHP");
@@ -68,6 +69,7 @@ export default function Page() {
                     search: searchQuery.trim() || undefined,
                     category: category || undefined,
                     status: statusFilter || undefined,
+                    location: locationFilter || undefined,
                     device_type: typeFilter || undefined,
                     availability: availabilityFilter || undefined,
                 }),
@@ -77,7 +79,7 @@ export default function Page() {
             clearTimeout(timer);
             request?.abort();
         };
-    }, [dispatch, page, searchQuery, category, statusFilter, typeFilter, availabilityFilter, refresh]);
+    }, [dispatch, page, searchQuery, category, statusFilter, locationFilter, typeFilter, availabilityFilter, refresh]);
 
     useEffect(() => {
         if (category === "devices") dispatch(get_asset_devices_thunk({ per_page: 1 }));
@@ -89,13 +91,14 @@ export default function Page() {
     };
 
     const hasFilters = Boolean(
-        searchQuery.trim() || category || statusFilter || typeFilter || availabilityFilter,
+        searchQuery.trim() || category || statusFilter || locationFilter || typeFilter || availabilityFilter,
     );
 
     const clearFilters = () => {
         setSearchQuery("");
         setCategory("");
         setStatusFilter("");
+        setLocationFilter("");
         setTypeFilter("");
         setAvailabilityFilter("");
         setPage(1);
@@ -281,6 +284,9 @@ export default function Page() {
                         setCategory={changeCategory}
                         statusFilter={statusFilter}
                         setStatusFilter={withPageReset(setStatusFilter)}
+                        locationFilter={locationFilter}
+                        setLocationFilter={withPageReset(setLocationFilter)}
+                        locations={siteLookup.locations}
                         typeFilter={typeFilter}
                         setTypeFilter={withPageReset(setTypeFilter)}
                         availabilityFilter={availabilityFilter}

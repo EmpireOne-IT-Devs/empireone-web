@@ -11,6 +11,7 @@ use App\Models\AssetInventory\AssetPart;
 use App\Models\AssetInventory\AssetPeripheral;
 use App\Models\AssetInventory\AssetPurchaseRequest;
 use App\Models\AssetInventory\AssetSystemUnit;
+use App\Models\Location;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +39,8 @@ class AssetDashboardTest extends TestCase
             $table->unsignedTinyInteger('role');
             $table->timestamps();
         });
+        (require database_path('migrations'.DIRECTORY_SEPARATOR.'2026_01_15_115932_create_locations_table.php'))->up();
+        (require database_path('migrations'.DIRECTORY_SEPARATOR.'2026_02_05_070127_create_sites_table.php'))->up();
         foreach (glob(database_path('migrations'.DIRECTORY_SEPARATOR.'2026_11_10_*_create_asset_*_table.php')) as $path) {
             (require $path)->up();
         }
@@ -50,6 +53,7 @@ class AssetDashboardTest extends TestCase
         ] as $migration) {
             (require database_path('migrations'.DIRECTORY_SEPARATOR.$migration))->up();
         }
+        (require database_path('migrations'.DIRECTORY_SEPARATOR.'2026_12_04_000000_add_site_and_location_to_asset_tables.php'))->up();
     }
 
     public function test_dashboard_requires_an_administrator(): void
@@ -57,30 +61,35 @@ class AssetDashboardTest extends TestCase
         $this->getJson('/api/asset_inventory/dashboard')->assertUnauthorized();
         $this->actingAs($this->user('employee', User::ROLE_EMPLOYEE), 'sanctum')
             ->getJson('/api/asset_inventory/dashboard')->assertForbidden();
+        $this->getJson('/api/asset_inventory/dashboard?location=999999')->assertForbidden();
         $this->actingAs($this->user('admin', User::ROLE_ADMIN), 'sanctum')
             ->getJson('/api/asset_inventory/dashboard')->assertOk()
             ->assertJsonPath('data.value', 0)
             ->assertJsonPath('data.stations', 0)
             ->assertJsonPath('data.alerts', [])
             ->assertJsonPath('data.activity', []);
+        $this->getJson('/api/asset_inventory/dashboard?location=999999')
+            ->assertUnprocessable()->assertJsonValidationErrors('location');
     }
 
     public function test_current_values_stock_alerts_and_distinct_stations_update_without_deleted_assets(): void
     {
         $this->actingAs($this->user('admin', User::ROLE_ADMIN), 'sanctum');
-        AssetDevice::create(['asset_tag' => 'D1', 'device_type' => 'Laptop', 'brand' => 'Dell', 'status' => 'Working', 'availability' => 'Assigned', 'price' => 100]);
-        AssetMonitor::create(['asset_tag' => 'M1', 'brand' => 'AOC', 'status' => 'For Repair', 'availability' => 'Available', 'price' => 50]);
+        $north = Location::create(['name' => 'North Office']);
+        $south = Location::create(['name' => 'South Office']);
+        AssetDevice::create(['asset_tag' => 'D1', 'device_type' => 'Laptop', 'brand' => 'Dell', 'status' => 'Working', 'availability' => 'Assigned', 'price' => 100, 'location_id' => $north->id]);
+        AssetMonitor::create(['asset_tag' => 'M1', 'brand' => 'AOC', 'status' => 'For Repair', 'availability' => 'Available', 'price' => 50, 'location_id' => $north->id]);
         AssetMonitor::create(['asset_tag' => 'M2', 'brand' => 'AOC', 'status' => 'Available', 'availability' => 'Available'])->delete();
-        $part = AssetPart::create(['asset_tag' => 'P1', 'name' => 'Adapter', 'part_type' => 'Adapter', 'status' => 'Working', 'quantity' => 2, 'low_stock_threshold' => 2, 'price' => 10]);
-        AssetPeripheral::create(['asset_tag' => 'H1', 'peripheral_type' => 'Headset', 'status' => 'Active', 'quantity' => 3, 'low_stock_threshold' => 1]);
-        AssetOtherAsset::create(['asset_tag' => 'O1', 'name' => 'Chair', 'category' => 'Furniture', 'status' => 'Available', 'assigned_to' => 'Employee', 'price' => 25]);
-        AssetOtherAsset::create(['asset_tag' => 'O2', 'name' => 'Chair', 'category' => 'Furniture', 'status' => 'Available', 'assigned_to' => 'Available', 'price' => 0]);
-        foreach (['Desk A', ' desk a ', ''] as $index => $station) {
-            AssetSystemUnit::create(['asset_tag' => 'S'.$index, 'name' => 'PC', 'system_type' => 'Desktop', 'status' => 'Assigned', 'station' => $station]);
+        $part = AssetPart::create(['asset_tag' => 'P1', 'name' => 'Adapter', 'part_type' => 'Adapter', 'status' => 'Working', 'quantity' => 2, 'low_stock_threshold' => 2, 'price' => 10, 'location_id' => $north->id]);
+        AssetPeripheral::create(['asset_tag' => 'H1', 'peripheral_type' => 'Headset', 'status' => 'Active', 'quantity' => 3, 'low_stock_threshold' => 3, 'location_id' => $south->id]);
+        AssetOtherAsset::create(['asset_tag' => 'O1', 'name' => 'Chair', 'category' => 'Furniture', 'status' => 'Available', 'assigned_to' => 'Employee', 'price' => 25, 'location_id' => $north->id]);
+        AssetOtherAsset::create(['asset_tag' => 'O2', 'name' => 'Chair', 'category' => 'Furniture', 'status' => 'Available', 'assigned_to' => 'Available', 'price' => 40, 'location_id' => $south->id]);
+        foreach ([['Desk A', $north->id], [' desk a ', $south->id], ['', null]] as $index => [$station, $locationId]) {
+            AssetSystemUnit::create(['asset_tag' => 'S'.$index, 'name' => 'PC', 'system_type' => 'Desktop', 'status' => 'Assigned', 'station' => $station, 'location_id' => $locationId]);
         }
 
         $response = $this->getJson('/api/asset_inventory/dashboard')->assertOk()
-            ->assertJsonPath('data.value', 195)
+            ->assertJsonPath('data.value', 235)
             ->assertJsonPath('data.stockValue', 20)
             ->assertJsonPath('data.assignedValue', 125)
             ->assertJsonPath('data.attentionValue', 50)
@@ -92,12 +101,34 @@ class AssetDashboardTest extends TestCase
             ->assertJsonPath('data.categories.1.value', null)
             ->assertJsonPath('data.categories.5.assigned', 1);
         $this->assertContains('Parts & Accessories: low or zero stock', array_column($response->json('data.alerts'), 'label'));
+        $this->assertContains('Peripherals: low or zero stock', array_column($response->json('data.alerts'), 'label'));
         $this->assertContains('Monitors: needs attention', array_column($response->json('data.alerts'), 'label'));
         $this->assertNotContains('M2', array_column($response->json('data.activity'), 'asset'));
 
+        $northResponse = $this->getJson('/api/asset_inventory/dashboard?location='.$north->id)->assertOk()
+            ->assertJsonPath('data.value', 195)
+            ->assertJsonPath('data.stockValue', 20)
+            ->assertJsonPath('data.stations', 1)
+            ->assertJsonPath('data.categories.1.count', 1)
+            ->assertJsonPath('data.categories.2.count', 0)
+            ->assertJsonPath('data.missingPrices', 1);
+        $northActivity = array_column($northResponse->json('data.activity'), 'asset');
+        $this->assertNotContains('H1', $northActivity);
+        $this->assertNotContains('O2', $northActivity);
+        $this->assertNotContains('S1', $northActivity);
+        $northAlerts = array_column($northResponse->json('data.alerts'), 'label');
+        $this->assertContains('Parts & Accessories: low or zero stock', $northAlerts);
+        $this->assertNotContains('Peripherals: low or zero stock', $northAlerts);
+
+        $unassignedResponse = $this->getJson('/api/asset_inventory/dashboard?location=unassigned')->assertOk()
+            ->assertJsonPath('data.value', 0)
+            ->assertJsonPath('data.categories.1.count', 1)
+            ->assertJsonPath('data.stations', 0);
+        $this->assertContains('S2', array_column($unassignedResponse->json('data.activity'), 'asset'));
+
         $part->update(['quantity' => 1]);
         $this->getJson('/api/asset_inventory/dashboard')->assertOk()
-            ->assertJsonPath('data.value', 185)->assertJsonPath('data.stockValue', 10);
+            ->assertJsonPath('data.value', 225)->assertJsonPath('data.stockValue', 10);
     }
 
     public function test_activity_uses_recorded_dates_and_actors_and_is_bounded(): void
@@ -130,12 +161,17 @@ class AssetDashboardTest extends TestCase
             'department_code' => 'IT', 'category' => 'Device', 'priority' => 'Normal', 'quantity' => 1,
             'unit_price' => 100, 'purchase_date' => now()->toDateString(), 'status' => AssetPurchaseRequest::PENDING,
         ]);
-        $alertLabels = array_column($this->getJson('/api/asset_inventory/dashboard')->assertOk()->json('data.alerts'), 'label');
+        $location = Location::create(['name' => 'North Office']);
+        AssetDevice::create([
+            'asset_tag' => 'NORTH-DEVICE', 'device_type' => 'Laptop', 'brand' => 'Dell',
+            'status' => 'Working', 'availability' => 'Available', 'location_id' => $location->id,
+        ]);
+        $alertLabels = array_column($this->getJson('/api/asset_inventory/dashboard?location='.$location->id)->assertOk()->json('data.alerts'), 'label');
         $this->assertContains('Purchase requests awaiting approval', $alertLabels);
         $this->assertContains('Forms awaiting acknowledgment', $alertLabels);
         $form->update(['status' => AssetLiabilityForm::ACKNOWLEDGED, 'acknowledged_at' => now(), 'printed_name' => 'Signer']);
 
-        $response = $this->getJson('/api/asset_inventory/dashboard')->assertOk();
+        $response = $this->getJson('/api/asset_inventory/dashboard?location='.$location->id)->assertOk();
         $events = collect($response->json('data.activity'))->keyBy('event');
         $this->assertSame('Requester', $events['Submitted']['actor']);
         $this->assertSame('Approver', $events['Approved · Manager approval']['actor']);

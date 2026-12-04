@@ -11,6 +11,7 @@ use App\Models\AssetInventory\AssetPart;
 use App\Models\AssetInventory\AssetPeripheral;
 use App\Models\AssetInventory\AssetPurchaseRequest;
 use App\Models\AssetInventory\AssetSystemUnit;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -18,7 +19,7 @@ class AssetDashboardService
 {
     private const BASE = '/accounts/administrator/asset_inventory/';
 
-    public function summary(): array
+    public function summary(?string $location = null): array
     {
         $categories = [
             'monitors' => ['Monitors', AssetMonitor::class, 'monitors', 'availability = ?', ['Assigned'], false, ['For Repair', 'Out of Service']],
@@ -38,7 +39,7 @@ class AssetDashboardService
         $missingPrices = 0;
 
         foreach ($categories as $key => [$label, $model, $path, $assignedCondition, $bindings, $stock, $repairStatuses]) {
-            $query = $model::query();
+            $query = $this->forLocation($model::query(), $location);
             $quantity = $stock ? 'quantity' : '1';
             $query->selectRaw("COALESCE(SUM($quantity), 0) as units");
             if ($assignedCondition) {
@@ -68,18 +69,24 @@ class AssetDashboardService
             ];
 
             if ($stock) {
-                $low = $model::whereColumn('quantity', '<=', 'low_stock_threshold')->count();
+                $low = $this->forLocation(
+                    $model::query()->whereColumn('quantity', '<=', 'low_stock_threshold'),
+                    $location,
+                )->count();
                 if ($low) {
                     $alerts[] = ['label' => "$label: low or zero stock", 'count' => $low, 'href' => self::BASE.$path];
                 }
             }
             if ($repairStatuses) {
-                $repair = $model::whereIn('status', $repairStatuses)->count();
+                $repair = $this->forLocation($model::query()->whereIn('status', $repairStatuses), $location)->count();
                 if ($repair) {
                     $alerts[] = ['label' => "$label: needs attention", 'count' => $repair, 'href' => self::BASE.$path];
                 }
             }
-            foreach ($model::query()->whereNotNull('created_at')->latest('created_at')->latest('id')->limit(10)->get(['uuid', 'asset_tag', 'created_at']) as $asset) {
+            foreach ($this->forLocation(
+                $model::query()->whereNotNull('created_at')->latest('created_at')->latest('id')->limit(10),
+                $location,
+            )->get(['uuid', 'asset_tag', 'created_at']) as $asset) {
                 $activity->push([
                     'id' => $key.'-'.$asset->uuid, 'date' => $asset->created_at->toISOString(),
                     'asset' => $asset->asset_tag, 'category' => $label, 'event' => 'Added',
@@ -138,7 +145,10 @@ class AssetDashboardService
 
         return [
             'categories' => $distribution,
-            'stations' => (int) AssetSystemUnit::selectRaw("COUNT(DISTINCT NULLIF(LOWER(TRIM(station)), '')) as aggregate")->value('aggregate'),
+            'stations' => (int) $this->forLocation(
+                AssetSystemUnit::query()->selectRaw("COUNT(DISTINCT NULLIF(LOWER(TRIM(station)), '')) as aggregate"),
+                $location,
+            )->value('aggregate'),
             'value' => $value,
             'stockValue' => $stockValue,
             'assignedValue' => $assignedValue,
@@ -148,5 +158,14 @@ class AssetDashboardService
             'activity' => $activity->sortByDesc('date')->take(10)->values()->all(),
             'updatedAt' => now()->toISOString(),
         ];
+    }
+
+    private function forLocation(Builder $query, ?string $location): Builder
+    {
+        if ($location === 'unassigned') {
+            return $query->whereNull('location_id');
+        }
+
+        return $location === null ? $query : $query->where('location_id', $location);
     }
 }
