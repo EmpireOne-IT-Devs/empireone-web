@@ -1,32 +1,137 @@
 import Table from "@/app/_components/table";
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { useSelector } from "react-redux";
 import { router } from "@inertiajs/react";
 import MenuSection from "./menu-section";
 import HoverWeekSection from "./hover-week-section";
 
-const calculateCompletion = (res) => {
-    if (!res) return 0;
+const getCompletionDetails = (res) => {
+    if (!res) return { percent: 0, missingFields: [] };
 
-    const fields = [
-        res?.employee_id,
-        res?.department_id,
-        res?.account_id,
-        res?.position,
-        res?.eogs_email,
-        res?.personal_information?.first_name,
-        res?.personal_information?.last_name,
-        res?.personal_information?.contact,
-        res?.site_id,
-        res?.department_manager_id,
+    const fieldChecks = [
+        { label: "Employee ID", value: res?.employee_id },
+        { label: "Department", value: res?.department_id },
+        { label: "Account", value: res?.account_id },
+        { label: "Position", value: res?.position },
+        { label: "EOGS Email", value: res?.eogs_email },
+        { label: "First Name", value: res?.personal_information?.first_name },
+        { label: "Last Name", value: res?.personal_information?.last_name },
+        { label: "Contact Number", value: res?.personal_information?.contact },
+        { label: "Department Manager", value: res?.department_manager_id },
+        { label: "Signature", value: res?.signature },
     ];
 
-    const filledFields = fields.filter(
-        (field) => field !== null && field !== undefined && field !== "",
-    );
+    const missingFields = fieldChecks
+        .filter(
+            (item) =>
+                item.value === null ||
+                item.value === undefined ||
+                String(item.value).trim() === "",
+        )
+        .map((item) => item.label);
 
-    return Math.round((filledFields.length / fields.length) * 100);
+    const filledCount = fieldChecks.length - missingFields.length;
+    const percent = Math.round((filledCount / fieldChecks.length) * 100);
+
+    return { percent, missingFields };
 };
+
+function ProfileCompletionCell({ employeeName, percent, missingFields }) {
+    const [tooltipPos, setTooltipPos] = useState(null);
+
+    const handleMouseEnter = (e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const openUpward =
+            typeof window !== "undefined" &&
+            rect.bottom + 220 > window.innerHeight;
+
+        setTooltipPos({
+            left: rect.left,
+            top: openUpward ? rect.top - 8 : rect.bottom + 6,
+            openUpward,
+        });
+    };
+
+    const handleMouseLeave = () => {
+        setTooltipPos(null);
+    };
+
+    return (
+        <div
+            onMouseEnter={handleMouseEnter}
+            onMouseLeave={handleMouseLeave}
+            className="mt-1 inline-flex flex-col gap-0.5 w-36 md:ml-0 ml-auto cursor-pointer"
+        >
+            <div className="flex items-center justify-between text-[10px] text-slate-500">
+                <span>Profile Completion</span>
+                <span
+                    className={`font-bold ${
+                        percent === 100 ? "text-emerald-600" : "text-purple-600"
+                    }`}
+                >
+                    {percent}%
+                </span>
+            </div>
+
+            <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden shadow-inner">
+                <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                        percent === 100 ? "bg-emerald-500" : "bg-purple-500"
+                    }`}
+                    style={{ width: `${percent}%` }}
+                />
+            </div>
+
+            {tooltipPos && (
+                <div
+                    style={{
+                        left: `${tooltipPos.left}px`,
+                        top: `${tooltipPos.top}px`,
+                        transform: tooltipPos.openUpward
+                            ? "translateY(-100%)"
+                            : "none",
+                    }}
+                    className="pointer-events-none fixed z-[9999] w-60 rounded-lg border border-slate-700 bg-slate-900 p-3 text-left text-xs text-white shadow-xl"
+                >
+                    <div className="border-b border-slate-700 pb-1.5 mb-2">
+                        <div className="font-semibold text-white truncate">
+                            {employeeName}
+                        </div>
+                        <div className="text-[11px] text-slate-300">
+                            Profile Completion:{" "}
+                            <span
+                                className={`font-bold ${
+                                    percent === 100
+                                        ? "text-emerald-400"
+                                        : "text-amber-300"
+                                }`}
+                            >
+                                {percent}%
+                            </span>
+                        </div>
+                    </div>
+
+                    {missingFields.length > 0 ? (
+                        <>
+                            <div className="mb-1 text-[11px] font-semibold text-amber-300">
+                                Lacking ({missingFields.length}):
+                            </div>
+                            <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-slate-200">
+                                {missingFields.map((field) => (
+                                    <li key={field}>{field}</li>
+                                ))}
+                            </ul>
+                        </>
+                    ) : (
+                        <div className="text-[11px] font-semibold text-emerald-400">
+                            Complete — No lacking information
+                        </div>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
 
 export default function TableSection({ isloading }) {
     const { teams } = useSelector((store) => store.departments);
@@ -167,7 +272,6 @@ export default function TableSection({ isloading }) {
                 "";
             const supFullName = `${supFirst} ${supLast}`.trim();
 
-            // Match either e_r_leader_id (er_leader.id) or er_leader.user_id
             const itemLeaderId =
                 item?.e_r_leader_id ?? item?.er_leader?.id ?? "";
             const matchesSupervisor =
@@ -207,7 +311,8 @@ export default function TableSection({ isloading }) {
                     .join(" ")
                     .trim() || "N/A";
 
-            const completionPercent = calculateCompletion(item);
+            const { percent: completionPercent, missingFields } =
+                getCompletionDetails(item);
 
             return {
                 id: item?.id,
@@ -225,32 +330,16 @@ export default function TableSection({ isloading }) {
                     </span>
                 ),
                 full_name: (
-                    <>
-                        {fullName}
-                        <div className="flex items-center gap-2 w-32 md:ml-0 ml-auto">
-                            <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden flex-1 shadow-inner">
-                                <div
-                                    className={`h-full rounded-full transition-all duration-500 ${
-                                        completionPercent === 100
-                                            ? "bg-emerald-500"
-                                            : "bg-purple-500"
-                                    }`}
-                                    style={{
-                                        width: `${completionPercent}%`,
-                                    }}
-                                ></div>
-                            </div>
-                            <span
-                                className={`text-[11px] font-bold w-7 text-right ${
-                                    completionPercent === 100
-                                        ? "text-emerald-600"
-                                        : "text-purple-600"
-                                }`}
-                            >
-                                {completionPercent}%
-                            </span>
+                    <div>
+                        <div className="font-medium text-slate-800">
+                            {fullName}
                         </div>
-                    </>
+                        <ProfileCompletionCell
+                            employeeName={fullName}
+                            percent={completionPercent}
+                            missingFields={missingFields}
+                        />
+                    </div>
                 ),
                 immediate_supervisor: supFullName,
                 next_level_manager: managerFullName,

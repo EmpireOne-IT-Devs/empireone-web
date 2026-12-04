@@ -57,6 +57,7 @@ class EnsureAccountEmployeeComplete
             'signature',
             'department_id',
             'department_manager_id',
+            'account_id'
         ];
 
         // 4. Verify completion for Admins (1) and Employees (2)
