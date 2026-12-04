@@ -1,0 +1,29 @@
+### Phase 1: Typeable item request approvers
+
+- **Timestamp:** 2026-12-04 18:55:25 +08:00
+- **Mode:** Agent
+- **Persona(s) Active:** 🏗️ Tech Lead, 🖥️ Frontend, 🎨 UI/UX, 🧪 QA
+- **Files Modified/Created:**
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/item_request/sections/create-item-req-section.jsx` — Added independent per-approver text filters, selected-value clearing, and visible lookup loading/retry feedback.
+  - `resources/js/app/redux/asset-item-request-slice.js` — Tracks approver lookup loading, errors, and request IDs so stale responses do not replace current state.
+  - `dev-logs/2026-12-04-item-request-approver-search.md` — This log.
+- **Issues Encountered:** None.
+- **Resolution:** N/A.
+- **QA Checklist Result:**
+  - JavaScript purity: ✅ Plain JavaScript/JSX; no TypeScript syntax.
+  - `web.php` / `api.php`: ✅ Not changed.
+  - Form Requests, Policies, API Resources, Service classes: N/A — no endpoint or backend business logic changed.
+  - Migrations and rollback: N/A — no database changes.
+  - Axios services and async thunks: ✅ Existing Axios lookup service and thunk reused; thunk behavior unchanged.
+  - Redux slice and store: ✅ Added approver lookup request/loading/error tracking; existing slice remains registered in the store.
+  - 422 field errors: ✅ Existing server-side `approverIds` error mapping is preserved; typing clears the corresponding field error.
+  - Inertia links and authenticated layout: N/A — no navigation or page layout changes.
+  - Reusable components and naming: ✅ Existing `Input`, `Button`, and local `LookupField` are reused; no new reusable component or naming convention introduced.
+  - Loading, retry, and empty states: ✅ Approver lookup shows loading feedback, a retry action after lookup failure, and the existing no-match state.
+  - Keyboard access: Code-level ✅ — native input/button keyboard behavior and existing Escape/ArrowDown handling remain; requires browser verification.
+  - Responsive layout: Code-level ✅ — existing single-column approval sequence layout is unchanged; requires browser verification.
+  - Modal focus trapping: N/A — existing modal implementation was not changed; requires browser verification for runtime confirmation.
+  - Security and guarded commands: ✅ Backend validation and authorization are unchanged. No migration, build, dev server, or git command was run.
+  - Validation: ✅ esbuild parsed both changed JavaScript files successfully.
+- **Not verified:** The form was not opened in a browser; end-to-end keyboard and responsive behavior remain to be confirmed there.
+- **Next Steps:** Browser-check typing/filtering, selection, validation, and retry behavior in the item request form.

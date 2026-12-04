@@ -16,10 +16,13 @@ const initialState = {
         approvers: [],
         assetLoading: false,
         employeeLoading: false,
+        approverLoading: false,
         assetError: null,
         employeeError: null,
+        approverError: null,
         assetRequestId: null,
         employeeRequestId: null,
+        approverRequestId: null,
     },
     saving: false,
 };
@@ -72,10 +75,16 @@ const assetItemRequestsSlice = createSlice({
                     state.lookups.employeeSearch = meta.arg.employeeSearch;
                     state.lookups.employees = [];
                 }
+                if (meta.arg.approverSearch !== undefined) {
+                    state.lookups.approverRequestId = meta.requestId;
+                    state.lookups.approverLoading = true;
+                    state.lookups.approverError = null;
+                }
             })
             .addCase(search_asset_item_request_lookups_thunk.fulfilled, (state, { meta, payload }) => {
-                if (meta.arg.approverSearch !== undefined) {
+                if (meta.arg.approverSearch !== undefined && state.lookups.approverRequestId === meta.requestId) {
                     state.lookups.approvers = payload.data?.approvers ?? [];
+                    state.lookups.approverLoading = false;
                 }
                 if (meta.arg.assetSearch !== undefined && state.lookups.assetRequestId === meta.requestId) {
                     state.lookups.assets = payload.data?.assets ?? [];
@@ -88,6 +97,9 @@ const assetItemRequestsSlice = createSlice({
             })
             .addCase(search_asset_item_request_lookups_thunk.rejected, (state, { meta, payload }) => {
                 if (meta.aborted) {
+                    if (meta.arg.approverSearch !== undefined && state.lookups.approverRequestId === meta.requestId) {
+                        state.lookups.approverLoading = false;
+                    }
                     if (meta.arg.assetSearch !== undefined && state.lookups.assetRequestId === meta.requestId) {
                         state.lookups.assetLoading = false;
                     }
@@ -95,6 +107,10 @@ const assetItemRequestsSlice = createSlice({
                         state.lookups.employeeLoading = false;
                     }
                     return;
+                }
+                if (meta.arg.approverSearch !== undefined && state.lookups.approverRequestId === meta.requestId) {
+                    state.lookups.approverLoading = false;
+                    state.lookups.approverError = payload ?? { message: "Unable to load approvers." };
                 }
                 if (meta.arg.assetSearch !== undefined && state.lookups.assetRequestId === meta.requestId) {
                     state.lookups.assetLoading = false;

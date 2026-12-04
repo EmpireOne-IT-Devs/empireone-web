@@ -154,6 +154,7 @@ export default function CreateItemReqSection({ isOpen, onClose, onSubmit, submit
     const lookups = useSelector((state) => state.asset_item_requests.lookups);
     const [assetQuery, setAssetQuery] = useState("");
     const [employeeQuery, setEmployeeQuery] = useState("");
+    const [approverQueries, setApproverQueries] = useState(["", "", ""]);
     const [selectedAsset, setSelectedAsset] = useState(null);
     const [selectedEmployee, setSelectedEmployee] = useState(null);
     const [formError, setFormError] = useState("");
@@ -181,6 +182,7 @@ export default function CreateItemReqSection({ isOpen, onClose, onSubmit, submit
             setSelectedEmployee(null);
             setAssetQuery("");
             setEmployeeQuery("");
+            setApproverQueries(["", "", ""]);
             setFormError("");
         }
     }, [isOpen, reset]);
@@ -190,6 +192,7 @@ export default function CreateItemReqSection({ isOpen, onClose, onSubmit, submit
         reset(DEFAULT_VALUES);
         setSelectedAsset(null);
         setSelectedEmployee(null);
+        setApproverQueries(["", "", ""]);
         setFormError("");
         onClose?.();
     };
@@ -419,17 +422,30 @@ export default function CreateItemReqSection({ isOpen, onClose, onSubmit, submit
                                         name={`approverIds.${index}`}
                                         label={`Approver ${index + 1} — ${step.label}`}
                                         hint={step.description}
-                                        query=""
-                                        setQuery={() => {}}
+                                        query={approverQueries[index]}
+                                        setQuery={(value) => {
+                                            setApproverQueries((queries) => queries.map((query, queryIndex) => (
+                                                queryIndex === index ? value : query
+                                            )));
+                                            if (errors.approverIds?.[index]) clearErrors(`approverIds.${index}`);
+                                            if (field.value) field.onChange("");
+                                        }}
                                         selected={lookups.approvers?.find((option) => String(option.id) === String(field.value)) ? {
                                             label: lookups.approvers.find((option) => String(option.id) === String(field.value)).label,
                                         } : null}
-                                        options={(lookups.approvers ?? []).map((option) => ({ id: option.id, uuid: String(option.id), label: option.label }))}
-                                        loading={false}
-                                        error={null}
+                                        options={(lookups.approvers ?? [])
+                                            .filter((option) => option.label.toLowerCase().includes(approverQueries[index].trim().toLowerCase()))
+                                            .map((option) => ({ id: option.id, uuid: String(option.id), label: option.label }))}
+                                        loading={lookups.approverLoading}
+                                        error={lookups.approverError}
                                         onRetry={() => dispatch(search_asset_item_request_lookups_thunk({ approverSearch: "" }))}
                                         fieldError={errors.approverIds?.[index]}
-                                        onSelect={(option) => field.onChange(option?.id ?? "")}
+                                        onSelect={(option) => {
+                                            field.onChange(option?.id ?? "");
+                                            setApproverQueries((queries) => queries.map((query, queryIndex) => (
+                                                queryIndex === index ? "" : query
+                                            )));
+                                        }}
                                     />
                                 )}
                             />
