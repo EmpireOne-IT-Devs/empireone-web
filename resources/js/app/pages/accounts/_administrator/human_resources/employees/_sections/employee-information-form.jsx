@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { useDispatch, useSelector } from 'react-redux';
 import moment from 'moment';
@@ -7,18 +7,15 @@ import {
     FiHome as Building2,
     FiHash as Hash,
     FiMail as Mail,
-} from "react-icons/fi";
-import { FaPencil } from 'react-icons/fa6';
+} from 'react-icons/fi';
 
 import Button from '@/app/_components/button';
 import Input from '@/app/_components/input';
-import Modal from '@/app/_components/modal';
 import Select from '@/app/_components/select';
 
 import { setAlert } from '@/app/redux/app-slice';
 import { get_employees_thunk } from '@/app/redux/employee-relation-thunk';
 import { update_employee_information_service } from '@/app/services/account-service';
-import { FcSettings } from 'react-icons/fc';
 import store from '@/app/store/store';
 
 const POSITION_LEVEL_OPTIONS = [
@@ -44,9 +41,8 @@ const EMPLOYMENT_STATUS_OPTIONS = [
 export default function EmployeeInformationForm({ props_data, open, setOpen }) {
     const dispatch = useDispatch();
     const { data } = useSelector((state) => state.app);
-
     const { leaders } = useSelector((store) => store.human_resources);
-    console.log('props_datasssss', data)
+
     const {
         register,
         handleSubmit,
@@ -54,7 +50,6 @@ export default function EmployeeInformationForm({ props_data, open, setOpen }) {
         control,
         formState: { errors, isSubmitting },
     } = useForm({ defaultValues: {} });
-
 
     // Memoized options for drop-down performance
     const leaderOptions = useMemo(
@@ -85,9 +80,16 @@ export default function EmployeeInformationForm({ props_data, open, setOpen }) {
     );
 
     useEffect(() => {
-        if (open && props_data) {
+        if ((open ?? true) && props_data) {
             reset({
                 ...props_data,
+                personal_information: {
+                    ...(props_data?.personal_information || {}),
+                    email:
+                        props_data?.personal_information?.email ||
+                        props_data?.user?.email ||
+                        '',
+                },
                 started_at: props_data?.started_at
                     ? moment(props_data.started_at).format('YYYY-MM-DD')
                     : '',
@@ -99,7 +101,16 @@ export default function EmployeeInformationForm({ props_data, open, setOpen }) {
 
     const onSubmit = async (formData) => {
         try {
-            await update_employee_information_service(formData);
+            const personalEmail = formData?.personal_information?.email || '';
+
+            await update_employee_information_service({
+                ...formData,
+                email: personalEmail,
+                personal_information: {
+                    ...(formData?.personal_information || {}),
+                    email: personalEmail,
+                },
+            });
             await store.dispatch(get_employees_thunk());
 
             dispatch(
@@ -110,177 +121,193 @@ export default function EmployeeInformationForm({ props_data, open, setOpen }) {
                     open: true,
                 })
             );
-            setOpen(false);
+            setOpen?.(false);
         } catch (error) {
             console.error('Failed to update employee:', error);
         }
     };
 
     return (
-        <>
-            <form onSubmit={handleSubmit(onSubmit)} className="mt-3 w-full px-3">
-                <div className="grid grid-cols-1 gap-x-6 gap-y-4">
-                    <Input
-                        label="Employee ID"
-                        name="employee_id"
-                        {...register('employee_id', { required: 'Employee ID is required' })}
-                        error={errors.employee_id}
-                        iconLeft={<Hash size={14} />}
-                    />
+        <form onSubmit={handleSubmit(onSubmit)} className="mt-3 w-full px-3">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-4">
+                <Input
+                    label="Employee ID"
+                    name="employee_id"
+                    {...register('employee_id', { required: 'Employee ID is required' })}
+                    error={errors.employee_id}
+                    iconLeft={<Hash size={14} />}
+                />
 
-                    <Input
-                        label="Started At"
-                        name="started_at"
-                        type="date"
-                        {...register('started_at', { required: 'Start date is required' })}
-                        error={errors.started_at}
-                    />
+                <Input
+                    label="Started At"
+                    name="started_at"
+                    type="date"
+                    {...register('started_at', { required: 'Start date is required' })}
+                    error={errors.started_at}
+                />
 
-                    <Controller
-                        name="position_level"
-                        control={control}
-                        render={({ field }) => (
-                            <Select
-                                label="Level of Position"
-                                options={POSITION_LEVEL_OPTIONS}
-                                value={field.value}
-                                onChange={field.onChange}
-                            />
-                        )}
-                    />
-                    <Controller
-                        name="location_id"
-                        control={control}
-                        render={({ field }) => (
-                            <Select
-                                label="Location"
-                                options={data?.locations?.map(res => ({
-                                    label: res.name,
-                                    value: res.id,
-                                }))}
-                                value={field.value}
-                                onChange={field.onChange}
-                                error={errors.location_id}
-                            />
-                        )}
-                    />
-                    <Controller
-                        name="e_r_leader_id"
-                        control={control}
-                        render={({ field }) => (
-                            <Select
-                                label="Immediate Supervisor"
-                                options={leaderOptions}
-                                value={field.value}
-                                onChange={field.onChange}
-                                error={errors.e_r_leader_id}
-                            />
-                        )}
-                    />
+                <Controller
+                    name="position_level"
+                    control={control}
+                    render={({ field }) => (
+                        <Select
+                            label="Level of Position"
+                            options={POSITION_LEVEL_OPTIONS}
+                            value={field.value}
+                            onChange={field.onChange}
+                        />
+                    )}
+                />
 
-                    <Controller
-                        name="department_manager_id"
-                        control={control}
-                        rules={{ required: 'Department Manager is required' }}
-                        render={({ field }) => (
-                            <Select
-                                label="Next Level Manager"
-                                required
-                                options={leaderOptions}
-                                value={field.value}
-                                onChange={(val) => field.onChange(val)}
-                                error={errors.department_manager_id?.message}
-                                className="w-full"
-                            />
-                        )}
-                    />
+                <Controller
+                    name="location_id"
+                    control={control}
+                    render={({ field }) => (
+                        <Select
+                            label="Location"
+                            options={data?.locations?.map((res) => ({
+                                label: res.name,
+                                value: res.id,
+                            }))}
+                            value={field.value}
+                            onChange={field.onChange}
+                            error={errors.location_id}
+                        />
+                    )}
+                />
 
-                    <Controller
-                        name="account_id"
-                        control={control}
-                        render={({ field }) => (
-                            <Select
-                                label="Account"
-                                options={accountOptions}
-                                value={field.value}
-                                onChange={field.onChange}
-                            />
-                        )}
-                    />
+                <Controller
+                    name="e_r_leader_id"
+                    control={control}
+                    render={({ field }) => (
+                        <Select
+                            label="Immediate Supervisor"
+                            options={leaderOptions}
+                            value={field.value}
+                            onChange={field.onChange}
+                            error={errors.e_r_leader_id}
+                        />
+                    )}
+                />
 
-                    <Controller
-                        name="department_id"
-                        control={control}
-                        render={({ field }) => (
-                            <Select
-                                label="Department"
-                                options={departmentOptions}
-                                value={field.value}
-                                onChange={field.onChange}
-                                iconLeft={<Building2 size={14} />}
-                            />
-                        )}
-                    />
+                <Controller
+                    name="department_manager_id"
+                    control={control}
+                    rules={{ required: 'Department Manager is required' }}
+                    render={({ field }) => (
+                        <Select
+                            label="Next Level Manager"
+                            required
+                            options={leaderOptions}
+                            value={field.value}
+                            onChange={(val) => field.onChange(val)}
+                            error={errors.department_manager_id?.message}
+                            className="w-full"
+                        />
+                    )}
+                />
 
-                    <Input
-                        label="Position"
-                        name="position"
-                        {...register('position', { required: 'Position is required' })}
-                        iconLeft={<Briefcase size={14} />}
-                        error={errors.position}
-                    />
+                <Controller
+                    name="account_id"
+                    control={control}
+                    render={({ field }) => (
+                        <Select
+                            label="Account"
+                            options={accountOptions}
+                            value={field.value}
+                            onChange={field.onChange}
+                        />
+                    )}
+                />
 
-                    <Input
-                        label="EOGS Email"
-                        name="eogs_email"
-                        placeholder="eogs.yourname@gmail.com"
-                        type="email"
-                        {...register('eogs_email', {
-                            required: 'Email is required',
-                            pattern: {
-                                value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
-                                message: 'Invalid email address',
-                            },
-                        })}
-                        iconLeft={<Mail size={14} />}
-                        error={errors.eogs_email}
-                    />
+                <Controller
+                    name="department_id"
+                    control={control}
+                    render={({ field }) => (
+                        <Select
+                            label="Department"
+                            options={departmentOptions}
+                            value={field.value}
+                            onChange={field.onChange}
+                            iconLeft={<Building2 size={14} />}
+                        />
+                    )}
+                />
 
-                    <Controller
-                        name="status"
-                        control={control}
-                        rules={{ required: true }}
-                        render={({ field }) => (
-                            <Select
-                                label="Employment Status"
-                                options={EMPLOYMENT_STATUS_OPTIONS}
-                                value={field.value}
-                                onChange={field.onChange}
-                            />
-                        )}
-                    />
+                <Input
+                    label="Position"
+                    name="position"
+                    {...register('position', { required: 'Position is required' })}
+                    iconLeft={<Briefcase size={14} />}
+                    error={errors.position}
+                />
 
-                    <Input
-                        label="Basic Pay"
-                        name="basic_pay"
-                        type="number"
-                        {...register('basic_pay', { required: 'Basic pay is required' })}
-                        error={errors.basic_pay}
-                    />
+                <Input
+                    label="Personal Email"
+                    name="personal_information.email"
+                    placeholder="yourname@gmail.com"
+                    type="email"
+                    {...register('personal_information.email', {
+                        required: 'Personal email is required',
+                        pattern: {
+                            value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
+                            message: 'Invalid email address',
+                        },
+                    })}
+                    iconLeft={<Mail size={14} />}
+                    error={errors?.personal_information?.email}
+                />
 
-                    <Input
-                        label="Allowance"
-                        name="allowance"
-                        type="number"
-                        {...register('allowance', { required: 'Allowance is required' })}
-                        error={errors.allowance}
-                    />
+                <Input
+                    label="EOGS Email"
+                    name="eogs_email"
+                    placeholder="eogs.yourname@gmail.com"
+                    type="email"
+                    {...register('eogs_email', {
+                        required: 'Email is required',
+                        pattern: {
+                            value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
+                            message: 'Invalid email address',
+                        },
+                    })}
+                    iconLeft={<Mail size={14} />}
+                    error={errors.eogs_email}
+                />
 
-                    <Button type="submit" variant="secondary" loading={isSubmitting}>
-                        SAVE CHANGES
-                    </Button>
-                </div>
-            </form>
-        </>
+                <Controller
+                    name="status"
+                    control={control}
+                    rules={{ required: true }}
+                    render={({ field }) => (
+                        <Select
+                            label="Employment Status"
+                            options={EMPLOYMENT_STATUS_OPTIONS}
+                            value={field.value}
+                            onChange={field.onChange}
+                        />
+                    )}
+                />
+
+                <Input
+                    label="Basic Pay"
+                    name="basic_pay"
+                    type="number"
+                    {...register('basic_pay', { required: 'Basic pay is required' })}
+                    error={errors.basic_pay}
+                />
+
+                <Input
+                    label="Allowance"
+                    name="allowance"
+                    type="number"
+                    {...register('allowance', { required: 'Allowance is required' })}
+                    error={errors.allowance}
+                />
+
+                <Button type="submit" variant="secondary" loading={isSubmitting}>
+                    SAVE CHANGES
+                </Button>
+            </div>
+        </form>
     );
 }
