@@ -107,8 +107,11 @@ class ERLeaderController extends Controller
         $locationId = $request->query('location_id');
 
         // 2. Build base query for ERLeaders
-        $leadersQuery = ERLeader::with(['user', 'employee'])
-            ->withCount('subordinates');
+        $leadersQuery = ERLeader::with([
+            'user',
+            'employee',
+            'subordinates_completion',
+        ])->withCount('subordinates');
 
         // 3. Build base query for Users
         $usersQuery = User::whereIn('role', [1, 2])
@@ -171,16 +174,16 @@ class ERLeaderController extends Controller
      */
     public function show($id)
     {
-      
+
         $leader = ERLeader::where('id', $id)->with(['user'])->first();
         $leaderIds = ERLeader::where('user_id', $leader->user_id)->pluck('id');
         $employees = AccountEmployee::whereIn('e_r_leader_id', $leaderIds)
             ->orWhereIn('department_manager_id', $leaderIds)
-            ->with(['personal_information','department','er_leader','department_manager','account'])
+            ->with(['personal_information', 'department', 'er_leader', 'department_manager', 'account'])
             ->get();
         return response()->json([
             'data' => [
-                'subordinates'=>$employees
+                'subordinates' => $employees
             ],
             'employees' => $employees,
             'status' => 'success',
