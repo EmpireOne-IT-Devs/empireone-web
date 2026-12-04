@@ -303,16 +303,16 @@ class EREmployeeAttritionController extends Controller
             User::where('id', $request->user_id)->update([
                 'role' => '3',
             ]);
-            $leader =  ERLeader::where('user_id', $request->user_id)->first();
-            if ($leader) {
-                $leader->update([
-                    'user_id' => null,
-                ]);
-                $er = ERSubordinate::where('subordinate_id', $request->user_id)->first();
-                if ($er) {
-                    $er->delete();
-                }
-            }
+            // $leader =  ERLeader::where('user_id', $request->user_id)->first();
+            // if ($leader) {
+            //     $leader->update([
+            //         'user_id' => null,
+            //     ]);
+            //     $er = ERSubordinate::where('subordinate_id', $request->user_id)->first();
+            //     if ($er) {
+            //         $er->delete();
+            //     }
+            // }
         }
 
         return response()->json([
