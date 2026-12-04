@@ -63,6 +63,7 @@ class AppController extends Controller
             'status' => 'success'
         ], 200);
     }
+
     public function index(Request $request)
     {
 
@@ -85,6 +86,7 @@ class AppController extends Controller
         ]);
         $percent = '0%';
         $info = $auth->personal_information;
+        $emp = $auth->account_employee;
 
         // 2. Only calculate if personal_information actually exists
         if ($info) {
@@ -120,12 +122,12 @@ class AppController extends Controller
         // $location_id = Auth::user()->account_employee?->location_id;
 
         // 2. Build and execute the query using dot notation
-        $location = $request->location_id;
+        $location = $request->location_id ?? $emp->location_id;
 
         $leaders = ERLeader::when($location, function ($query, $location) {
             $query->where('location_id', $location);
         })
-            ->with('user','location')
+            ->with('user', 'location')
             ->get();
 
         return response()->json([
