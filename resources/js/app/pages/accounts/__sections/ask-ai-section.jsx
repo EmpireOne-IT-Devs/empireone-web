@@ -33,9 +33,12 @@ export default function AskAiSection() {
     const siteId = employee?.site_id ?? employee?.site?.id;
 
     const [isOpen, setIsOpen] = useState(false);
+
+    // Views: 'menu' | 'cocd' | 'ticket' | 'active-tickets' | 'resignation'
     const [view, setView] = useState("menu");
     const [navDirection, setNavDirection] = useState("forward");
 
+    // Keep COCD chat history persistent while switching views
     const [messages, setMessages] = useState([
         {
             role: "ai",
@@ -45,30 +48,15 @@ export default function AskAiSection() {
 
     const [selectedDepartment, setSelectedDepartment] = useState(null);
     const [activeTicket, setActiveTicket] = useState(null);
+
+    // Holds all open tickets for both creators and support agents
     const [pendingTickets, setPendingTickets] = useState([]);
     const [isLoadingTickets, setIsLoadingTickets] = useState(false);
 
-    // Only unclosed tickets (status !== "closed") are treated as pending
-    const isCreatorActionPending = useCallback(
-        (t) => {
-            if (!t || !currentUserId) return false;
-            if (Number(t.requester_id) !== Number(currentUserId)) return false;
-            return t.status !== "closed";
-        },
-        [currentUserId]
-    );
-
-    const creatorPendingTickets = useMemo(
-        () => pendingTickets.filter((t) => isCreatorActionPending(t)),
-        [pendingTickets, isCreatorActionPending]
-    );
-
     const openTickets = useMemo(
         () => pendingTickets.filter((t) => t.status !== "closed"),
-        [pendingTickets]
+        [pendingTickets],
     );
-
-    const hasCreatorPending = creatorPendingTickets.length > 0;
 
     const upsertPendingTicket = useCallback((ticket) => {
         if (!ticket) return;
@@ -81,20 +69,21 @@ export default function AskAiSection() {
                 (t) =>
                     (ticket.id && Number(t.id) === Number(ticket.id)) ||
                     (ticket.ticket_number &&
-                        t.ticket_number === ticket.ticket_number)
+                        t.ticket_number === ticket.ticket_number),
             );
             if (exists) {
                 return prev.map((t) =>
                     (ticket.id && Number(t.id) === Number(ticket.id)) ||
                     t.ticket_number === ticket.ticket_number
                         ? { ...t, ...ticket }
-                        : t
+                        : t,
                 );
             }
             return [ticket, ...prev];
         });
     }, []);
 
+    // Pop up the drawer directly onto a specific ticket chat
     const popupSpecificTicket = useCallback(
         (ticket) => {
             if (!ticket) return;
@@ -111,15 +100,15 @@ export default function AskAiSection() {
             setActiveTicket((prev) =>
                 prev && Number(prev.id) === Number(ticket.id)
                     ? { ...prev, ...ticket }
-                    : ticket
+                    : ticket,
             );
             setView("ticket");
             setIsOpen(true);
         },
-        [upsertPendingTicket]
+        [upsertPendingTicket],
     );
 
-    // Fetch only unclosed tickets created by the current user on mount
+    // Load open tickets created by the current user on mount so Active Ticket Chats shows on the menu
     useEffect(() => {
         if (!currentUserId) {
             setIsLoadingTickets(false);
@@ -149,7 +138,7 @@ export default function AskAiSection() {
                 const unclosed = list.filter(
                     (t) =>
                         Number(t.requester_id) === Number(currentUserId) &&
-                        t.status !== "closed"
+                        t.status !== "closed",
                 );
 
                 if (unclosed.length > 0) {
@@ -158,28 +147,13 @@ export default function AskAiSection() {
                         unclosed.forEach((item) => {
                             if (
                                 !merged.some(
-                                    (m) => Number(m.id) === Number(item.id)
+                                    (m) => Number(m.id) === Number(item.id),
                                 )
                             ) {
                                 merged.push(item);
                             }
                         });
                         return merged;
-                    });
-
-                    setActiveTicket((current) => {
-                        if (current) return current;
-                        const latest = unclosed[0];
-                        setSelectedDepartment({
-                            id: latest.department_id,
-                            name:
-                                latest.department?.name ||
-                                latest.department_name ||
-                                "Ticket Support",
-                        });
-                        setView("ticket");
-                        setIsOpen(true);
-                        return latest;
                     });
                 }
             })
@@ -205,7 +179,11 @@ export default function AskAiSection() {
         const handleCreatorMessage = (payload) => {
             const incoming = payload?.comment;
             const ticketData = payload?.ticket;
-            if (!incoming || !ticketData?.id || ticketData.status === "closed") {
+            if (
+                !incoming ||
+                !ticketData?.id ||
+                ticketData.status === "closed"
+            ) {
                 return;
             }
 
@@ -239,7 +217,9 @@ export default function AskAiSection() {
         if (activeTicket?.id && activeTicket.status !== "closed") {
             ids.add(Number(activeTicket.id));
         }
-        return Array.from(ids).sort((a, b) => a - b).join(",");
+        return Array.from(ids)
+            .sort((a, b) => a - b)
+            .join(",");
     }, [openTickets, activeTicket?.id, activeTicket?.status]);
 
     useEffect(() => {
@@ -281,13 +261,11 @@ export default function AskAiSection() {
                     status: "closed",
                 };
 
-                // Remove from pending tickets immediately
                 upsertPendingTicket(updatedTicket);
 
-                // Update active chat if currently open without forcing popup open
                 if (Number(activeTicket?.id) === ticketId) {
                     setActiveTicket((prev) =>
-                        prev ? { ...prev, ...updatedTicket } : prev
+                        prev ? { ...prev, ...updatedTicket } : prev,
                     );
                 }
             };
@@ -299,10 +277,15 @@ export default function AskAiSection() {
         });
 
         return () => {
-            subscriptions.forEach(({ channel, handleCommented, handleClosed }) => {
-                channel.stopListening(".ai-ticket.commented", handleCommented);
-                channel.stopListening(".ai-ticket.closed", handleClosed);
-            });
+            subscriptions.forEach(
+                ({ channel, handleCommented, handleClosed }) => {
+                    channel.stopListening(
+                        ".ai-ticket.commented",
+                        handleCommented,
+                    );
+                    channel.stopListening(".ai-ticket.closed", handleClosed);
+                },
+            );
         };
     }, [
         trackedTicketsKey,
@@ -314,26 +297,7 @@ export default function AskAiSection() {
         upsertPendingTicket,
     ]);
 
-    const toggleOpen = () => {
-        setIsOpen((prev) => {
-            const next = !prev;
-            if (next && hasCreatorPending) {
-                setView("ticket");
-                if (!activeTicket || activeTicket.status === "closed") {
-                    const target = creatorPendingTickets[0];
-                    setSelectedDepartment({
-                        id: target.department_id,
-                        name:
-                            target.department?.name ||
-                            target.department_name ||
-                            "Ticket Support",
-                    });
-                    setActiveTicket(target);
-                }
-            }
-            return next;
-        });
-    };
+    const toggleOpen = () => setIsOpen((prev) => !prev);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -359,12 +323,11 @@ export default function AskAiSection() {
         return () =>
             window.removeEventListener(
                 "ai-ticket:open",
-                handleOpenTicketFromAlert
+                handleOpenTicketFromAlert,
             );
     }, [popupSpecificTicket]);
 
     const navigateTo = (nextView) => {
-        if (hasCreatorPending && nextView !== "ticket") return;
         setNavDirection("forward");
         setView(nextView);
     };
@@ -387,16 +350,12 @@ export default function AskAiSection() {
         }
 
         const remaining = pendingTickets.filter(
-            (t) => Number(t.id) !== Number(ticket.id)
+            (t) => Number(t.id) !== Number(ticket.id),
         );
         setPendingTickets(remaining);
 
-        const remainingCreatorTickets = remaining.filter((t) =>
-            isCreatorActionPending(t)
-        );
-
-        if (remainingCreatorTickets.length > 0) {
-            const nextTicket = remainingCreatorTickets[0];
+        if (remaining.length > 0) {
+            const nextTicket = remaining[0];
             setSelectedDepartment({
                 id: nextTicket.department_id,
                 name:
@@ -406,7 +365,6 @@ export default function AskAiSection() {
             });
             setActiveTicket(nextTicket);
         } else {
-            // Ticket is closed and no pending tickets remain -> reset and close popup
             setActiveTicket(null);
             setSelectedDepartment(null);
             setView("menu");
@@ -414,35 +372,16 @@ export default function AskAiSection() {
         }
     };
 
-    const canGoBack = useMemo(() => {
-        if (isLoadingTickets && !activeTicket) return false;
-        if (view === "menu") return false;
-        if (hasCreatorPending) {
-            return Boolean(activeTicket) && creatorPendingTickets.length > 1;
-        }
-        return true;
-    }, [
-        isLoadingTickets,
-        view,
-        hasCreatorPending,
-        activeTicket,
-        creatorPendingTickets.length,
-    ]);
+    const canGoBack = view !== "menu";
 
     const handleBack = () => {
         if (!canGoBack) return;
         setNavDirection("backward");
 
-        if (hasCreatorPending) {
-            setActiveTicket(null);
-            setSelectedDepartment(null);
-            return;
-        }
-
         if (activeTicket) {
             setActiveTicket(null);
             setSelectedDepartment(null);
-            setView("menu");
+            setView(openTickets.length > 1 ? "active-tickets" : "menu");
             return;
         }
 
@@ -454,10 +393,10 @@ export default function AskAiSection() {
     };
 
     const getHeaderTitle = () => {
-        if (isLoadingTickets && !activeTicket && view === "menu") {
-            return "Loading Assistant...";
-        }
         if (view === "cocd") return "Ask AI For Code of Conduct";
+        if (view === "active-tickets") {
+            return `Active Ticket Chats (${openTickets.length})`;
+        }
         if (view === "ticket") {
             if (activeTicket) {
                 return `${activeTicket.ticket_number || "Ticket"} - ${
@@ -474,12 +413,7 @@ export default function AskAiSection() {
         return "AI Assistant";
     };
 
-    const showInitialLoader =
-        isLoadingTickets && !activeTicket && view === "menu";
-
-    const viewKey = showInitialLoader
-        ? "loading-tickets"
-        : `${view}-${activeTicket?.id ?? selectedDepartment?.id ?? "root"}`;
+    const viewKey = `${view}-${activeTicket?.id ?? selectedDepartment?.id ?? "root"}`;
 
     return (
         <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end pointer-events-none">
@@ -525,6 +459,7 @@ export default function AskAiSection() {
                 }
             `}</style>
 
+            {/* Expanded AI Window */}
             <div
                 role="dialog"
                 aria-label={getHeaderTitle()}
@@ -542,6 +477,7 @@ export default function AskAiSection() {
                     }
                 `}
             >
+                {/* Header */}
                 <div className="bg-gradient-to-r from-indigo-600 to-purple-600 p-4 flex justify-between items-center text-white shrink-0">
                     <div className="flex items-center gap-2 min-w-0">
                         <div className="relative w-7 h-7 flex items-center justify-center shrink-0">
@@ -585,10 +521,11 @@ export default function AskAiSection() {
                     </button>
                 </div>
 
+                {/* Quick Switcher Bar when multiple active tickets are open */}
                 {view === "ticket" && openTickets.length > 1 && (
                     <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto shrink-0">
                         <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 shrink-0 mr-1">
-                            Pending ({openTickets.length}):
+                            Active ({openTickets.length}):
                         </span>
                         {openTickets.map((t) => {
                             const isCurrent =
@@ -612,6 +549,7 @@ export default function AskAiSection() {
                     </div>
                 )}
 
+                {/* Animated View Container */}
                 <div
                     key={viewKey}
                     className={`flex-1 flex flex-col min-h-0 ${
@@ -620,21 +558,8 @@ export default function AskAiSection() {
                             : "animate-slide-backward"
                     }`}
                 >
-                    {showInitialLoader && (
-                        <div className="flex-1 bg-slate-50 p-5 flex flex-col items-center justify-center gap-3 text-center">
-                            <span className="w-7 h-7 border-[3px] border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
-                            <div>
-                                <p className="text-xs font-semibold text-slate-700">
-                                    Checking your tickets...
-                                </p>
-                                <p className="text-[11px] text-slate-400 mt-0.5">
-                                    Please wait a moment
-                                </p>
-                            </div>
-                        </div>
-                    )}
-
-                    {!showInitialLoader && view === "menu" && !hasCreatorPending && (
+                    {/* VIEW 1: MAIN MENU */}
+                    {view === "menu" && (
                         <div className="p-5 flex-1 bg-slate-50 flex flex-col justify-center gap-3 overflow-y-auto">
                             <div className="mb-1">
                                 <p className="text-sm font-semibold text-slate-800">
@@ -645,17 +570,24 @@ export default function AskAiSection() {
                                 </p>
                             </div>
 
-                            {openTickets.length > 0 && (
+                            {/* Active Ticket Chats Card (Shown for both Creator & Support when open tickets exist) */}
+                            {!isLoadingTickets && openTickets.length > 0 && (
                                 <button
                                     type="button"
-                                    onClick={() =>
-                                        openPendingTicketChat(openTickets[0])
-                                    }
-                                    className="w-full text-left p-3.5 bg-amber-50 hover:bg-amber-100/80 border border-amber-200 rounded-xl shadow-xs transition-all duration-200 flex items-center justify-between group"
+                                    onClick={() => {
+                                        if (openTickets.length === 1) {
+                                            openPendingTicketChat(
+                                                openTickets[0],
+                                            );
+                                        } else {
+                                            navigateTo("active-tickets");
+                                        }
+                                    }}
+                                    className="w-full text-left p-4 bg-amber-50 hover:bg-amber-100/80 border border-amber-200 hover:border-amber-300 rounded-xl shadow-xs hover:shadow transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] flex items-center justify-between group"
                                 >
                                     <div className="flex items-center gap-3">
-                                        <div className="p-2 rounded-lg bg-amber-100 text-amber-700">
-                                            <Clock size={17} />
+                                        <div className="p-2.5 rounded-lg bg-amber-100 text-amber-700 transition-transform duration-200 group-hover:scale-105">
+                                            <Clock size={18} />
                                         </div>
                                         <div>
                                             <p className="text-sm font-semibold text-amber-900">
@@ -663,13 +595,14 @@ export default function AskAiSection() {
                                                 {openTickets.length})
                                             </p>
                                             <p className="text-xs text-amber-700">
-                                                Resume open support conversations
+                                                Resume open support
+                                                conversations
                                             </p>
                                         </div>
                                     </div>
                                     <ChevronRight
                                         size={18}
-                                        className="text-amber-600 group-hover:translate-x-1 transition-transform"
+                                        className="text-amber-600 group-hover:translate-x-1 transition-all duration-200"
                                     />
                                 </button>
                             )}
@@ -752,7 +685,51 @@ export default function AskAiSection() {
                         </div>
                     )}
 
-                    {!showInitialLoader && view === "cocd" && !hasCreatorPending && (
+                    {/* VIEW: ACTIVE TICKET CHATS LIST (When 2+ open tickets exist) */}
+                    {view === "active-tickets" && (
+                        <div className="p-4 flex-1 overflow-y-auto bg-slate-50 flex flex-col gap-2.5">
+                            <p className="text-xs font-medium text-slate-500 px-1">
+                                Select a conversation to resume:
+                            </p>
+
+                            {openTickets.map((ticket) => (
+                                <button
+                                    key={ticket.id || ticket.ticket_number}
+                                    type="button"
+                                    onClick={() =>
+                                        openPendingTicketChat(ticket)
+                                    }
+                                    className="w-full text-left p-3.5 bg-white hover:bg-amber-50/70 border border-slate-200 hover:border-amber-300 rounded-xl shadow-xs hover:shadow transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] flex items-center justify-between gap-2 group"
+                                >
+                                    <div className="min-w-0">
+                                        <div className="flex items-center gap-1.5">
+                                            <span className="text-[11px] font-bold text-indigo-600">
+                                                {ticket.ticket_number}
+                                            </span>
+                                            <span className="rounded-full bg-amber-50 border border-amber-200 px-1.5 py-0.2 text-[10px] font-semibold uppercase text-amber-700">
+                                                {ticket.status}
+                                            </span>
+                                        </div>
+                                        <p className="text-sm font-semibold text-slate-800 truncate mt-0.5">
+                                            {ticket.subject}
+                                        </p>
+                                        <p className="text-[11px] text-slate-500 truncate">
+                                            {ticket.department?.name ||
+                                                ticket.department_name ||
+                                                ticket.category}
+                                        </p>
+                                    </div>
+                                    <ChevronRight
+                                        size={16}
+                                        className="text-slate-400 group-hover:text-amber-600 group-hover:translate-x-1 transition-all shrink-0"
+                                    />
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
+                    {/* VIEW 2: ASK FOR COCD */}
+                    {view === "cocd" && (
                         <AskCocd
                             isOpen={isOpen}
                             messages={messages}
@@ -760,7 +737,8 @@ export default function AskAiSection() {
                         />
                     )}
 
-                    {!showInitialLoader && view === "ticket" && (
+                    {/* VIEW 3: SPECIFIC TICKET CHAT OR CREATE TICKET */}
+                    {view === "ticket" && (
                         <AskTicketCreation
                             activeTicket={activeTicket}
                             selectedDepartment={selectedDepartment}
@@ -774,14 +752,13 @@ export default function AskAiSection() {
                                 setNavDirection("backward");
                                 setActiveTicket(null);
                                 setSelectedDepartment(null);
-                                if (!hasCreatorPending) {
-                                    setView("menu");
-                                }
+                                setView("menu");
                             }}
                         />
                     )}
 
-                    {!showInitialLoader && view === "resignation" && !hasCreatorPending && (
+                    {/* VIEW 4: FILE RESIGNATION */}
+                    {view === "resignation" && (
                         <AskResignation
                             onBackToMenu={() => {
                                 setNavDirection("backward");
@@ -792,6 +769,7 @@ export default function AskAiSection() {
                 </div>
             </div>
 
+            {/* Floating Action Button (FAB) */}
             <button
                 type="button"
                 onClick={toggleOpen}
