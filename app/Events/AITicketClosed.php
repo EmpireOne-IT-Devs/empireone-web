@@ -31,11 +31,12 @@ class AITicketClosed implements ShouldBroadcastNow
     {
         return [
             'ticket' => [
-                'id'        => $this->ticket->id,
-                'status'    => $this->ticket->status,
-                'rating'    => $this->ticket->rating,
-                'feedback'  => $this->ticket->feedback,
-                'closed_at' => $this->ticket->closed_at?->toIso8601String(),
+                'id'           => $this->ticket->id,
+                'requester_id' => $this->ticket->requester_id,
+                'status'       => $this->ticket->status,
+                'rating'       => $this->ticket->rating,
+                'feedback'     => $this->ticket->feedback,
+                'closed_at'    => $this->ticket->closed_at?->toIso8601String(),
             ],
         ];
     }

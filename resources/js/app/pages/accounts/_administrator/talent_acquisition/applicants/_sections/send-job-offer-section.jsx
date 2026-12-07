@@ -12,6 +12,8 @@ import { send_job_offer_service } from "@/app/services/job-posting-service";
 import TextArea from "@/app/_components/textarea";
 import Select from "@/app/_components/select";
 import Checkbox from "@/app/_components/checkbox";
+import store from "@/app/store/store";
+import { get_app_data_thunk } from "@/app/redux/app-thunk";
 
 export default function SendJobOfferSection({ data }) {
     const [open, setOpen] = useState(false);
@@ -36,7 +38,7 @@ export default function SendJobOfferSection({ data }) {
                 label: item?.user?.name || '',
                 value: item.id,
             })) || [],
-        [data?.leaders]
+        [app_data?.leaders]
     );
     const {
         register,
@@ -77,6 +79,7 @@ export default function SendJobOfferSection({ data }) {
             setLoading(true);
             const jobId = getValues("job_posting_id") || data?.job_posting?.id;
             await dispatch(get_job_posting_by_id_thunk(jobId));
+            await store.dispatch(get_app_data_thunk());
             setOpen(true);
         } catch (error) {
             console.error("Failed to fetch job posting details:", error);

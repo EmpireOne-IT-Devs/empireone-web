@@ -17,51 +17,63 @@ class AITicketingController extends Controller
 
     public function ai_ticket_close(Request $request)
     {
-        $validated = $request->validate([
-            'ticket_id' => ['required', 'integer'],
-            'rating'    => ['required', 'integer', 'min:1', 'max:5'],
-            'feedback'  => ['nullable', 'string', 'max:2000'],
-        ]);
-
-        $ticket = AITicketing::findOrFail($validated['ticket_id']);
+        $ticket = AITicketing::findOrFail($request->input('ticket_id'));
         $user = Auth::user();
+        $isCreator = (int) $ticket->requester_id === (int) $user->id;
 
+        if (!$isCreator) {
+            $employee = $user->account_employee()->first();
+            $isDepartmentStaff = $employee
+                && (int) $employee->department_id === (int) $ticket->department_id;
 
-        if ((int) $ticket->requester_id !== (int) $user->id) {
-            return response()->json([
-                'message' => 'Only the ticket creator can close this ticket.',
-            ], 403);
+            if (!$isDepartmentStaff) {
+                return response()->json([
+                    'message' => 'You are not authorized to close this ticket.',
+                ], 403);
+            }
         }
 
+        $validated = $request->validate([
+            'ticket_id' => ['required', 'integer'],
+            'rating'    => [$isCreator ? 'required' : 'nullable', 'integer', 'min:1', 'max:5'],
+            'feedback'  => [$isCreator ? 'required' : 'nullable', 'string', 'max:2000'],
+        ]);
+
+        $table = $ticket->getTable();
+        $wasAlreadyClosed = $ticket->status === 'closed';
+
         $ticket->status = 'closed';
+
+      
+
         $logs = is_array($ticket->activity_logs)
             ? $ticket->activity_logs
             : (json_decode($ticket->activity_logs ?? '[]', true) ?: []);
 
         $logs[] = [
             'id'         => (string) Str::uuid(),
-            'actor_id'   => $user?->id,
-            'actor_name' => $user?->name,
-            'action'     => 'closed',
+            'actor_id'   => $user->id,
+            'actor_name' => $user->name,
+            'action'     => $wasAlreadyClosed && $isCreator ? 'rated' : 'closed',
             'changes'    => [
                 'status'   => 'closed',
-                'rating'   => (int) $validated['rating'],
-                'feedback' => $validated['feedback'] ?? null,
+                'rating'   => $isCreator ? (int) $validated['rating'] : $ticket->rating,
+                'feedback' => $isCreator ? trim($validated['feedback']) : $ticket->feedback,
             ],
             'created_at' => now()->toIso8601String(),
         ];
 
-        $ticket->feedback = $validated['feedback'];
-        $ticket->rating = $validated['rating'];
         $ticket->activity_logs = $logs;
         $ticket->save();
 
         broadcast(new AITicketClosed($ticket))->toOthers();
 
         return response()->json([
-            'message' => 'Ticket closed successfully.',
+            'message' => $isCreator
+                ? 'Feedback submitted and ticket closed.'
+                : 'Ticket closed. Waiting for creator rating.',
             'data'    => $ticket,
-        ], 200);
+        ]);
     }
     public function show($id)
     {

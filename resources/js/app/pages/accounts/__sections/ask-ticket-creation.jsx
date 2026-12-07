@@ -5,7 +5,6 @@ import {
     get_ai_ticket_service,
 } from "@/app/services/ai-service";
 import { usePage } from "@inertiajs/react";
-import axios from "axios";
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import {
     FiChevronRight as ChevronRight,
@@ -159,12 +158,11 @@ export default function AskTicketCreation({
     onTicketCreated = null,
     onSendMessage = null,
     onCloseTicket = null,
-    onPendingTicketChange = null,
 }) {
     const { auth } = usePage().props;
-    const currentUserId = auth?.user?.id;
-
     const { data } = useSelector((store) => store.app);
+    const currentUserId = auth?.user?.id ?? data?.user?.id;
+
     const departments = data?.departments || [];
     const locations = data?.locations || [];
 
@@ -181,15 +179,17 @@ export default function AskTicketCreation({
 
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    // Ticket chat state (populated either after creation or when opened from notification)
+    // Ticket chat state
     const [createdTicket, setCreatedTicket] = useState(activeTicket);
     const [chatMessages, setChatMessages] = useState([]);
+    const [isLoadingMessages, setIsLoadingMessages] = useState(false);
     const [chatInput, setChatInput] = useState("");
     const [isSendingChat, setIsSendingChat] = useState(false);
     const chatEndRef = useRef(null);
+    const lastHydratedIdRef = useRef(null);
 
     // Close ticket, star rating & feedback state
-    const [showFeedback, setShowFeedback] = useState(false);
+    const [showClosePanel, setShowClosePanel] = useState(false);
     const [rating, setRating] = useState(0);
     const [hoverRating, setHoverRating] = useState(0);
     const [feedback, setFeedback] = useState("");
@@ -202,8 +202,8 @@ export default function AskTicketCreation({
 
     const isClosed = createdTicket?.status === "closed";
 
-    // Creator has a pending ticket until it is closed
-    const hasPendingTicket = Boolean(createdTicket) && !isClosed && isCreator;
+    // Creator must both close the ticket and submit their star rating & feedback
+    const hasPendingTicket = Boolean(createdTicket) && isCreator && !isClosed;
 
     const availableSites = selectedLocation?.sites || [];
 
@@ -217,182 +217,58 @@ export default function AskTicketCreation({
     const currentStepIndex = stepsOrder.indexOf(step);
     const totalSteps = stepsOrder.length;
 
-    const resetFeedbackState = () => {
-        setShowFeedback(false);
+    const resetClosePanelState = () => {
+        setShowClosePanel(false);
         setRating(0);
         setHoverRating(0);
         setFeedback("");
     };
 
-    // Notify parent wrapper (e.g. AskAiSection) when a pending ticket locks navigation
+    // Hydrate chat whenever an external ticket is opened
     useEffect(() => {
-        if (typeof onPendingTicketChange === "function") {
-            onPendingTicketChange(hasPendingTicket);
+        if (!activeTicket) {
+            lastHydratedIdRef.current = null;
+            return;
         }
-    }, [hasPendingTicket, onPendingTicketChange]);
-
-    // Check if the current user already has an unclosed pending ticket on mount
-    useEffect(() => {
-        if (activeTicket || createdTicket || !currentUserId) return;
 
         let isMounted = true;
-
-        axios
-            .get("/api/ai/ai_ticket", {
-                params: {
-                    requester_id: currentUserId,
-                    per_page: 10,
-                },
-            })
-            .then((res) => {
-                if (!isMounted) return;
-
-                const list =
-                    res?.data?.data?.data ??
-                    res?.data?.data ??
-                    (Array.isArray(res?.data) ? res.data : []);
-
-                if (!Array.isArray(list)) return;
-
-                const pending = list.find(
-                    (t) =>
-                        Number(t.requester_id) === Number(currentUserId) &&
-                        t.status !== "closed",
-                );
-
-                if (!pending) return;
-
-                if (!selectedDepartment && pending.department) {
-                    setSelectedDepartment(pending.department);
-                } else if (!selectedDepartment && pending.department_id) {
-                    const matchedDept = departments.find(
-                        (d) => Number(d.id) === Number(pending.department_id),
-                    );
-                    if (matchedDept) setSelectedDepartment(matchedDept);
-                }
-
-                setCreatedTicket(pending);
-                setChatMessages([
-                    {
-                        id: `init-${pending.id}`,
-                        sender: "user",
-                        text: pending.description || pending.subject,
-                        attachments: Array.isArray(pending.attachments)
-                            ? pending.attachments
-                            : [],
-                        time: formatTime(pending.created_at),
-                    },
-                ]);
-
-                if (pending.id) {
-                    get_ai_ticket_service(pending.id)
-                        .then((detailRes) => {
-                            if (!isMounted) return;
-                            const full =
-                                detailRes?.data?.data ?? detailRes?.data;
-                            if (!full) return;
-
-                            setCreatedTicket((prev) => ({
-                                ...prev,
-                                ...full,
-                                department_name:
-                                    full.department?.name ||
-                                    prev?.department_name,
-                            }));
-
-                            const existingComments = Array.isArray(
-                                full.comments,
-                            )
-                                ? full.comments.map((c, idx) => {
-                                      const fromMe =
-                                          Number(c.user_id) ===
-                                          Number(currentUserId);
-                                      return {
-                                          id: c.id || `c-${idx}`,
-                                          sender: fromMe ? "user" : "other",
-                                          senderName: fromMe
-                                              ? undefined
-                                              : c.user_name ||
-                                                c.sender_name ||
-                                                "Support",
-                                          text: c.comment || c.message,
-                                          time: formatTime(c.created_at),
-                                      };
-                                  })
-                                : [];
-
-                            setChatMessages([
-                                {
-                                    id: `init-${full.id}`,
-                                    sender: "user",
-                                    text:
-                                        full.description ||
-                                        pending.description ||
-                                        full.subject,
-                                    attachments: Array.isArray(full.attachments)
-                                        ? full.attachments
-                                        : [],
-                                    time: formatTime(full.created_at),
-                                },
-                                ...existingComments,
-                            ]);
-                        })
-                        .catch(() => {});
-                }
-            })
-            .catch(() => {
-                // Ignore if listing endpoint is unavailable
-            });
-
-        return () => {
-            isMounted = false;
-        };
-    }, [
-        activeTicket,
-        createdTicket,
-        currentUserId,
-        departments,
-        selectedDepartment,
-        setSelectedDepartment,
-    ]);
-
-    // Hydrate chat whenever an external ticket is opened from an alert click
-    useEffect(() => {
-        if (!activeTicket) return;
-
         const isSelf =
             Boolean(currentUserId) &&
             Boolean(activeTicket.requester_id) &&
             Number(activeTicket.requester_id) === Number(currentUserId);
 
         setCreatedTicket(activeTicket);
-        resetFeedbackState();
+        resetClosePanelState();
 
         if (activeTicket.rating) {
             setRating(Number(activeTicket.rating));
             setFeedback(activeTicket.feedback || "");
-        } else if (activeTicket.status === "closed" && isSelf) {
-            setShowFeedback(true);
         }
 
-        // Only reset and re-fetch messages when switching to a different ticket ID
-        if (Number(createdTicket?.id) !== Number(activeTicket.id)) {
+        const isNewTicketMount =
+            lastHydratedIdRef.current !== (activeTicket.id ?? "draft");
+
+        if (isNewTicketMount) {
+            lastHydratedIdRef.current = activeTicket.id ?? "draft";
             setChatMessages([
                 {
-                    id: `init-${activeTicket.id}`,
+                    id: `init-${activeTicket.id ?? "draft"}`,
                     sender: isSelf ? "user" : "other",
                     senderName: isSelf
                         ? undefined
                         : activeTicket.requester_name || "Employee",
-                    text: activeTicket.description || activeTicket.subject,
+                    text:
+                        activeTicket.description || activeTicket.subject || "",
                     time: formatTime(activeTicket.created_at),
                 },
             ]);
         }
 
         if (activeTicket.id) {
+            setIsLoadingMessages(true);
             get_ai_ticket_service(activeTicket.id)
                 .then((res) => {
+                    if (!isMounted) return;
                     const full = res?.data?.data ?? res?.data;
                     if (!full) return;
 
@@ -413,9 +289,6 @@ export default function AskTicketCreation({
                     if (full.rating) {
                         setRating(Number(full.rating));
                         setFeedback(full.feedback || "");
-                        setShowFeedback(false);
-                    } else if (full.status === "closed" && fullIsCreator) {
-                        setShowFeedback(true);
                     }
 
                     const existingComments = Array.isArray(full.comments)
@@ -458,15 +331,24 @@ export default function AskTicketCreation({
                         ...existingComments,
                     ]);
                 })
-                .catch(() => {});
+                .catch(() => {})
+                .finally(() => {
+                    if (isMounted) {
+                        setIsLoadingMessages(false);
+                    }
+                });
         }
+
+        return () => {
+            isMounted = false;
+        };
     }, [activeTicket, currentUserId, selectedDepartment?.name]);
 
     useEffect(() => {
         if (createdTicket) {
             chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
         }
-    }, [createdTicket, chatMessages, showFeedback]);
+    }, [createdTicket, chatMessages, isLoadingMessages, showClosePanel]);
 
     // Subscribe to real-time ticket replies & status changes on private-ticket.{id}
     useEffect(() => {
@@ -475,7 +357,7 @@ export default function AskTicketCreation({
         const channelName = `ticket.${createdTicket.id}`;
         const channel = window.Echo.private(channelName);
 
-        channel.listen(".ai-ticket.commented", (payload) => {
+        const handleCommented = (payload) => {
             const incoming = payload?.comment || payload;
             const messageText = incoming?.message || incoming?.comment;
             if (!messageText) return;
@@ -506,22 +388,48 @@ export default function AskTicketCreation({
                     },
                 ];
             });
-        });
+        };
 
-        channel.listen(".ai-ticket.closed", (payload) => {
+        const handleClosed = (payload) => {
             const updated = payload?.ticket || payload;
             setCreatedTicket((prev) =>
                 prev ? { ...prev, ...updated, status: "closed" } : prev,
             );
-            if (isCreator && !updated?.rating) {
-                setShowFeedback(true);
-            }
-        });
+            setShowClosePanel(false);
+
+            setChatMessages((prev) => {
+                const sysId = `closed-broadcast-${createdTicket.id}`;
+                if (prev.some((m) => m.id === sysId)) return prev;
+                return [
+                    ...prev,
+                    {
+                        id: sysId,
+                        sender: "other",
+                        senderName:
+                            createdTicket.department?.name ||
+                            createdTicket.department_name ||
+                            "Support",
+                        text: "This ticket has been marked as closed.",
+                        time: formatTime(updated?.closed_at),
+                    },
+                ];
+            });
+        };
+
+        channel.listen(".ai-ticket.commented", handleCommented);
+        channel.listen(".ai-ticket.closed", handleClosed);
 
         return () => {
-            window.Echo.leave(channelName);
+            channel.stopListening(".ai-ticket.commented", handleCommented);
+            channel.stopListening(".ai-ticket.closed", handleClosed);
         };
-    }, [createdTicket?.id, currentUserId, isCreator]);
+    }, [
+        createdTicket?.id,
+        createdTicket?.department?.name,
+        createdTicket?.department_name,
+        currentUserId,
+        isCreator,
+    ]);
 
     const goToStep = (nextStep, direction = "forward") => {
         setStepDirection(direction);
@@ -635,7 +543,7 @@ export default function AskTicketCreation({
             };
 
             const nowLabel = formatTime(savedTicket.created_at);
-            resetFeedbackState();
+            resetClosePanelState();
             setChatMessages([
                 {
                     id: "init-user",
@@ -648,7 +556,7 @@ export default function AskTicketCreation({
                     id: "init-system",
                     sender: "other",
                     senderName: selectedDepartment.name,
-                    text: `Ticket ${ticketSummary.ticket_number} has been created and routed to ${selectedDepartment.name}. Closing this ticket with a rating and feedback is required once resolved.`,
+                    text: `Ticket ${ticketSummary.ticket_number} has been created and routed to ${selectedDepartment.name}. Reply below if you have additional details.`,
                     time: nowLabel,
                 },
             ]);
@@ -676,6 +584,7 @@ export default function AskTicketCreation({
             sender: "user",
             text,
             time: formatTime(),
+            status: "sending",
         };
 
         setChatMessages((prev) => [...prev, newMsg]);
@@ -685,6 +594,11 @@ export default function AskTicketCreation({
         try {
             if (typeof onSendMessage === "function") {
                 await onSendMessage(createdTicket, text);
+                setChatMessages((prev) =>
+                    prev.map((m) =>
+                        m.id === tempId ? { ...m, status: "sent" } : m,
+                    ),
+                );
             } else if (createdTicket?.id) {
                 const res = await ai_ticket_message_service({
                     ticket_id: createdTicket.id,
@@ -692,55 +606,57 @@ export default function AskTicketCreation({
                 });
                 const savedComment = res?.data?.data;
 
-                if (savedComment?.id) {
-                    setChatMessages((prev) =>
-                        prev.map((m) =>
-                            m.id === tempId ? { ...m, id: savedComment.id } : m,
-                        ),
-                    );
-                }
+                setChatMessages((prev) =>
+                    prev.map((m) =>
+                        m.id === tempId
+                            ? {
+                                  ...m,
+                                  id: savedComment?.id || tempId,
+                                  status: "sent",
+                              }
+                            : m,
+                    ),
+                );
             }
         } catch (error) {
             console.error("Failed to send ticket message:", error);
+            setChatMessages((prev) =>
+                prev.map((m) =>
+                    m.id === tempId ? { ...m, status: "failed" } : m,
+                ),
+            );
         } finally {
             setIsSendingChat(false);
         }
     };
 
-    const isCloseFormComplete = Boolean(rating) && Boolean(feedback.trim());
+    const isCreatorCloseValid = Boolean(rating) && Boolean(feedback.trim());
 
-    const handleSubmitCloseFeedback = async () => {
-        if (
-            !isCreator ||
-            !isCloseFormComplete ||
-            isClosingTicket ||
-            !createdTicket
-        ) {
-            return;
-        }
+    // Handles both:
+    // 1. Creator closing with mandatory stars + feedback (or rating an agent-closed ticket)
+    // 2. Support agent closing the ticket directly without stars/feedback
+    const handleConfirmClose = async () => {
+        if (isClosingTicket || !createdTicket) return;
+        if (isCreator && !isCreatorCloseValid) return;
 
         setIsClosingTicket(true);
         const trimmedFeedback = feedback.trim();
+        const payload = isCreator ? { rating, feedback: trimmedFeedback } : {};
 
         try {
             if (typeof onCloseTicket === "function") {
-                await onCloseTicket(createdTicket, {
-                    rating,
-                    feedback: trimmedFeedback,
-                });
+                await onCloseTicket(createdTicket, payload);
             } else if (createdTicket.id) {
                 await get_ai_ticket_close_service({
                     ticket_id: createdTicket.id,
-                    rating,
-                    feedback: trimmedFeedback,
+                    ...payload,
                 });
             }
 
             setCreatedTicket((prev) => ({
                 ...prev,
                 status: "closed",
-                rating,
-                feedback: trimmedFeedback,
+                ...(isCreator ? { rating, feedback: trimmedFeedback } : {}),
             }));
 
             setChatMessages((prev) => [
@@ -748,12 +664,14 @@ export default function AskTicketCreation({
                 {
                     id: `closed-${Date.now()}`,
                     sender: "user",
-                    text: `Closed ticket • Rated ${rating}/5 stars: "${trimmedFeedback}"`,
+                    text: isCreator
+                        ? `Closed ticket • Rated ${rating}/5 stars: "${trimmedFeedback}"`
+                        : "Closed this ticket.",
                     time: formatTime(),
                 },
             ]);
 
-            setShowFeedback(false);
+            setShowClosePanel(false);
         } catch (error) {
             console.error("Failed to close ticket:", error);
         } finally {
@@ -761,9 +679,11 @@ export default function AskTicketCreation({
         }
     };
 
-    // TICKET CHAT VIEW (Active when ticket was just created OR opened from notification click)
+    // TICKET CHAT VIEW
     if (createdTicket) {
         const activeStars = hoverRating || rating;
+        const needsCreatorRating =
+            isCreator && isClosed && !createdTicket.rating;
 
         return (
             <div className="flex-1 flex flex-col min-h-0 bg-slate-50 animate-step-forward">
@@ -800,24 +720,25 @@ export default function AskTicketCreation({
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
-                        {isCreator && !isClosed && !showFeedback && (
+                        {/* Both creator and support agent see Close Ticket while open */}
+                        {!isClosed && !showClosePanel && (
                             <button
                                 type="button"
-                                onClick={() => setShowFeedback(true)}
-                                className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-100 hover:text-rose-700 active:scale-95 transition-all"
+                                disabled={isLoadingMessages}
+                                onClick={() => setShowClosePanel(true)}
+                                className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-100 hover:text-rose-700 active:scale-95 disabled:opacity-50 transition-all"
                             >
                                 Close Ticket
                             </button>
                         )}
 
-                        {/* Hide Menu button whenever creator has an open/pending ticket */}
                         {!hasPendingTicket && (
                             <button
                                 type="button"
                                 onClick={() => {
                                     setCreatedTicket(null);
                                     setChatMessages([]);
-                                    resetFeedbackState();
+                                    resetClosePanelState();
                                     onBackToMenu();
                                 }}
                                 className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-800 transition-colors"
@@ -828,17 +749,17 @@ export default function AskTicketCreation({
                     </div>
                 </div>
 
-                {/* Mandatory Close Notice Banner for Pending Creator Ticket */}
-                {hasPendingTicket && !showFeedback && (
+                {/* Mandatory Banner for Creator until Closed & Rated */}
+                {hasPendingTicket && !showClosePanel && (
                     <div className="px-3.5 py-2 bg-amber-50 border-b border-amber-200 flex items-center gap-2 text-[11px] text-amber-800 shrink-0">
                         <AlertCircle
                             size={13}
                             className="text-amber-600 shrink-0"
                         />
                         <span>
-                            Pending ticket: please click{" "}
-                            <strong>Close Ticket</strong> and submit your rating
-                            &amp; feedback once resolved.
+                            {needsCreatorRating
+                                ? "This ticket was closed. Please submit your star rating & feedback."
+                                : "Pending ticket: close with a star rating & feedback once resolved."}
                         </span>
                     </div>
                 )}
@@ -877,7 +798,11 @@ export default function AskTicketCreation({
                                 )}
 
                                 <div
-                                    className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-xs ${
+                                    className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-xs transition-opacity ${
+                                        msg.status === "sending"
+                                            ? "opacity-75"
+                                            : "opacity-100"
+                                    } ${
                                         isUser
                                             ? "bg-indigo-600 text-white rounded-br-sm"
                                             : "bg-white text-slate-700 border border-slate-200 rounded-bl-sm"
@@ -934,30 +859,66 @@ export default function AskTicketCreation({
                                     )}
                                 </div>
 
-                                <span className="text-[10px] text-slate-400 mt-1 px-1">
-                                    {msg.time}
-                                </span>
+                                <div className="flex items-center gap-1.5 mt-1 px-1 text-[10px]">
+                                    <span className="text-slate-400">
+                                        {msg.time}
+                                    </span>
+                                    {msg.status === "sending" && (
+                                        <span className="text-indigo-500 font-medium">
+                                            • Sending...
+                                        </span>
+                                    )}
+                                    {msg.status === "failed" && (
+                                        <span className="text-rose-500 font-medium">
+                                            • Failed to send
+                                        </span>
+                                    )}
+                                </div>
                             </div>
                         );
                     })}
 
-                    {/* Mandatory Stars & Feedback Panel (Only visible to the ticket creator) */}
-                    {isCreator && showFeedback && (
+                    {/* Chat History Loading Skeleton */}
+                    {isLoadingMessages && (
+                        <div className="space-y-2.5 pt-1 animate-pulse">
+                            <div className="flex flex-col items-start gap-1">
+                                <div className="h-2.5 w-16 rounded bg-slate-200" />
+                                <div className="h-10 w-3/4 rounded-2xl rounded-bl-sm bg-slate-200/80" />
+                            </div>
+                            <div className="flex flex-col items-end gap-1">
+                                <div className="h-9 w-2/3 rounded-2xl rounded-br-sm bg-indigo-200/70" />
+                            </div>
+                            <div className="flex items-center justify-center gap-1.5 pt-1 text-[11px] text-slate-400">
+                                <span className="w-3 h-3 border-2 border-slate-300 border-t-indigo-600 rounded-full animate-spin" />
+                                <span>Loading conversation...</span>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* CLOSE PANEL:
+                        - Creator sees 1-5 Stars + Feedback
+                        - Support Agent sees simple Close confirmation */}
+                    {showClosePanel && (
                         <div className="rounded-2xl bg-white border border-indigo-200 p-3.5 shadow-md space-y-3 animate-fade-up">
                             <div className="flex items-start justify-between gap-2">
                                 <div>
                                     <p className="text-xs font-semibold text-slate-800">
-                                        Rate &amp; Close Ticket *
+                                        {isCreator
+                                            ? needsCreatorRating
+                                                ? "Rate Your Support Experience *"
+                                                : "Rate & Close Ticket *"
+                                            : "Close This Ticket?"}
                                     </p>
                                     <p className="text-[11px] text-slate-500">
-                                        Star rating and feedback are required to
-                                        close this ticket.
+                                        {isCreator
+                                            ? "Star rating and feedback are required."
+                                            : "The ticket creator will be prompted to rate and leave feedback."}
                                     </p>
                                 </div>
-                                {!isClosed && (
+                                {!needsCreatorRating && (
                                     <button
                                         type="button"
-                                        onClick={() => setShowFeedback(false)}
+                                        onClick={() => setShowClosePanel(false)}
                                         aria-label="Back to chat"
                                         className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
                                     >
@@ -966,80 +927,100 @@ export default function AskTicketCreation({
                                 )}
                             </div>
 
-                            {/* 5 Interactive Stars (Required) */}
-                            <div className="flex flex-col items-center gap-1 py-1">
-                                <div className="flex items-center gap-1.5">
-                                    {[1, 2, 3, 4, 5].map((starValue) => {
-                                        const filled = starValue <= activeStars;
-                                        return (
-                                            <button
-                                                key={starValue}
-                                                type="button"
-                                                onClick={() =>
-                                                    setRating(starValue)
-                                                }
-                                                onMouseEnter={() =>
-                                                    setHoverRating(starValue)
-                                                }
-                                                onMouseLeave={() =>
-                                                    setHoverRating(0)
-                                                }
-                                                aria-label={`Rate ${starValue} out of 5 stars`}
-                                                className="p-1 transition-transform duration-150 hover:scale-125 active:scale-95 focus:outline-none"
-                                            >
-                                                <Star
-                                                    size={24}
-                                                    fill={
-                                                        filled
-                                                            ? "#f59e0b"
-                                                            : "none"
-                                                    }
-                                                    color={
-                                                        filled
-                                                            ? "#f59e0b"
-                                                            : "#cbd5e1"
-                                                    }
-                                                />
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                                <span className="h-4 text-[11px] font-medium text-amber-600">
-                                    {activeStars
-                                        ? RATING_LABELS[activeStars]
-                                        : "Select a star rating *"}
-                                </span>
-                            </div>
+                            {/* Stars & Feedback shown ONLY to the Creator */}
+                            {isCreator && (
+                                <>
+                                    <div className="flex flex-col items-center gap-1 py-1">
+                                        <div className="flex items-center gap-1.5">
+                                            {[1, 2, 3, 4, 5].map(
+                                                (starValue) => {
+                                                    const filled =
+                                                        starValue <=
+                                                        activeStars;
+                                                    return (
+                                                        <button
+                                                            key={starValue}
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setRating(
+                                                                    starValue,
+                                                                )
+                                                            }
+                                                            onMouseEnter={() =>
+                                                                setHoverRating(
+                                                                    starValue,
+                                                                )
+                                                            }
+                                                            onMouseLeave={() =>
+                                                                setHoverRating(
+                                                                    0,
+                                                                )
+                                                            }
+                                                            aria-label={`Rate ${starValue} out of 5 stars`}
+                                                            className="p-1 transition-transform duration-150 hover:scale-125 active:scale-95 focus:outline-none"
+                                                        >
+                                                            <Star
+                                                                size={24}
+                                                                fill={
+                                                                    filled
+                                                                        ? "#f59e0b"
+                                                                        : "none"
+                                                                }
+                                                                color={
+                                                                    filled
+                                                                        ? "#f59e0b"
+                                                                        : "#cbd5e1"
+                                                                }
+                                                            />
+                                                        </button>
+                                                    );
+                                                },
+                                            )}
+                                        </div>
+                                        <span className="h-4 text-[11px] font-medium text-amber-600">
+                                            {activeStars
+                                                ? RATING_LABELS[activeStars]
+                                                : "Select a star rating *"}
+                                        </span>
+                                    </div>
 
-                            {/* Mandatory Feedback Input */}
-                            <div>
-                                <textarea
-                                    rows={3}
-                                    required
-                                    value={feedback}
-                                    onChange={(e) =>
-                                        setFeedback(e.target.value)
-                                    }
-                                    placeholder="Share your feedback (required)..."
-                                    className="w-full resize-none bg-slate-50 border border-slate-200 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none transition-all"
-                                />
-                            </div>
+                                    <textarea
+                                        rows={3}
+                                        required
+                                        value={feedback}
+                                        onChange={(e) =>
+                                            setFeedback(e.target.value)
+                                        }
+                                        placeholder="Share your feedback (required)..."
+                                        className="w-full resize-none bg-slate-50 border border-slate-200 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none transition-all"
+                                    />
+                                </>
+                            )}
 
                             <button
                                 type="button"
                                 disabled={
-                                    !isCloseFormComplete || isClosingTicket
+                                    (isCreator && !isCreatorCloseValid) ||
+                                    isClosingTicket
                                 }
-                                onClick={handleSubmitCloseFeedback}
+                                onClick={handleConfirmClose}
                                 className="w-full py-2 rounded-xl text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700 active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none transition-all shadow-sm flex items-center justify-center gap-1.5"
                             >
                                 {isClosingTicket ? (
                                     <>
                                         <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                                        Closing Ticket...
+                                        {needsCreatorRating
+                                            ? "Submitting Feedback..."
+                                            : "Closing Ticket..."}
                                     </>
+                                ) : isCreator ? (
+                                    needsCreatorRating ? (
+                                        "Submit Feedback"
+                                    ) : (
+                                        "Submit Feedback & Close Ticket"
+                                    )
                                 ) : (
-                                    "Submit Feedback & Close Ticket"
+                                    "Confirm Close Ticket"
                                 )}
                             </button>
                         </div>
@@ -1079,39 +1060,45 @@ export default function AskTicketCreation({
                                         ({createdTicket.rating}/5)
                                     </span>
                                 </div>
-                            ) : (
-                                isCreator &&
-                                !showFeedback && (
+                            ) : isCreator ? (
+                                !showClosePanel && (
                                     <button
                                         type="button"
-                                        onClick={() => setShowFeedback(true)}
+                                        onClick={() => setShowClosePanel(true)}
                                         className="text-[11px] font-medium text-indigo-600 hover:underline"
                                     >
-                                        Leave a rating
+                                        Rate &amp; submit feedback
                                     </button>
                                 )
+                            ) : (
+                                <p className="text-[10px] text-slate-400">
+                                    Awaiting requester rating
+                                </p>
                             )}
                         </div>
 
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setCreatedTicket(null);
-                                setChatMessages([]);
-                                resetFeedbackState();
-                                onBackToMenu();
-                            }}
-                            className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-indigo-700 active:scale-95 transition-all"
-                        >
-                            Back to Menu
-                        </button>
+                        {!hasPendingTicket && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setCreatedTicket(null);
+                                    setChatMessages([]);
+                                    resetClosePanelState();
+                                    onBackToMenu();
+                                }}
+                                className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-indigo-700 active:scale-95 transition-all"
+                            >
+                                Back to Menu
+                            </button>
+                        )}
                     </div>
                 ) : (
-                    !showFeedback && (
+                    !showClosePanel && (
                         <div className="p-2.5 bg-white border-t border-slate-200 flex items-end gap-2 shrink-0">
                             <textarea
                                 rows={1}
                                 autoFocus
+                                disabled={isLoadingMessages}
                                 value={chatInput}
                                 onChange={(e) => setChatInput(e.target.value)}
                                 onKeyDown={(e) => {
@@ -1120,17 +1107,29 @@ export default function AskTicketCreation({
                                         handleSendChatMessage();
                                     }
                                 }}
-                                placeholder="Reply to this ticket..."
-                                className="flex-1 max-h-24 resize-none bg-slate-50 border border-slate-200 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none transition-all"
+                                placeholder={
+                                    isLoadingMessages
+                                        ? "Loading conversation..."
+                                        : "Reply to this ticket..."
+                                }
+                                className="flex-1 max-h-24 resize-none bg-slate-50 border border-slate-200 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-200 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none disabled:opacity-60 transition-all"
                             />
                             <button
                                 type="button"
-                                disabled={!chatInput.trim() || isSendingChat}
+                                disabled={
+                                    !chatInput.trim() ||
+                                    isSendingChat ||
+                                    isLoadingMessages
+                                }
                                 onClick={handleSendChatMessage}
                                 aria-label="Send message"
-                                className="p-2.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 active:scale-95 disabled:opacity-40 disabled:pointer-events-none transition-all shrink-0"
+                                className="p-2.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 active:scale-95 disabled:opacity-40 disabled:pointer-events-none transition-all shrink-0 flex items-center justify-center"
                             >
-                                <Send size={14} />
+                                {isSendingChat ? (
+                                    <span className="w-3.5 h-3.5 border-2 border-white/35 border-t-white rounded-full animate-spin" />
+                                ) : (
+                                    <Send size={14} />
+                                )}
                             </button>
                         </div>
                     )
@@ -1160,7 +1159,7 @@ export default function AskTicketCreation({
                             onClick={() => {
                                 setCreatedTicket(null);
                                 setChatMessages([]);
-                                resetFeedbackState();
+                                resetClosePanelState();
                                 resetForm();
                                 setSelectedDepartment(dept);
                             }}
@@ -1480,7 +1479,6 @@ export default function AskTicketCreation({
                             Attachments & Review
                         </p>
 
-                        {/* Quick Summary */}
                         <div className="bg-white border border-slate-200 rounded-xl p-3 text-xs space-y-1 text-slate-600 shadow-sm">
                             <p>
                                 <span className="font-semibold text-slate-800">
@@ -1502,7 +1500,6 @@ export default function AskTicketCreation({
                             </p>
                         </div>
 
-                        {/* File Upload (Optional) */}
                         <div>
                             <label className="w-full border-2 border-dashed border-slate-300 hover:border-indigo-400 hover:bg-indigo-50/30 bg-white rounded-xl p-4 flex flex-col items-center justify-center gap-1 cursor-pointer transition-all duration-200 group">
                                 <Paperclip
