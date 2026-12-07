@@ -367,22 +367,28 @@ export default function AskTicketCreation({
 
         setCreatedTicket(activeTicket);
         resetFeedbackState();
+
         if (activeTicket.rating) {
             setRating(Number(activeTicket.rating));
             setFeedback(activeTicket.feedback || "");
+        } else if (activeTicket.status === "closed" && isSelf) {
+            setShowFeedback(true);
         }
 
-        setChatMessages([
-            {
-                id: `init-${activeTicket.id}`,
-                sender: isSelf ? "user" : "other",
-                senderName: isSelf
-                    ? undefined
-                    : activeTicket.requester_name || "Employee",
-                text: activeTicket.description || activeTicket.subject,
-                time: formatTime(activeTicket.created_at),
-            },
-        ]);
+        // Only reset and re-fetch messages when switching to a different ticket ID
+        if (Number(createdTicket?.id) !== Number(activeTicket.id)) {
+            setChatMessages([
+                {
+                    id: `init-${activeTicket.id}`,
+                    sender: isSelf ? "user" : "other",
+                    senderName: isSelf
+                        ? undefined
+                        : activeTicket.requester_name || "Employee",
+                    text: activeTicket.description || activeTicket.subject,
+                    time: formatTime(activeTicket.created_at),
+                },
+            ]);
+        }
 
         if (activeTicket.id) {
             get_ai_ticket_service(activeTicket.id)
@@ -407,6 +413,7 @@ export default function AskTicketCreation({
                     if (full.rating) {
                         setRating(Number(full.rating));
                         setFeedback(full.feedback || "");
+                        setShowFeedback(false);
                     } else if (full.status === "closed" && fullIsCreator) {
                         setShowFeedback(true);
                     }
@@ -451,9 +458,7 @@ export default function AskTicketCreation({
                         ...existingComments,
                     ]);
                 })
-                .catch(() => {
-                    // Keep initial seeded message if fetch fails
-                });
+                .catch(() => {});
         }
     }, [activeTicket, currentUserId, selectedDepartment?.name]);
 
