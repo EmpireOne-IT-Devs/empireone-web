@@ -16,6 +16,10 @@ export default function ApplicantTableSection({loading}) {
     console.log("applicants", applicants?.data);
 
     const columns = [
+         {
+            header: "ID",
+            accessor: "id",
+        },
         {
             header: "Applicant Name",
             accessor: "name",
@@ -53,6 +57,7 @@ export default function ApplicantTableSection({loading}) {
     console.log("evaluations", applicants?.data);
 
     const tableData = applicants?.data?.map((res) => ({
+        id:res.id,
         name: <div className="flex gap-1">
             {
                 res?.applicant?.account_employee?.employee_id && <FcApproval className="text-xl" />

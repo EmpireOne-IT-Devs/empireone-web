@@ -7,6 +7,7 @@ import SidebarSection from "./__sections/sidebar-section";
 import AskAiSection from "./__sections/ask-ai-section";
 import LoadingPage from "@/app/_components/loading-page";
 import { setLoading } from "@/app/redux/app-slice";
+import AITicketAlert from "@/app/_components/ai-ticket-alert";
 
 export default function Layout({ children }) {
     const { desktopCollapsed, loading } = useSelector((store) => store.app);
@@ -46,6 +47,7 @@ export default function Layout({ children }) {
                         </main>
                     </div>
                     <AskAiSection />
+                    <AITicketAlert />
                 </>
             )}
         </div>

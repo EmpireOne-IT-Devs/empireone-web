@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AIController;
+use App\Http\Controllers\AITicketingController;
 use App\Http\Controllers\API\COERequestController;
 use App\Http\Controllers\API\Account\AccountAccessController;
 use App\Http\Controllers\API\Account\AccountContractController;
@@ -465,6 +466,14 @@ Route::prefix('')->middleware(['auth:sanctum'])->group(function () {
         Route::post('polls/{id}/vote',                [EngagementPollController::class, 'vote']);
     });
 
+
+
+    Route::prefix('ai')->group(function () {
+        Route::resource('ai_ticket', AITicketingController::class);
+        Route::post('ai_ticket_message',  [AITicketingController::class, 'ai_ticket_message']);
+        Route::get('ai_ticket/{id}', [AITicketingController::class, 'show']);
+        Route::post('ai_ticket_close', [AITicketingController::class, 'ai_ticket_close']);
+    });
     Route::prefix('er')->group(function () {
         Route::resource('accounts',  AccountController::class);
         Route::resource('departments',  DepartmentController::class);

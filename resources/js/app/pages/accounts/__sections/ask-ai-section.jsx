@@ -1,200 +1,394 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect } from "react";
 import {
     FiMessageCircle as MessageCircle,
     FiX as X,
-    FiSend as Send,
+    FiArrowLeft as ArrowLeft,
+    FiBookOpen as BookOpen,
+    FiTag as Tag,
+    FiLogOut as LogOut,
+    FiChevronRight as ChevronRight,
 } from "react-icons/fi";
-import {
-    IoSparkles as Sparkles,
-} from "react-icons/io5";
-import { get_ai_cocd_service } from '@/app/services/human-resources-service';
+import { IoSparkles as Sparkles } from "react-icons/io5";
+
+import AskCocd from "./ask-cocd";
+import AskTicketCreation from "./ask-ticket-creation";
+import AskResignation from "./ask-resignation";
 
 export default function AskAiSection() {
     const [isOpen, setIsOpen] = useState(false);
-    const [query, setQuery] = useState('');
-    const [isLoading, setIsLoading] = useState(false);
 
-    // Manage chat history
+    // Views: 'menu' | 'cocd' | 'ticket' | 'resignation'
+    const [view, setView] = useState("menu");
+
+    // Tracks transition direction: 'forward' | 'backward'
+    const [navDirection, setNavDirection] = useState("forward");
+
+    // Keep COCD chat history persistent while switching views
     const [messages, setMessages] = useState([
-        { role: 'ai', text: 'Hi there! How can I help you today?' }
+        {
+            role: "ai",
+            text: "Hi there! Describe an infraction or scenario and I will check the Code of Conduct for you.",
+        },
     ]);
 
-    const inputRef = useRef(null);
-    const chatEndRef = useRef(null); // Ref for auto-scrolling
+    const [selectedDepartment, setSelectedDepartment] = useState(null);
+    const [activeTicket, setActiveTicket] = useState(null);
 
-    const toggleOpen = () => setIsOpen(!isOpen);
+    const toggleOpen = () => setIsOpen((prev) => !prev);
 
-    // Auto-focus the input when the window opens
+    // Close panel on Escape key
     useEffect(() => {
-        if (isOpen && inputRef.current) {
-            setTimeout(() => inputRef.current.focus(), 100);
-        }
+        if (!isOpen) return;
+
+        const handleKeyDown = (e) => {
+            if (e.key === "Escape") {
+                setIsOpen(false);
+            }
+        };
+
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
     }, [isOpen]);
 
-    // Auto-scroll to bottom whenever messages or loading state change
+    // Open ticket chat automatically when an alert notification is clicked
     useEffect(() => {
-        if (chatEndRef.current) {
-            chatEndRef.current.scrollIntoView({ behavior: 'smooth' });
-        }
-    }, [messages, isLoading]);
+        const handleOpenTicketFromAlert = (event) => {
+            const ticket = event.detail;
+            if (!ticket) return;
 
-    const formatAiResponse = (data) => {
-        if (data?.offenses && data.offenses.length > 0) {
-            const offensesList = data.offenses.map((offense, index) => {
-                const ladder = offense.sanctions_ladder
-                    ? `\n  - 1st: ${offense.sanctions_ladder['1st'] || 'N/A'}\n  - 2nd: ${offense.sanctions_ladder['2nd'] || 'N/A'}\n  - 3rd: ${offense.sanctions_ladder['3rd'] || 'N/A'}\n  - 4th: ${offense.sanctions_ladder['4th'] || 'N/A'}`
-                    : '';
+            setNavDirection("forward");
+            setSelectedDepartment({
+                id: ticket.department_id,
+                name: ticket.department_name || "Ticket Support",
+            });
+            setActiveTicket(ticket);
+            setView("ticket");
+            setIsOpen(true);
+        };
 
-                return (
-                    `📌 [Offense ${index + 1}] Section ${offense.section_number}\n` +
-                    `Group: ${offense.classification_group}\n` +
-                    `Clearing Period: ${offense.clearing_period || 'N/A'}\n` +
-                    `Violation: ${offense.code_of_discipline_section}\n` +
-                    `Recommended Penalty: ${offense.recommended_penalty}\n` +
-                    `Sanctions Ladder:${ladder}\n` +
-                    `Explanation: ${offense.specific_violation_explanation}`
-                );
-            }).join('\n\n-------------------------\n\n');
-
-            return (
-                `⚠️ Found ${data.total_offenses_detected} Offense(s) Detected:\n\n` +
-                `${offensesList}\n\n` +
-                `⚖️ Highest Penalty Rule:\n${data.highest_penalty_rule}\n\n` +
-                `📋 Due Process Protocol:\n${data.due_process_protocol}`
+        window.addEventListener("ai-ticket:open", handleOpenTicketFromAlert);
+        return () =>
+            window.removeEventListener(
+                "ai-ticket:open",
+                handleOpenTicketFromAlert
             );
-        }
+    }, []);
 
-        // Fallbacks in case the response is standard text or empty
-        return data?.reply || data?.message || "No infractions detected for the submitted description.";
+    const navigateTo = (nextView) => {
+        setNavDirection("forward");
+        setView(nextView);
     };
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
+    const handleSelectDepartment = (dept) => {
+        setNavDirection(dept ? "forward" : "backward");
+        setSelectedDepartment(dept);
+    };
 
-        const userText = query.trim();
-        if (!userText) return;
+    const handleBack = () => {
+        setNavDirection("backward");
+        if (activeTicket) {
+            setActiveTicket(null);
+            setSelectedDepartment(null);
+            setView("menu");
+            return;
+        }
 
-        // 1. Add user message to UI immediately & clear input
-        setMessages(prev => [...prev, { role: 'user', text: userText }]);
-        setQuery('');
-        setIsLoading(true);
-
-        try {
-            // 2. Call API
-            const response = await get_ai_cocd_service({ description_of_infraction: userText });
-            console.log('messages', response);
-
-            // Handle both unwrapped data and raw Axios response objects
-            const responseData = response?.data !== undefined ? response.data : response;
-
-            // 3. Format structured response
-            const aiText = formatAiResponse(responseData);
-
-            // 4. Add AI response to UI
-            setMessages(prev => [...prev, { role: 'ai', text: aiText }]);
-        } catch (error) {
-            console.error("AI Error:", error);
-            setMessages(prev => [
-                ...prev,
-                { role: 'ai', text: "Sorry, I encountered an error processing your request. Please try again." }
-            ]);
-        } finally {
-            setIsLoading(false);
+        if (view === "ticket" && selectedDepartment) {
+            setSelectedDepartment(null);
+        } else {
+            setView("menu");
         }
     };
+
+    const getHeaderTitle = () => {
+        if (view === "cocd") return "Ask AI For Code of Conduct";
+        if (view === "ticket") {
+            if (activeTicket) {
+                return `${activeTicket.ticket_number} - ${activeTicket.department_name || "Chat"}`;
+            }
+            return selectedDepartment
+                ? `New Ticket - ${selectedDepartment.name}`
+                : "Select a Department";
+        }
+        if (view === "resignation") return "File Resignation";
+        return "AI Assistant";
+    };
+
+    const viewKey = `${view}-${activeTicket?.id ?? selectedDepartment?.id ?? "root"}`;
 
     return (
-        <div className="fixed bottom-6 right-6 z-50 w-12 flex flex-col items-end">
+        <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end pointer-events-none">
+            <style>{`
+                @keyframes slideInForward {
+                    from {
+                        opacity: 0;
+                        transform: translateX(18px);
+                    }
+                    to {
+                        opacity: 1;
+                        transform: translateX(0);
+                    }
+                }
+                @keyframes slideInBackward {
+                    from {
+                        opacity: 0;
+                        transform: translateX(-18px);
+                    }
+                    to {
+                        opacity: 1;
+                        transform: translateX(0);
+                    }
+                }
+                @keyframes fadeSlideUp {
+                    from {
+                        opacity: 0;
+                        transform: translateY(8px);
+                    }
+                    to {
+                        opacity: 1;
+                        transform: translateY(0);
+                    }
+                }
+                .animate-slide-forward {
+                    animation: slideInForward 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+                }
+                .animate-slide-backward {
+                    animation: slideInBackward 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+                }
+                .animate-header-title {
+                    animation: fadeSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+                }
+            `}</style>
+
             {/* Expanded AI Window */}
             <div
+                role="dialog"
+                aria-label={getHeaderTitle()}
+                aria-hidden={!isOpen}
+                inert={!isOpen ? "" : undefined}
                 className={`
-                    mb-4 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden 
-                    origin-bottom-right transition-all duration-300 ease-out flex flex-col
-                    ${isOpen ? 'opacity-100 scale-100 translate-y-0 pointer-events-auto h-[500px]' : 'opacity-0 scale-90 translate-y-8 pointer-events-none h-0'}
+                    mb-3 w-[calc(100vw-3rem)] sm:w-96 h-[500px] max-h-[calc(100vh-7rem)]
+                    bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden
+                    origin-bottom-right flex flex-col
+                    transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]
+                    ${
+                        isOpen
+                            ? "opacity-100 scale-100 translate-y-0 pointer-events-auto visible"
+                            : "opacity-0 scale-90 translate-y-4 pointer-events-none invisible"
+                    }
                 `}
             >
                 {/* Header */}
                 <div className="bg-gradient-to-r from-indigo-600 to-purple-600 p-4 flex justify-between items-center text-white shrink-0">
-                    <div className="flex items-center gap-2">
-                        <Sparkles size={20} className="text-purple-200" />
-                        <h3 className="font-semibold text-sm">Ask AI For Code of Conduct</h3>
+                    <div className="flex items-center gap-2 min-w-0">
+                        <div className="relative w-7 h-7 flex items-center justify-center shrink-0">
+                            <button
+                                type="button"
+                                onClick={handleBack}
+                                className={`p-1.5 rounded-full hover:bg-white/20 transition-all duration-200 absolute ${
+                                    view !== "menu"
+                                        ? "opacity-100 scale-100 rotate-0 pointer-events-auto"
+                                        : "opacity-0 scale-75 -rotate-45 pointer-events-none"
+                                }`}
+                                aria-label="Go back"
+                            >
+                                <ArrowLeft size={18} />
+                            </button>
+                            <Sparkles
+                                size={20}
+                                className={`text-purple-200 transition-all duration-200 absolute ${
+                                    view === "menu"
+                                        ? "opacity-100 scale-100 rotate-0"
+                                        : "opacity-0 scale-75 rotate-45 pointer-events-none"
+                                }`}
+                            />
+                        </div>
+
+                        <h3
+                            key={getHeaderTitle()}
+                            className="font-semibold text-sm truncate animate-header-title"
+                        >
+                            {getHeaderTitle()}
+                        </h3>
                     </div>
+
                     <button
+                        type="button"
                         onClick={toggleOpen}
-                        className="hover:bg-white/20 p-1.5 rounded-full transition-colors"
+                        className="hover:bg-white/20 active:scale-90 p-1.5 rounded-full transition-all duration-150 shrink-0"
                         aria-label="Close"
                     >
                         <X size={18} />
                     </button>
                 </div>
 
-                {/* Chat Body Area */}
-                <div className="p-4 flex-1 overflow-y-auto bg-slate-50 flex flex-col gap-3">
-                    {messages.map((msg, index) => (
-                        <div
-                            key={index}
-                            className={`p-3 rounded-lg shadow-sm border max-w-[85%] ${msg.role === 'user'
-                                    ? 'bg-purple-600 text-white self-end rounded-tr-none border-purple-700'
-                                    : 'bg-white text-slate-700 border-slate-100 self-start rounded-tl-none'
-                                }`}
-                        >
-                            <p className="text-sm whitespace-pre-wrap leading-relaxed break-words font-sans">
-                                {msg.text}
-                            </p>
-                        </div>
-                    ))}
+                {/* Animated View Container */}
+                <div
+                    key={viewKey}
+                    className={`flex-1 flex flex-col min-h-0 ${
+                        navDirection === "forward"
+                            ? "animate-slide-forward"
+                            : "animate-slide-backward"
+                    }`}
+                >
+                    {/* VIEW 1: MAIN MENU */}
+                    {view === "menu" && (
+                        <div className="p-5 flex-1 bg-slate-50 flex flex-col justify-center gap-3 overflow-y-auto">
+                            <div className="mb-2">
+                                <p className="text-sm font-semibold text-slate-800">
+                                    How can I help you today?
+                                </p>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    Choose an option below to get started.
+                                </p>
+                            </div>
 
-                    {/* Typing / Loading Indicator */}
-                    {isLoading && (
-                        <div className="bg-white p-4 rounded-lg shadow-sm border border-slate-100 self-start rounded-tl-none flex gap-1.5 items-center">
-                            <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce"></div>
-                            <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0.15s' }}></div>
-                            <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0.3s' }}></div>
+                            <button
+                                type="button"
+                                onClick={() => navigateTo("cocd")}
+                                className="w-full text-left p-4 bg-white hover:bg-purple-50 border border-slate-200 hover:border-purple-300 rounded-xl shadow-sm hover:shadow transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] flex items-center justify-between group"
+                            >
+                                <div className="flex items-center gap-3">
+                                    <div className="p-2.5 rounded-lg bg-purple-100 text-purple-600 transition-transform duration-200 group-hover:scale-105">
+                                        <BookOpen size={18} />
+                                    </div>
+                                    <div>
+                                        <p className="text-sm font-semibold text-slate-800">
+                                            Ask For COCD
+                                        </p>
+                                        <p className="text-xs text-slate-500">
+                                            Check Code of Conduct & penalties
+                                        </p>
+                                    </div>
+                                </div>
+                                <ChevronRight
+                                    size={18}
+                                    className="text-slate-400 group-hover:text-purple-600 group-hover:translate-x-1 transition-all duration-200"
+                                />
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setActiveTicket(null);
+                                    setSelectedDepartment(null);
+                                    navigateTo("ticket");
+                                }}
+                                className="w-full text-left p-4 bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 rounded-xl shadow-sm hover:shadow transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] flex items-center justify-between group"
+                            >
+                                <div className="flex items-center gap-3">
+                                    <div className="p-2.5 rounded-lg bg-indigo-100 text-indigo-600 transition-transform duration-200 group-hover:scale-105">
+                                        <Tag size={18} />
+                                    </div>
+                                    <div>
+                                        <p className="text-sm font-semibold text-slate-800">
+                                            Create a Ticket
+                                        </p>
+                                        <p className="text-xs text-slate-500">
+                                            Submit a request to a department
+                                        </p>
+                                    </div>
+                                </div>
+                                <ChevronRight
+                                    size={18}
+                                    className="text-slate-400 group-hover:text-indigo-600 group-hover:translate-x-1 transition-all duration-200"
+                                />
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => navigateTo("resignation")}
+                                className="w-full text-left p-4 bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-300 rounded-xl shadow-sm hover:shadow transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] flex items-center justify-between group"
+                            >
+                                <div className="flex items-center gap-3">
+                                    <div className="p-2.5 rounded-lg bg-rose-100 text-rose-600 transition-transform duration-200 group-hover:scale-105">
+                                        <LogOut size={18} />
+                                    </div>
+                                    <div>
+                                        <p className="text-sm font-semibold text-slate-800">
+                                            File Resignation
+                                        </p>
+                                        <p className="text-xs text-slate-500">
+                                            Submit resignation notice to HR
+                                        </p>
+                                    </div>
+                                </div>
+                                <ChevronRight
+                                    size={18}
+                                    className="text-slate-400 group-hover:text-rose-600 group-hover:translate-x-1 transition-all duration-200"
+                                />
+                            </button>
                         </div>
                     )}
 
-                    {/* Invisible div to scroll down to */}
-                    <div ref={chatEndRef} />
-                </div>
+                    {/* VIEW 2: ASK FOR COCD */}
+                    {view === "cocd" && (
+                        <AskCocd
+                            isOpen={isOpen}
+                            messages={messages}
+                            setMessages={setMessages}
+                        />
+                    )}
 
-                {/* Input Form */}
-                <form
-                    onSubmit={handleSubmit}
-                    className="p-3 border-t border-slate-100 bg-white flex items-center gap-2 shrink-0"
-                >
-                    <input
-                        ref={inputRef}
-                        type="text"
-                        value={query}
-                        onChange={(e) => setQuery(e.target.value)}
-                        placeholder="Describe an infraction or scenario..."
-                        disabled={isLoading}
-                        className="flex-1 bg-slate-100 border-transparent focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-200 rounded-full px-4 py-2 text-sm outline-none transition-all placeholder:text-slate-400 text-slate-700 disabled:opacity-50"
-                    />
-                    <button
-                        type="submit"
-                        disabled={!query.trim() || isLoading}
-                        className="bg-purple-600 text-white p-2.5 rounded-full hover:bg-purple-700 disabled:opacity-50 disabled:hover:bg-purple-600 transition-colors shadow-sm"
-                    >
-                        <Send size={16} />
-                    </button>
-                </form>
+                    {/* VIEW 3: CREATE A TICKET / TICKET CHAT */}
+                    {view === "ticket" && (
+                        <AskTicketCreation
+                            activeTicket={activeTicket}
+                            selectedDepartment={selectedDepartment}
+                            setSelectedDepartment={handleSelectDepartment}
+                            onBackToMenu={() => {
+                                setNavDirection("backward");
+                                setActiveTicket(null);
+                                setSelectedDepartment(null);
+                                setView("menu");
+                            }}
+                        />
+                    )}
+
+                    {/* VIEW 4: FILE RESIGNATION */}
+                    {view === "resignation" && (
+                        <AskResignation
+                            onBackToMenu={() => {
+                                setNavDirection("backward");
+                                setView("menu");
+                            }}
+                        />
+                    )}
+                </div>
             </div>
 
             {/* Floating Action Button (FAB) */}
             <button
+                type="button"
                 onClick={toggleOpen}
-                className={`
-                    flex items-center justify-center p-4 rounded-full shadow-lg hover:shadow-xl 
-                    transition-all duration-300 transform hover:-translate-y-1 relative
-                    ${isOpen ? 'bg-slate-800 text-white hover:bg-slate-700' : 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white'}
-                `}
+                aria-expanded={isOpen}
                 aria-label="Toggle AI Chat"
+                className={`
+                    pointer-events-auto relative flex h-14 w-14 items-center justify-center rounded-full shadow-lg hover:shadow-xl
+                    transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] transform hover:-translate-y-1 active:scale-95
+                    ${
+                        isOpen
+                            ? "bg-slate-800 text-white hover:bg-slate-700"
+                            : "bg-gradient-to-r from-indigo-600 to-purple-600 text-white"
+                    }
+                `}
             >
-                <div className={`transition-all duration-300 absolute ${isOpen ? 'scale-100 rotate-0 opacity-100' : 'scale-50 -rotate-90 opacity-0'}`}>
+                <div
+                    className={`transition-all duration-300 absolute ${
+                        isOpen
+                            ? "scale-100 rotate-0 opacity-100"
+                            : "scale-50 -rotate-90 opacity-0"
+                    }`}
+                >
                     <X size={26} />
                 </div>
-                <div className={`transition-all duration-300 ${isOpen ? 'scale-50 rotate-90 opacity-0' : 'scale-100 rotate-0 opacity-100'}`}>
+                <div
+                    className={`transition-all duration-300 ${
+                        isOpen
+                            ? "scale-50 rotate-90 opacity-0"
+                            : "scale-100 rotate-0 opacity-100"
+                    }`}
+                >
                     <MessageCircle size={26} />
                 </div>
             </button>

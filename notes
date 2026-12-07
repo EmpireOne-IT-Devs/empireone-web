@@ -1,5 +1,5 @@
 php artisan make:model Engagement/EngagementPostEvent -mcr
-php artisan migrate --path=/database/migrations/2026_11_13_180729_create_p_m_pips_table.php
+php artisan migrate --path=/database/migrations/2026_12_07_180808_create_a_i_ticketings_table.php
 
 
 composer create-project yazidkhaldi/react-jsx-starter-kit react-jsx-app

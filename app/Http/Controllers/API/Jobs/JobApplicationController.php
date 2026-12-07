@@ -284,7 +284,8 @@ class JobApplicationController extends Controller
                     $q->where('location_id', $locationId);
                 });
             })
-            ->paginate();
+            ->orderBy('id','desc')
+            ->paginate(10);
 
         return response()->json($applications, 200);
     }
