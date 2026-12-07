@@ -92,7 +92,12 @@ class AITicketingController extends Controller
             'comment'   => ['required', 'string', 'max:5000'],
         ]);
 
-        $ticket = AITicketing::findOrFail($validated['ticket_id']);
+        $ticket = AITicketing::with([
+            'requester:id,name',
+            'requester.account_employee',
+            'department:id,name',
+        ])->findOrFail($validated['ticket_id']);
+
         $user = Auth::user();
 
         $newComment = [
@@ -111,28 +116,14 @@ class AITicketingController extends Controller
 
         $comments[] = $newComment;
         $ticket->comments = $comments;
-
-        // Optional: append to activity_logs if your model tracks comment history
-        if (is_array($ticket->activity_logs)) {
-            $logs = $ticket->activity_logs;
-            $logs[] = [
-                'id'         => (string) Str::uuid(),
-                'actor_id'   => $user->id,
-                'actor_name' => $user->name,
-                'action'     => 'commented',
-                'created_at' => now()->toIso8601String(),
-            ];
-            $ticket->activity_logs = $logs;
-        }
-
         $ticket->save();
 
-        broadcast(new AITicketCommented((int) $ticket->id, $newComment))->toOthers();
+        broadcast(new AITicketCommented($ticket, $newComment))->toOthers();
 
         return response()->json([
             'message' => 'Message sent.',
             'data'    => $newComment,
-        ], 200);
+        ], 201);
     }
     public function index(Request $request)
     {

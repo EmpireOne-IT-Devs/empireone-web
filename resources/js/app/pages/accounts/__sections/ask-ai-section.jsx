@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { usePage } from "@inertiajs/react";
+import { useSelector } from "react-redux";
 import axios from "axios";
 import {
     FiMessageCircle as MessageCircle,
@@ -20,7 +21,16 @@ import AskResignation from "./ask-resignation";
 
 export default function AskAiSection() {
     const { auth } = usePage().props;
-    const currentUserId = auth?.user?.id;
+    const { data } = useSelector((store) => store.app);
+
+    const currentUser = auth?.user ?? data?.user;
+    const currentUserId = currentUser?.id;
+    const employee =
+        auth?.user?.account_employee ?? data?.user?.account_employee;
+
+    const departmentId = employee?.department_id ?? employee?.department?.id;
+    const locationId = employee?.location_id ?? employee?.location?.id;
+    const siteId = employee?.site_id ?? employee?.site?.id;
 
     const [isOpen, setIsOpen] = useState(false);
 
@@ -43,19 +53,20 @@ export default function AskAiSection() {
 
     // Holds open/pending tickets across creator & support agent sessions
     const [pendingTickets, setPendingTickets] = useState([]);
+    const [isLoadingTickets, setIsLoadingTickets] = useState(false);
 
     const creatorPendingTickets = useMemo(() => {
         if (!currentUserId) return [];
         return pendingTickets.filter(
             (t) =>
                 Number(t.requester_id) === Number(currentUserId) &&
-                t.status !== "closed"
+                t.status !== "closed",
         );
     }, [pendingTickets, currentUserId]);
 
     const openTickets = useMemo(
         () => pendingTickets.filter((t) => t.status !== "closed"),
-        [pendingTickets]
+        [pendingTickets],
     );
 
     const hasCreatorPending = creatorPendingTickets.length > 0;
@@ -70,21 +81,21 @@ export default function AskAiSection() {
                 (t) =>
                     (ticket.id && Number(t.id) === Number(ticket.id)) ||
                     (ticket.ticket_number &&
-                        t.ticket_number === ticket.ticket_number)
+                        t.ticket_number === ticket.ticket_number),
             );
             if (exists) {
                 return prev.map((t) =>
                     (ticket.id && Number(t.id) === Number(ticket.id)) ||
                     t.ticket_number === ticket.ticket_number
                         ? { ...t, ...ticket }
-                        : t
+                        : t,
                 );
             }
             return [ticket, ...prev];
         });
     }, []);
 
-    // Helper to pop up the drawer directly onto a specific ticket (open or already closed)
+    // Pop up the drawer directly onto a specific ticket
     const popupSpecificTicket = useCallback(
         (ticket) => {
             if (!ticket) return;
@@ -101,19 +112,23 @@ export default function AskAiSection() {
             setActiveTicket((prev) =>
                 prev && Number(prev.id) === Number(ticket.id)
                     ? { ...prev, ...ticket }
-                    : ticket
+                    : ticket,
             );
             setView("ticket");
             setIsOpen(true);
         },
-        [upsertPendingTicket]
+        [upsertPendingTicket],
     );
 
     // Fetch unclosed tickets created by the current user on mount and pop up the latest one
     useEffect(() => {
-        if (!currentUserId) return;
+        if (!currentUserId) {
+            setIsLoadingTickets(false);
+            return;
+        }
 
         let isMounted = true;
+        setIsLoadingTickets(true);
 
         axios
             .get("/api/ai/ai_ticket", {
@@ -135,7 +150,7 @@ export default function AskAiSection() {
                 const unclosed = list.filter(
                     (t) =>
                         Number(t.requester_id) === Number(currentUserId) &&
-                        t.status !== "closed"
+                        t.status !== "closed",
                 );
 
                 if (unclosed.length > 0) {
@@ -144,7 +159,7 @@ export default function AskAiSection() {
                         unclosed.forEach((item) => {
                             if (
                                 !merged.some(
-                                    (m) => Number(m.id) === Number(item.id)
+                                    (m) => Number(m.id) === Number(item.id),
                                 )
                             ) {
                                 merged.push(item);
@@ -153,7 +168,6 @@ export default function AskAiSection() {
                         return merged;
                     });
 
-                    // Automatically pop up the specific latest pending ticket if none is active
                     setActiveTicket((current) => {
                         if (current) return current;
                         const latest = unclosed[0];
@@ -170,19 +184,64 @@ export default function AskAiSection() {
                     });
                 }
             })
-            .catch(() => {});
+            .catch(() => {})
+            .finally(() => {
+                if (isMounted) {
+                    setIsLoadingTickets(false);
+                }
+            });
 
         return () => {
             isMounted = false;
         };
     }, [currentUserId]);
 
+    // Listen on department + location + site channel:
+    // Whenever the ticket creator sends a message in a specific ticket, automatically open that chat for receivers
+    useEffect(() => {
+        if (!window.Echo || !departmentId || !locationId || !siteId) return;
+
+        const channelName = `department.${departmentId}.location.${locationId}.site.${siteId}`;
+        const channel = window.Echo.private(channelName);
+
+        const handleCreatorMessage = (payload) => {
+            const incoming = payload?.comment;
+            const ticketData = payload?.ticket;
+            if (!incoming || !ticketData?.id) return;
+
+            // Never trigger for the user who sent the message
+            if (
+                currentUserId &&
+                incoming.user_id &&
+                Number(incoming.user_id) === Number(currentUserId)
+            ) {
+                return;
+            }
+
+            // Automatically open the specific ticket chat when the creator sends a message
+            if (
+                ticketData.requester_id &&
+                Number(incoming.user_id) === Number(ticketData.requester_id)
+            ) {
+                popupSpecificTicket(ticketData);
+            }
+        };
+
+        channel.listen(".ai-ticket.commented", handleCreatorMessage);
+
+        return () => {
+            channel.stopListening(".ai-ticket.commented", handleCreatorMessage);
+        };
+    }, [departmentId, locationId, siteId, currentUserId, popupSpecificTicket]);
+
     // Subscribe to real-time replies & closures for all tracked tickets so closed popups auto-open
     const trackedTicketsKey = useMemo(() => {
         const ids = new Set();
         openTickets.forEach((t) => t?.id && ids.add(Number(t.id)));
         if (activeTicket?.id) ids.add(Number(activeTicket.id));
-        return Array.from(ids).sort((a, b) => a - b).join(",");
+        return Array.from(ids)
+            .sort((a, b) => a - b)
+            .join(",");
     }, [openTickets, activeTicket?.id]);
 
     useEffect(() => {
@@ -196,7 +255,6 @@ export default function AskAiSection() {
                 const incoming = payload?.comment || payload;
                 if (!incoming) return;
 
-                // Ignore our own sent messages
                 if (
                     currentUserId &&
                     incoming.user_id &&
@@ -206,12 +264,12 @@ export default function AskAiSection() {
                 }
 
                 const matchedTicket =
+                    payload?.ticket ||
                     openTickets.find((t) => Number(t.id) === ticketId) ||
                     (Number(activeTicket?.id) === ticketId
                         ? activeTicket
                         : { id: ticketId });
 
-                // If popup is closed or viewing another ticket, pop up this specific ticket
                 if (!isOpen || Number(activeTicket?.id) !== ticketId) {
                     popupSpecificTicket(matchedTicket);
                 }
@@ -232,7 +290,6 @@ export default function AskAiSection() {
                     status: "closed",
                 };
 
-                // Pop up the specific closed ticket even if the drawer was closed
                 popupSpecificTicket(updatedTicket);
             };
 
@@ -243,10 +300,15 @@ export default function AskAiSection() {
         });
 
         return () => {
-            subscriptions.forEach(({ channel, handleCommented, handleClosed }) => {
-                channel.stopListening(".ai-ticket.commented", handleCommented);
-                channel.stopListening(".ai-ticket.closed", handleClosed);
-            });
+            subscriptions.forEach(
+                ({ channel, handleCommented, handleClosed }) => {
+                    channel.stopListening(
+                        ".ai-ticket.commented",
+                        handleCommented,
+                    );
+                    channel.stopListening(".ai-ticket.closed", handleClosed);
+                },
+            );
         };
     }, [
         trackedTicketsKey,
@@ -292,7 +354,7 @@ export default function AskAiSection() {
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [isOpen]);
 
-    // Open ticket chat automatically when an alert notification or closed ticket is clicked
+    // Open ticket chat automatically when an alert notification is clicked
     useEffect(() => {
         const handleOpenTicketFromAlert = (event) => {
             const ticket = event.detail;
@@ -304,7 +366,7 @@ export default function AskAiSection() {
         return () =>
             window.removeEventListener(
                 "ai-ticket:open",
-                handleOpenTicketFromAlert
+                handleOpenTicketFromAlert,
             );
     }, [popupSpecificTicket]);
 
@@ -332,17 +394,16 @@ export default function AskAiSection() {
         }
 
         const remaining = pendingTickets.filter(
-            (t) => Number(t.id) !== Number(ticket.id)
+            (t) => Number(t.id) !== Number(ticket.id),
         );
         setPendingTickets(remaining);
 
         const remainingCreatorTickets = remaining.filter(
             (t) =>
                 Number(t.requester_id) === Number(currentUserId) &&
-                t.status !== "closed"
+                t.status !== "closed",
         );
 
-        // If the creator still has another pending ticket, immediately switch to that specific ticket
         if (remainingCreatorTickets.length > 0) {
             const nextTicket = remainingCreatorTickets[0];
             setSelectedDepartment({
@@ -354,7 +415,6 @@ export default function AskAiSection() {
             });
             setActiveTicket(nextTicket);
         } else {
-            // Keep the just-closed ticket visible in its closed state with rating summary
             setActiveTicket((prev) =>
                 prev
                     ? {
@@ -363,18 +423,25 @@ export default function AskAiSection() {
                           rating: payload.rating,
                           feedback: payload.feedback,
                       }
-                    : prev
+                    : prev,
             );
         }
     };
 
     const canGoBack = useMemo(() => {
+        if (isLoadingTickets && !activeTicket) return false;
         if (view === "menu") return false;
         if (hasCreatorPending) {
             return Boolean(activeTicket) && creatorPendingTickets.length > 1;
         }
         return true;
-    }, [view, hasCreatorPending, activeTicket, creatorPendingTickets.length]);
+    }, [
+        isLoadingTickets,
+        view,
+        hasCreatorPending,
+        activeTicket,
+        creatorPendingTickets.length,
+    ]);
 
     const handleBack = () => {
         if (!canGoBack) return;
@@ -401,6 +468,9 @@ export default function AskAiSection() {
     };
 
     const getHeaderTitle = () => {
+        if (isLoadingTickets && !activeTicket && view === "menu") {
+            return "Loading Assistant...";
+        }
         if (view === "cocd") return "Ask AI For Code of Conduct";
         if (view === "ticket") {
             if (activeTicket) {
@@ -418,7 +488,12 @@ export default function AskAiSection() {
         return "AI Assistant";
     };
 
-    const viewKey = `${view}-${activeTicket?.id ?? selectedDepartment?.id ?? "root"}`;
+    const showInitialLoader =
+        isLoadingTickets && !activeTicket && view === "menu";
+
+    const viewKey = showInitialLoader
+        ? "loading-tickets"
+        : `${view}-${activeTicket?.id ?? selectedDepartment?.id ?? "root"}`;
 
     return (
         <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end pointer-events-none">
@@ -563,136 +638,159 @@ export default function AskAiSection() {
                             : "animate-slide-backward"
                     }`}
                 >
-                    {/* VIEW 1: MAIN MENU (Blocked while creator has pending tickets) */}
-                    {view === "menu" && !hasCreatorPending && (
-                        <div className="p-5 flex-1 bg-slate-50 flex flex-col justify-center gap-3 overflow-y-auto">
-                            <div className="mb-1">
-                                <p className="text-sm font-semibold text-slate-800">
-                                    How can I help you today?
+                    {/* INITIAL LOADING STATE */}
+                    {showInitialLoader && (
+                        <div className="flex-1 bg-slate-50 p-5 flex flex-col items-center justify-center gap-3 text-center">
+                            <span className="w-7 h-7 border-[3px] border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
+                            <div>
+                                <p className="text-xs font-semibold text-slate-700">
+                                    Checking your tickets...
                                 </p>
-                                <p className="text-xs text-slate-500 mt-0.5">
-                                    Choose an option below to get started.
+                                <p className="text-[11px] text-slate-400 mt-0.5">
+                                    Please wait a moment
                                 </p>
                             </div>
+                        </div>
+                    )}
 
-                            {openTickets.length > 0 && (
+                    {/* VIEW 1: MAIN MENU */}
+                    {!showInitialLoader &&
+                        view === "menu" &&
+                        !hasCreatorPending && (
+                            <div className="p-5 flex-1 bg-slate-50 flex flex-col justify-center gap-3 overflow-y-auto">
+                                <div className="mb-1">
+                                    <p className="text-sm font-semibold text-slate-800">
+                                        How can I help you today?
+                                    </p>
+                                    <p className="text-xs text-slate-500 mt-0.5">
+                                        Choose an option below to get started.
+                                    </p>
+                                </div>
+
+                                {openTickets.length > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            openPendingTicketChat(
+                                                openTickets[0],
+                                            )
+                                        }
+                                        className="w-full text-left p-3.5 bg-amber-50 hover:bg-amber-100/80 border border-amber-200 rounded-xl shadow-xs transition-all duration-200 flex items-center justify-between group"
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <div className="p-2 rounded-lg bg-amber-100 text-amber-700">
+                                                <Clock size={17} />
+                                            </div>
+                                            <div>
+                                                <p className="text-sm font-semibold text-amber-900">
+                                                    Active Ticket Chats (
+                                                    {openTickets.length})
+                                                </p>
+                                                <p className="text-xs text-amber-700">
+                                                    Resume open support
+                                                    conversations
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <ChevronRight
+                                            size={18}
+                                            className="text-amber-600 group-hover:translate-x-1 transition-transform"
+                                        />
+                                    </button>
+                                )}
+
                                 <button
                                     type="button"
-                                    onClick={() =>
-                                        openPendingTicketChat(openTickets[0])
-                                    }
-                                    className="w-full text-left p-3.5 bg-amber-50 hover:bg-amber-100/80 border border-amber-200 rounded-xl shadow-xs transition-all duration-200 flex items-center justify-between group"
+                                    onClick={() => navigateTo("cocd")}
+                                    className="w-full text-left p-4 bg-white hover:bg-purple-50 border border-slate-200 hover:border-purple-300 rounded-xl shadow-sm hover:shadow transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] flex items-center justify-between group"
                                 >
                                     <div className="flex items-center gap-3">
-                                        <div className="p-2 rounded-lg bg-amber-100 text-amber-700">
-                                            <Clock size={17} />
+                                        <div className="p-2.5 rounded-lg bg-purple-100 text-purple-600 transition-transform duration-200 group-hover:scale-105">
+                                            <BookOpen size={18} />
                                         </div>
                                         <div>
-                                            <p className="text-sm font-semibold text-amber-900">
-                                                Active Ticket Chats (
-                                                {openTickets.length})
+                                            <p className="text-sm font-semibold text-slate-800">
+                                                Ask For COCD
                                             </p>
-                                            <p className="text-xs text-amber-700">
-                                                Resume open support conversations
+                                            <p className="text-xs text-slate-500">
+                                                Check Code of Conduct &
+                                                penalties
                                             </p>
                                         </div>
                                     </div>
                                     <ChevronRight
                                         size={18}
-                                        className="text-amber-600 group-hover:translate-x-1 transition-transform"
+                                        className="text-slate-400 group-hover:text-purple-600 group-hover:translate-x-1 transition-all duration-200"
                                     />
                                 </button>
-                            )}
 
-                            <button
-                                type="button"
-                                onClick={() => navigateTo("cocd")}
-                                className="w-full text-left p-4 bg-white hover:bg-purple-50 border border-slate-200 hover:border-purple-300 rounded-xl shadow-sm hover:shadow transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] flex items-center justify-between group"
-                            >
-                                <div className="flex items-center gap-3">
-                                    <div className="p-2.5 rounded-lg bg-purple-100 text-purple-600 transition-transform duration-200 group-hover:scale-105">
-                                        <BookOpen size={18} />
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setActiveTicket(null);
+                                        setSelectedDepartment(null);
+                                        navigateTo("ticket");
+                                    }}
+                                    className="w-full text-left p-4 bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 rounded-xl shadow-sm hover:shadow transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] flex items-center justify-between group"
+                                >
+                                    <div className="flex items-center gap-3">
+                                        <div className="p-2.5 rounded-lg bg-indigo-100 text-indigo-600 transition-transform duration-200 group-hover:scale-105">
+                                            <Tag size={18} />
+                                        </div>
+                                        <div>
+                                            <p className="text-sm font-semibold text-slate-800">
+                                                Create a Ticket
+                                            </p>
+                                            <p className="text-xs text-slate-500">
+                                                Submit a request to a department
+                                            </p>
+                                        </div>
                                     </div>
-                                    <div>
-                                        <p className="text-sm font-semibold text-slate-800">
-                                            Ask For COCD
-                                        </p>
-                                        <p className="text-xs text-slate-500">
-                                            Check Code of Conduct & penalties
-                                        </p>
-                                    </div>
-                                </div>
-                                <ChevronRight
-                                    size={18}
-                                    className="text-slate-400 group-hover:text-purple-600 group-hover:translate-x-1 transition-all duration-200"
-                                />
-                            </button>
+                                    <ChevronRight
+                                        size={18}
+                                        className="text-slate-400 group-hover:text-indigo-600 group-hover:translate-x-1 transition-all duration-200"
+                                    />
+                                </button>
 
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setActiveTicket(null);
-                                    setSelectedDepartment(null);
-                                    navigateTo("ticket");
-                                }}
-                                className="w-full text-left p-4 bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 rounded-xl shadow-sm hover:shadow transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] flex items-center justify-between group"
-                            >
-                                <div className="flex items-center gap-3">
-                                    <div className="p-2.5 rounded-lg bg-indigo-100 text-indigo-600 transition-transform duration-200 group-hover:scale-105">
-                                        <Tag size={18} />
+                                <button
+                                    type="button"
+                                    onClick={() => navigateTo("resignation")}
+                                    className="w-full text-left p-4 bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-300 rounded-xl shadow-sm hover:shadow transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] flex items-center justify-between group"
+                                >
+                                    <div className="flex items-center gap-3">
+                                        <div className="p-2.5 rounded-lg bg-rose-100 text-rose-600 transition-transform duration-200 group-hover:scale-105">
+                                            <LogOut size={18} />
+                                        </div>
+                                        <div>
+                                            <p className="text-sm font-semibold text-slate-800">
+                                                File Resignation
+                                            </p>
+                                            <p className="text-xs text-slate-500">
+                                                Submit resignation notice to HR
+                                            </p>
+                                        </div>
                                     </div>
-                                    <div>
-                                        <p className="text-sm font-semibold text-slate-800">
-                                            Create a Ticket
-                                        </p>
-                                        <p className="text-xs text-slate-500">
-                                            Submit a request to a department
-                                        </p>
-                                    </div>
-                                </div>
-                                <ChevronRight
-                                    size={18}
-                                    className="text-slate-400 group-hover:text-indigo-600 group-hover:translate-x-1 transition-all duration-200"
-                                />
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => navigateTo("resignation")}
-                                className="w-full text-left p-4 bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-300 rounded-xl shadow-sm hover:shadow transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98] flex items-center justify-between group"
-                            >
-                                <div className="flex items-center gap-3">
-                                    <div className="p-2.5 rounded-lg bg-rose-100 text-rose-600 transition-transform duration-200 group-hover:scale-105">
-                                        <LogOut size={18} />
-                                    </div>
-                                    <div>
-                                        <p className="text-sm font-semibold text-slate-800">
-                                            File Resignation
-                                        </p>
-                                        <p className="text-xs text-slate-500">
-                                            Submit resignation notice to HR
-                                        </p>
-                                    </div>
-                                </div>
-                                <ChevronRight
-                                    size={18}
-                                    className="text-slate-400 group-hover:text-rose-600 group-hover:translate-x-1 transition-all duration-200"
-                                />
-                            </button>
-                        </div>
-                    )}
+                                    <ChevronRight
+                                        size={18}
+                                        className="text-slate-400 group-hover:text-rose-600 group-hover:translate-x-1 transition-all duration-200"
+                                    />
+                                </button>
+                            </div>
+                        )}
 
                     {/* VIEW 2: ASK FOR COCD */}
-                    {view === "cocd" && !hasCreatorPending && (
-                        <AskCocd
-                            isOpen={isOpen}
-                            messages={messages}
-                            setMessages={setMessages}
-                        />
-                    )}
+                    {!showInitialLoader &&
+                        view === "cocd" &&
+                        !hasCreatorPending && (
+                            <AskCocd
+                                isOpen={isOpen}
+                                messages={messages}
+                                setMessages={setMessages}
+                            />
+                        )}
 
                     {/* VIEW 3: SPECIFIC TICKET CHAT OR CREATE TICKET */}
-                    {view === "ticket" && (
+                    {!showInitialLoader && view === "ticket" && (
                         <AskTicketCreation
                             activeTicket={activeTicket}
                             selectedDepartment={selectedDepartment}
@@ -714,14 +812,16 @@ export default function AskAiSection() {
                     )}
 
                     {/* VIEW 4: FILE RESIGNATION */}
-                    {view === "resignation" && !hasCreatorPending && (
-                        <AskResignation
-                            onBackToMenu={() => {
-                                setNavDirection("backward");
-                                setView("menu");
-                            }}
-                        />
-                    )}
+                    {!showInitialLoader &&
+                        view === "resignation" &&
+                        !hasCreatorPending && (
+                            <AskResignation
+                                onBackToMenu={() => {
+                                    setNavDirection("backward");
+                                    setView("menu");
+                                }}
+                            />
+                        )}
                 </div>
             </div>
 

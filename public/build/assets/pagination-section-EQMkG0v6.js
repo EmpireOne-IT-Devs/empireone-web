@@ -1,0 +1,1 @@
+import{b as r,j as t}from"./app-_6dNtF1F.js";import{P as a}from"./pagination-X_wOEfr6.js";import"./iconBase-Bvd-nPlT.js";function m(){const{employees:e}=r(o=>o.human_resources);return t.jsx(t.Fragment,{children:t.jsx(a,{data:e})})}export{m as default};
