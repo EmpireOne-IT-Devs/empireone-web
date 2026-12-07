@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { usePage } from "@inertiajs/react";
+import axios from "axios";
 import {
     FiMessageCircle as MessageCircle,
     FiX as X,
@@ -7,14 +9,20 @@ import {
     FiTag as Tag,
     FiLogOut as LogOut,
     FiChevronRight as ChevronRight,
+    FiClock as Clock,
+    FiAlertCircle as AlertCircle,
 } from "react-icons/fi";
 import { IoSparkles as Sparkles } from "react-icons/io5";
 
+import { get_ai_ticket_close_service } from "@/app/services/ai-service";
 import AskCocd from "./ask-cocd";
 import AskTicketCreation from "./ask-ticket-creation";
 import AskResignation from "./ask-resignation";
 
 export default function AskAiSection() {
+    const { auth } = usePage().props;
+    const currentUserId = auth?.user?.id;
+
     const [isOpen, setIsOpen] = useState(false);
 
     // Views: 'menu' | 'cocd' | 'ticket' | 'resignation'
@@ -34,7 +42,141 @@ export default function AskAiSection() {
     const [selectedDepartment, setSelectedDepartment] = useState(null);
     const [activeTicket, setActiveTicket] = useState(null);
 
-    const toggleOpen = () => setIsOpen((prev) => !prev);
+    // Holds multiple open/pending tickets (both creator pending tickets & clicked alert tickets)
+    const [pendingTickets, setPendingTickets] = useState([]);
+
+    const creatorPendingTickets = useMemo(() => {
+        if (!currentUserId) return [];
+        return pendingTickets.filter(
+            (t) =>
+                Number(t.requester_id) === Number(currentUserId) &&
+                t.status !== "closed"
+        );
+    }, [pendingTickets, currentUserId]);
+
+    const openTickets = useMemo(
+        () => pendingTickets.filter((t) => t.status !== "closed"),
+        [pendingTickets]
+    );
+
+    const hasCreatorPending = creatorPendingTickets.length > 0;
+
+    const upsertPendingTicket = useCallback((ticket) => {
+        if (!ticket) return;
+        setPendingTickets((prev) => {
+            if (ticket.status === "closed") {
+                return prev.filter((t) => Number(t.id) !== Number(ticket.id));
+            }
+            const exists = prev.some(
+                (t) =>
+                    (ticket.id && Number(t.id) === Number(ticket.id)) ||
+                    (ticket.ticket_number &&
+                        t.ticket_number === ticket.ticket_number)
+            );
+            if (exists) {
+                return prev.map((t) =>
+                    (ticket.id && Number(t.id) === Number(ticket.id)) ||
+                    t.ticket_number === ticket.ticket_number
+                        ? { ...t, ...ticket }
+                        : t
+                );
+            }
+            return [ticket, ...prev];
+        });
+    }, []);
+
+    // Fetch all unclosed tickets created by the current user on mount
+    useEffect(() => {
+        if (!currentUserId) return;
+
+        let isMounted = true;
+
+        axios
+            .get("/api/ai/ai_ticket", {
+                params: {
+                    requester_id: currentUserId,
+                    per_page: 50,
+                },
+            })
+            .then((res) => {
+                if (!isMounted) return;
+
+                const list =
+                    res?.data?.data?.data ??
+                    res?.data?.data ??
+                    (Array.isArray(res?.data) ? res.data : []);
+
+                if (!Array.isArray(list)) return;
+
+                const unclosed = list.filter(
+                    (t) =>
+                        Number(t.requester_id) === Number(currentUserId) &&
+                        t.status !== "closed"
+                );
+
+                if (unclosed.length > 0) {
+                    setPendingTickets((prev) => {
+                        const merged = [...prev];
+                        unclosed.forEach((item) => {
+                            if (
+                                !merged.some(
+                                    (m) => Number(m.id) === Number(item.id)
+                                )
+                            ) {
+                                merged.push(item);
+                            }
+                        });
+                        return merged;
+                    });
+                }
+            })
+            .catch(() => {});
+
+        return () => {
+            isMounted = false;
+        };
+    }, [currentUserId]);
+
+    // Enforce ticket view whenever creator has one or more unclosed pending tickets
+    useEffect(() => {
+        if (!hasCreatorPending) return;
+
+        setView("ticket");
+
+        // If only 1 pending ticket exists and none is active yet, open it automatically
+        if (creatorPendingTickets.length === 1 && !activeTicket) {
+            const single = creatorPendingTickets[0];
+            setSelectedDepartment({
+                id: single.department_id,
+                name:
+                    single.department?.name ||
+                    single.department_name ||
+                    "Ticket Support",
+            });
+            setActiveTicket(single);
+        }
+    }, [hasCreatorPending, creatorPendingTickets, activeTicket]);
+
+    const toggleOpen = () => {
+        setIsOpen((prev) => {
+            const next = !prev;
+            if (next && hasCreatorPending) {
+                setView("ticket");
+                if (creatorPendingTickets.length === 1 && !activeTicket) {
+                    const single = creatorPendingTickets[0];
+                    setSelectedDepartment({
+                        id: single.department_id,
+                        name:
+                            single.department?.name ||
+                            single.department_name ||
+                            "Ticket Support",
+                    });
+                    setActiveTicket(single);
+                }
+            }
+            return next;
+        });
+    };
 
     // Close panel on Escape key
     useEffect(() => {
@@ -56,10 +198,14 @@ export default function AskAiSection() {
             const ticket = event.detail;
             if (!ticket) return;
 
+            upsertPendingTicket(ticket);
             setNavDirection("forward");
             setSelectedDepartment({
                 id: ticket.department_id,
-                name: ticket.department_name || "Ticket Support",
+                name:
+                    ticket.department?.name ||
+                    ticket.department_name ||
+                    "Ticket Support",
             });
             setActiveTicket(ticket);
             setView("ticket");
@@ -72,9 +218,10 @@ export default function AskAiSection() {
                 "ai-ticket:open",
                 handleOpenTicketFromAlert
             );
-    }, []);
+    }, [upsertPendingTicket]);
 
     const navigateTo = (nextView) => {
+        if (hasCreatorPending && nextView !== "ticket") return;
         setNavDirection("forward");
         setView(nextView);
     };
@@ -84,8 +231,76 @@ export default function AskAiSection() {
         setSelectedDepartment(dept);
     };
 
+    const openPendingTicketChat = (ticket) => {
+        setNavDirection("forward");
+        setSelectedDepartment({
+            id: ticket.department_id,
+            name:
+                ticket.department?.name ||
+                ticket.department_name ||
+                "Ticket Support",
+        });
+        setActiveTicket(ticket);
+        setView("ticket");
+    };
+
+    const handleTicketClosed = async (ticket, payload) => {
+        if (ticket?.id) {
+            await get_ai_ticket_close_service({
+                ticket_id: ticket.id,
+                ...payload,
+            });
+        }
+
+        const remaining = pendingTickets.filter(
+            (t) => Number(t.id) !== Number(ticket.id)
+        );
+        setPendingTickets(remaining);
+
+        const remainingCreatorTickets = remaining.filter(
+            (t) =>
+                Number(t.requester_id) === Number(currentUserId) &&
+                t.status !== "closed"
+        );
+
+        // If the creator still has another pending ticket, switch to it immediately
+        if (remainingCreatorTickets.length === 1) {
+            const nextTicket = remainingCreatorTickets[0];
+            setSelectedDepartment({
+                id: nextTicket.department_id,
+                name:
+                    nextTicket.department?.name ||
+                    nextTicket.department_name ||
+                    "Ticket Support",
+            });
+            setActiveTicket(nextTicket);
+        } else if (remainingCreatorTickets.length > 1) {
+            setActiveTicket(null);
+            setSelectedDepartment(null);
+        }
+    };
+
+    // Show header back button only when allowed:
+    // - Hidden on main menu
+    // - If creator has pending tickets, only allow going back from an active ticket to the multi-ticket list
+    const canGoBack = useMemo(() => {
+        if (view === "menu") return false;
+        if (hasCreatorPending) {
+            return Boolean(activeTicket) && creatorPendingTickets.length > 1;
+        }
+        return true;
+    }, [view, hasCreatorPending, activeTicket, creatorPendingTickets.length]);
+
     const handleBack = () => {
+        if (!canGoBack) return;
         setNavDirection("backward");
+
+        if (hasCreatorPending) {
+            setActiveTicket(null);
+            setSelectedDepartment(null);
+            return;
+        }
+
         if (activeTicket) {
             setActiveTicket(null);
             setSelectedDepartment(null);
@@ -104,7 +319,14 @@ export default function AskAiSection() {
         if (view === "cocd") return "Ask AI For Code of Conduct";
         if (view === "ticket") {
             if (activeTicket) {
-                return `${activeTicket.ticket_number} - ${activeTicket.department_name || "Chat"}`;
+                return `${activeTicket.ticket_number} - ${
+                    activeTicket.department?.name ||
+                    activeTicket.department_name ||
+                    "Chat"
+                }`;
+            }
+            if (hasCreatorPending) {
+                return `Pending Tickets (${creatorPendingTickets.length})`;
             }
             return selectedDepartment
                 ? `New Ticket - ${selectedDepartment.name}`
@@ -114,7 +336,13 @@ export default function AskAiSection() {
         return "AI Assistant";
     };
 
-    const viewKey = `${view}-${activeTicket?.id ?? selectedDepartment?.id ?? "root"}`;
+    const showPendingList =
+        view === "ticket" && !activeTicket && hasCreatorPending;
+
+    const viewKey = `${view}-${
+        activeTicket?.id ??
+        (showPendingList ? "pending-list" : selectedDepartment?.id ?? "root")
+    }`;
 
     return (
         <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end pointer-events-none">
@@ -186,7 +414,7 @@ export default function AskAiSection() {
                                 type="button"
                                 onClick={handleBack}
                                 className={`p-1.5 rounded-full hover:bg-white/20 transition-all duration-200 absolute ${
-                                    view !== "menu"
+                                    canGoBack
                                         ? "opacity-100 scale-100 rotate-0 pointer-events-auto"
                                         : "opacity-0 scale-75 -rotate-45 pointer-events-none"
                                 }`}
@@ -197,7 +425,7 @@ export default function AskAiSection() {
                             <Sparkles
                                 size={20}
                                 className={`text-purple-200 transition-all duration-200 absolute ${
-                                    view === "menu"
+                                    !canGoBack
                                         ? "opacity-100 scale-100 rotate-0"
                                         : "opacity-0 scale-75 rotate-45 pointer-events-none"
                                 }`}
@@ -222,6 +450,34 @@ export default function AskAiSection() {
                     </button>
                 </div>
 
+                {/* Quick Switcher Bar when multiple pending tickets are open */}
+                {view === "ticket" && openTickets.length > 1 && (
+                    <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto shrink-0">
+                        <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 shrink-0 mr-1">
+                            Pending ({openTickets.length}):
+                        </span>
+                        {openTickets.map((t) => {
+                            const isCurrent =
+                                activeTicket &&
+                                Number(activeTicket.id) === Number(t.id);
+                            return (
+                                <button
+                                    key={t.id || t.ticket_number}
+                                    type="button"
+                                    onClick={() => openPendingTicketChat(t)}
+                                    className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                                        isCurrent
+                                            ? "bg-indigo-600 text-white shadow-xs"
+                                            : "bg-white text-slate-700 border border-slate-200 hover:border-indigo-300 hover:text-indigo-600"
+                                    }`}
+                                >
+                                    {t.ticket_number}
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
+
                 {/* Animated View Container */}
                 <div
                     key={viewKey}
@@ -231,10 +487,10 @@ export default function AskAiSection() {
                             : "animate-slide-backward"
                     }`}
                 >
-                    {/* VIEW 1: MAIN MENU */}
-                    {view === "menu" && (
+                    {/* VIEW 1: MAIN MENU (Blocked while creator has pending tickets) */}
+                    {view === "menu" && !hasCreatorPending && (
                         <div className="p-5 flex-1 bg-slate-50 flex flex-col justify-center gap-3 overflow-y-auto">
-                            <div className="mb-2">
+                            <div className="mb-1">
                                 <p className="text-sm font-semibold text-slate-800">
                                     How can I help you today?
                                 </p>
@@ -242,6 +498,36 @@ export default function AskAiSection() {
                                     Choose an option below to get started.
                                 </p>
                             </div>
+
+                            {/* Active Ticket Chats shortcut for support agents */}
+                            {openTickets.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        openPendingTicketChat(openTickets[0])
+                                    }
+                                    className="w-full text-left p-3.5 bg-amber-50 hover:bg-amber-100/80 border border-amber-200 rounded-xl shadow-xs transition-all duration-200 flex items-center justify-between group"
+                                >
+                                    <div className="flex items-center gap-3">
+                                        <div className="p-2 rounded-lg bg-amber-100 text-amber-700">
+                                            <Clock size={17} />
+                                        </div>
+                                        <div>
+                                            <p className="text-sm font-semibold text-amber-900">
+                                                Active Ticket Chats (
+                                                {openTickets.length})
+                                            </p>
+                                            <p className="text-xs text-amber-700">
+                                                Resume open support conversations
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <ChevronRight
+                                        size={18}
+                                        className="text-amber-600 group-hover:translate-x-1 transition-transform"
+                                    />
+                                </button>
+                            )}
 
                             <button
                                 type="button"
@@ -322,7 +608,7 @@ export default function AskAiSection() {
                     )}
 
                     {/* VIEW 2: ASK FOR COCD */}
-                    {view === "cocd" && (
+                    {view === "cocd" && !hasCreatorPending && (
                         <AskCocd
                             isOpen={isOpen}
                             messages={messages}
@@ -330,23 +616,83 @@ export default function AskAiSection() {
                         />
                     )}
 
+                    {/* MULTIPLE PENDING TICKETS LIST (Shown when creator has 2+ pending tickets) */}
+                    {showPendingList && (
+                        <div className="p-4 flex-1 overflow-y-auto bg-slate-50 flex flex-col gap-2.5">
+                            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 flex items-start gap-2 text-xs text-amber-800">
+                                <AlertCircle
+                                    size={15}
+                                    className="text-amber-600 shrink-0 mt-0.5"
+                                />
+                                <p>
+                                    You have{" "}
+                                    <strong>
+                                        {creatorPendingTickets.length} pending
+                                        tickets
+                                    </strong>
+                                    . Open and close each ticket with a star
+                                    rating and feedback to unlock the menu.
+                                </p>
+                            </div>
+
+                            {creatorPendingTickets.map((ticket) => (
+                                <button
+                                    key={ticket.id || ticket.ticket_number}
+                                    type="button"
+                                    onClick={() => openPendingTicketChat(ticket)}
+                                    className="w-full text-left p-3.5 bg-white hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 rounded-xl shadow-xs transition-all duration-200 hover:-translate-y-0.5 flex items-center justify-between gap-2 group"
+                                >
+                                    <div className="min-w-0">
+                                        <div className="flex items-center gap-1.5">
+                                            <span className="text-[11px] font-bold text-indigo-600">
+                                                {ticket.ticket_number}
+                                            </span>
+                                            <span className="rounded-full bg-amber-50 border border-amber-200 px-1.5 py-0.2 text-[10px] font-semibold uppercase text-amber-700">
+                                                {ticket.status}
+                                            </span>
+                                        </div>
+                                        <p className="text-sm font-semibold text-slate-800 truncate mt-0.5">
+                                            {ticket.subject}
+                                        </p>
+                                        <p className="text-[11px] text-slate-500 truncate">
+                                            {ticket.department?.name ||
+                                                ticket.department_name ||
+                                                ticket.category}
+                                        </p>
+                                    </div>
+                                    <ChevronRight
+                                        size={16}
+                                        className="text-slate-400 group-hover:text-indigo-600 group-hover:translate-x-1 transition-all shrink-0"
+                                    />
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
                     {/* VIEW 3: CREATE A TICKET / TICKET CHAT */}
-                    {view === "ticket" && (
+                    {view === "ticket" && !showPendingList && (
                         <AskTicketCreation
                             activeTicket={activeTicket}
                             selectedDepartment={selectedDepartment}
                             setSelectedDepartment={handleSelectDepartment}
+                            onTicketCreated={(newTicket) => {
+                                upsertPendingTicket(newTicket);
+                                setActiveTicket(newTicket);
+                            }}
+                            onCloseTicket={handleTicketClosed}
                             onBackToMenu={() => {
                                 setNavDirection("backward");
                                 setActiveTicket(null);
                                 setSelectedDepartment(null);
-                                setView("menu");
+                                if (!hasCreatorPending) {
+                                    setView("menu");
+                                }
                             }}
                         />
                     )}
 
                     {/* VIEW 4: FILE RESIGNATION */}
-                    {view === "resignation" && (
+                    {view === "resignation" && !hasCreatorPending && (
                         <AskResignation
                             onBackToMenu={() => {
                                 setNavDirection("backward");
@@ -373,6 +719,13 @@ export default function AskAiSection() {
                     }
                 `}
             >
+                {/* Pending tickets count badge */}
+                {!isOpen && openTickets.length > 0 && (
+                    <span className="absolute -top-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-600 px-1.5 text-[11px] font-bold text-white shadow ring-2 ring-white">
+                        {openTickets.length}
+                    </span>
+                )}
+
                 <div
                     className={`transition-all duration-300 absolute ${
                         isOpen
