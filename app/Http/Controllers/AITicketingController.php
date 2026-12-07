@@ -61,7 +61,7 @@ class AITicketingController extends Controller
         return response()->json([
             'message' => 'Ticket closed successfully.',
             'data'    => $ticket,
-        ], 500);
+        ], 200);
     }
     public function show($id)
     {
