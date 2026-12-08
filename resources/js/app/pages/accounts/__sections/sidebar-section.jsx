@@ -219,7 +219,7 @@ export default function SidebarSection() {
         },
         {
             name: "PIP",
-            href: `/accounts/${account_role}/human_resources/pip?location_id=${locationId}&all=true&is_hr=true`,
+            href: `/accounts/${account_role}/human_resources/pip?location_id=all&is_hr=true`,
             count: hrCount?.pip_count,
         },
         {

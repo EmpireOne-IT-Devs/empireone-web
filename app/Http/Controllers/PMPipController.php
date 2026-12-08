@@ -31,7 +31,7 @@ class PMPipController extends Controller
                 $q->where('supervisor_user_id', Auth::id())
                     ->orWhere('manager_user_id', Auth::id());
             });
-        }
+        } 
 
         if ($request->filled('status')) {
             $query->where('status', $request->status);
