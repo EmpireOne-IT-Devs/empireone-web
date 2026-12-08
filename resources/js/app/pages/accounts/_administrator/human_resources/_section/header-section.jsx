@@ -22,7 +22,9 @@ export default function HeaderSection() {
 
         const params =
             typeof window !== "undefined"
-                ? Object.fromEntries(new URLSearchParams(window.location.search))
+                ? Object.fromEntries(
+                      new URLSearchParams(window.location.search),
+                  )
                 : {};
 
         if (selectedLocationId) {
@@ -45,7 +47,8 @@ export default function HeaderSection() {
             <div className="flex flex-col gap-2">
                 <div className="text-2xl font-black">Employee Relations</div>
                 <div className="text-gray-600">
-                    Manage employee concerns, communication, and workplace engagement
+                    Manage employee concerns, communication, and workplace
+                    engagement
                 </div>
             </div>
 
@@ -63,9 +66,7 @@ export default function HeaderSection() {
                     onChange={handleLocationChange}
                     className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 >
-                    {locations.length === 0 && (
-                        <option value="">No locations available</option>
-                    )}
+                    <option value="all">All</option>
                     {locations.map((loc) => (
                         <option key={loc.id} value={String(loc.id)}>
                             {loc.name}

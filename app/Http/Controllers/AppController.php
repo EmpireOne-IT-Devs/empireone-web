@@ -135,11 +135,16 @@ class AppController extends Controller
             ->get();
 
         $correctiveActionCount = PMCorrectiveAction::where(function ($q) {
-            $q->where('is_hr_acknowledge', 0)
-                ->orWhereNull('is_hr_sanction_acknowledge', 0);
+            $q->where(function ($sub) {
+                $sub->where('status', 'PENDING')
+                    ->where('is_hr_acknowledge', 0);
+            })->orWhere(function ($sub) {
+                $sub->where('is_supervisor_sanction_acknowledge', 1)
+                    ->where('is_hr_sanction_acknowledge', 0);
+            });
         })->count();
 
-        $pipCount = PMPip::where('status', 'PENDING HR APPROVAL')->count();
+        $pipCount = PMPip::where('is_supervisor_final_approved', 1)->where('is_hr_final_approved', 0)->count();
         $coachingCount = PMReach::where('status', 'PENDING')->count();
         $accountDocumentCount = AccountDocument::where('status', 'Pending')->count();
 
@@ -161,7 +166,7 @@ class AppController extends Controller
                 'corrective_action_count' => $correctiveActionCount,
                 'pip_count' => $pipCount,
                 'coaching_count' => $coachingCount,
-                'account_document_count'=>$accountDocumentCount
+                'account_document_count' => $accountDocumentCount
             ]
         ], 200);
     }

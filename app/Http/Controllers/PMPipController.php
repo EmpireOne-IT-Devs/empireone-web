@@ -37,6 +37,13 @@ class PMPipController extends Controller
             $query->where('status', $request->status);
         }
 
+        if ($request->boolean('is_hr')) {
+            $query->where(function ($q) {
+                $q->where('is_supervisor_final_approved', 1)
+                    ->where('is_hr_final_approved', 0);
+            });
+        }
+
         if ($request->filled('location_id')) {
             $query->whereHas('employee', function ($q) use ($request) {
                 $q->where('location_id', $request->location_id);

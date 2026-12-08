@@ -438,18 +438,36 @@ class AccountEmployeeController extends Controller
      */
     public function get_201_files(Request $request)
     {
-        $search = $request->filled('search') ? trim($request->search) : null;
-        $location_id = $request->filled('location_id') ? $request->location_id : null;
-
-        $users = AccountDocument::where('status', 'Pending')
-            ->where('type', '201 File')
-            ->when($location_id, function ($query) use ($location_id) {
-                $query->whereHas('account', function ($q) use ($location_id) {
-                    $q->where('location_id', $location_id);
-                });
-            })
+        $query = AccountDocument::query()
             ->with(['account'])
-            ->paginate();
+            ->where('type', '201 File');
+
+        // Filter by status (defaults to 'Pending' when not specified)
+        if ($request->filled('status') && strtolower($request->input('status')) !== 'all') {
+            $query->where('status', trim($request->input('status')));
+        } elseif (!$request->filled('status')) {
+            $query->where('status', 'Pending');
+        }
+
+
+        // Skip location filter when location_id is empty or 'all'
+        $locationId = $request->input('location_id');
+        if ($request->filled('location_id') && strtolower((string) $locationId) !== 'all') {
+            $query->whereHas('account', function ($q) use ($locationId) {
+                $q->where('location_id', $locationId);
+            });
+        }
+
+        if ($request->filled('search')) {
+            $search = trim($request->input('search'));
+            $query->whereHas('account', function ($q) use ($search) {
+                $q->where('first_name', 'like', "%{$search}%")
+                    ->orWhere('last_name', 'like', "%{$search}%");
+            });
+        }
+
+        $users = $query->orderBy('id', 'desc')
+            ->paginate($request->input('per_page', 10));
 
         return response()->json($users, 200);
     }

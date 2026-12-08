@@ -30,6 +30,12 @@ class PMCorrectiveActionController extends Controller
                 $q->where('supervisor_user_id', Auth::id())
                     ->orWhere('manager_user_id', Auth::id());
             });
+        } else {
+            if ($request->location_id != 'all') {
+                $query->whereHas('employee', function ($q) use ($request) {
+                    $q->where('location_id', $request->location_id);
+                });
+            }
         }
 
         if ($request->filled('status')) {
@@ -38,17 +44,16 @@ class PMCorrectiveActionController extends Controller
 
         // Group OR condition so it doesn't override status, leader, location, or search filters
         if ($request->boolean('is_hr')) {
-            $query->where(function ($q) {
-                $q->where('is_hr_acknowledge', 0)
-                    ->orWhereNull('is_hr_sanction_acknowledge', 0);
+            $query->where(function ($sub) {
+                $sub->where('status', 'PENDING')
+                    ->where('is_hr_acknowledge', 0);
+            })->orWhere(function ($sub) {
+                $sub->where('is_supervisor_sanction_acknowledge', 1)
+                    ->where('is_hr_sanction_acknowledge', 0);
             });
         }
 
-        if ($request->filled('location_id')) {
-            $query->whereHas('employee', function ($q) use ($request) {
-                $q->where('location_id', $request->location_id);
-            });
-        }
+
 
         // Filter by search term across first_name and last_name
         if ($request->filled('search')) {

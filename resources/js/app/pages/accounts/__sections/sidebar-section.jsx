@@ -194,7 +194,7 @@ export default function SidebarSection() {
         },
         {
             name: "201Files",
-            href: `/accounts/${account_role}/human_resources/201_files?location_id=${locationId}`,
+            href: `/accounts/${account_role}/human_resources/201_files?location_id=all`,
             count: hrCount?.account_document_count,
         },
         {
@@ -219,7 +219,7 @@ export default function SidebarSection() {
         },
         {
             name: "PIP",
-            href: `/accounts/${account_role}/human_resources/pip?location_id=${locationId}&all=true&status=PENDING HR APPROVAL`,
+            href: `/accounts/${account_role}/human_resources/pip?location_id=${locationId}&all=true&is_hr=true`,
             count: hrCount?.pip_count,
         },
         {
