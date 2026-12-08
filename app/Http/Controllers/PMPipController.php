@@ -21,75 +21,41 @@ class PMPipController extends Controller
     }
     public function index(Request $request)
     {
-        try {
-            $authId = Auth::id();
-            $leaderIds = ERLeader::where('user_id', $authId)->pluck('id');
+        // Initialize the query builder using ::query() instead of ::get()
+        $query = PMPip::query();
+        $query->with(['employee', 'manager', 'supervisor']);
 
-            $query = PmPip::query()
-                ->with(['account'])
-                ->where(function ($q) use ($authId, $leaderIds) {
-                    $q->where('created_by', $authId)
-                        ->orWhere('supervisor_id', $authId)
-                        ->orWhere('manager_id', $authId)
-                        ->orWhere('supervisor_user_id', $authId)
-                        ->orWhere('manager_user_id', $authId);
-
-                    if ($leaderIds->isNotEmpty()) {
-                        $q->orWhereIn('supervisor_id', $leaderIds)
-                            ->orWhereIn('manager_id', $leaderIds);
-                    }
-                });
-
-            // Search functionality
-            $search = trim((string) $request->input('search', ''));
-            if ($search !== '') {
-                $escaped = addcslashes($search, '%_\\');
-                $terms = preg_split('/\s+/', $escaped, -1, PREG_SPLIT_NO_EMPTY);
-
-                $query->where(function ($q) use ($escaped, $terms) {
-                    $q->where('employee_id', 'like', "%{$escaped}%")
-                        ->orWhere('employee_email', 'like', "%{$escaped}%")
-                        ->orWhere('first_name', 'like', "%{$escaped}%")
-                        ->orWhere('last_name', 'like', "%{$escaped}%")
-                        ->orWhere('supervisor_name', 'like', "%{$escaped}%")
-                        ->orWhere('manager_name', 'like', "%{$escaped}%")
-                        ->orWhereRaw(
-                            "TRIM(CONCAT(COALESCE(first_name, ''), ' ', COALESCE(last_name, ''))) LIKE ?",
-                            ["%{$escaped}%"]
-                        )
-                        ->orWhere(function ($nameQuery) use ($terms) {
-                            foreach ($terms as $term) {
-                                $nameQuery->where(function ($wordQuery) use ($term) {
-                                    $wordQuery->where('first_name', 'like', "%{$term}%")
-                                        ->orWhere('last_name', 'like', "%{$term}%");
-                                });
-                            }
-                        });
-                });
-            }
-
-            // Optional: Filter by status (case-insensitive, ignore 'all' / empty)
-            $status = trim((string) $request->input('status', ''));
-            if ($status !== '' && strtolower($status) !== 'all') {
-                $query->whereRaw('LOWER(status) = ?', [strtolower($status)]);
-            }
-
-            // Optional: Filter by specific employee_id
-            if ($request->filled('employee_id')) {
-                $query->where('employee_id', $request->input('employee_id'));
-            }
-
-            $perPage = max(1, min((int) $request->input('per_page', 10), 100));
-            $pips = $query->latest()->paginate($perPage);
-
-            return response()->json($pips, 200);
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Failed to retrieve PIP records.',
-                'error'   => $e->getMessage()
-            ], 500);
+        // If 'all' is not true, filter by the logged-in user
+        if (!$request->boolean('all')) {
+            $query->where(function ($q) {
+                $q->where('supervisor_user_id', Auth::id())
+                    ->orWhere('manager_user_id', Auth::id());
+            });
         }
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
+
+        if ($request->filled('location_id')) {
+            $query->whereHas('employee', function ($q) use ($request) {
+                $q->where('location_id', $request->location_id);
+            });
+        }
+
+        // Filter by search term across first_name and last_name
+        if ($request->filled('search')) {
+            $search = $request->input('search');
+            $query->where(function ($q) use ($search) {
+                $q->where('first_name', 'like', "%{$search}%")
+                    ->orWhere('last_name', 'like', "%{$search}%");
+            });
+        }
+
+        // Eager load relationships before running paginate()
+        $reaches = $query->orderBy('id', 'desc')->paginate($request->input('per_page', 10));
+
+        return response()->json($reaches, 200);
     }
 
     /**

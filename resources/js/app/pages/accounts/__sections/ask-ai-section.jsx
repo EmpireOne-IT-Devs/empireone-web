@@ -312,6 +312,19 @@ export default function AskAiSection() {
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [isOpen]);
 
+    // Lock background scroll on mobile while bottom sheet is open
+    useEffect(() => {
+        if (!isOpen || typeof window === "undefined") return;
+        if (window.innerWidth >= 640) return;
+
+        const previousOverflow = document.body.style.overflow;
+        document.body.style.overflow = "hidden";
+
+        return () => {
+            document.body.style.overflow = previousOverflow;
+        };
+    }, [isOpen]);
+
     useEffect(() => {
         const handleOpenTicketFromAlert = (event) => {
             const ticket = event.detail;
@@ -416,7 +429,7 @@ export default function AskAiSection() {
     const viewKey = `${view}-${activeTicket?.id ?? selectedDepartment?.id ?? "root"}`;
 
     return (
-        <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end pointer-events-none">
+        <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end pointer-events-none">
             <style>{`
                 @keyframes slideInForward {
                     from {
@@ -459,66 +472,89 @@ export default function AskAiSection() {
                 }
             `}</style>
 
-            {/* Expanded AI Window */}
+            {/* Mobile Backdrop Overlay */}
+            <div
+                onClick={() => setIsOpen(false)}
+                aria-hidden="true"
+                className={`
+                    sm:hidden fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]
+                    transition-opacity duration-300
+                    ${
+                        isOpen
+                            ? "opacity-100 pointer-events-auto"
+                            : "opacity-0 pointer-events-none"
+                    }
+                `}
+            />
+
+            {/* Expanded AI Window: 90% Curved Bottom Sheet on Mobile / Floating Popover on Desktop */}
             <div
                 role="dialog"
                 aria-label={getHeaderTitle()}
                 aria-hidden={!isOpen}
                 inert={!isOpen ? "" : undefined}
                 className={`
-                    mb-3 w-[calc(100vw-3rem)] sm:w-96 h-[500px] max-h-[calc(100vh-7rem)]
-                    bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden
-                    origin-bottom-right flex flex-col
+                    fixed inset-x-0 bottom-0 w-full h-[93vh]  max-h-[93dvh] rounded-t-3xl border-t border-x border-gray-200 pb-[env(safe-area-inset-bottom)]
+                    sm:inset-auto sm:static sm:mb-3 sm:w-96 sm:h-[500px] sm:max-h-[calc(100vh-7rem)] sm:rounded-2xl sm:border sm:border-gray-200 sm:pb-0
+                    bg-white shadow-2xl overflow-hidden
+                    origin-bottom sm:origin-bottom-right flex flex-col
                     transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]
                     ${
                         isOpen
-                            ? "opacity-100 scale-100 translate-y-0 pointer-events-auto visible"
-                            : "opacity-0 scale-90 translate-y-4 pointer-events-none invisible"
+                            ? "opacity-100 translate-y-0 scale-100 pointer-events-auto visible"
+                            : "opacity-0 translate-y-full sm:translate-y-4 scale-100 sm:scale-90 pointer-events-none invisible"
                     }
                 `}
             >
                 {/* Header */}
-                <div className="bg-gradient-to-r from-indigo-600 to-purple-600 p-4 flex justify-between items-center text-white shrink-0">
-                    <div className="flex items-center gap-2 min-w-0">
-                        <div className="relative w-7 h-7 flex items-center justify-center shrink-0">
-                            <button
-                                type="button"
-                                onClick={handleBack}
-                                className={`p-1.5 rounded-full hover:bg-white/20 transition-all duration-200 absolute ${
-                                    canGoBack
-                                        ? "opacity-100 scale-100 rotate-0 pointer-events-auto"
-                                        : "opacity-0 scale-75 -rotate-45 pointer-events-none"
-                                }`}
-                                aria-label="Go back"
-                            >
-                                <ArrowLeft size={18} />
-                            </button>
-                            <Sparkles
-                                size={20}
-                                className={`text-purple-200 transition-all duration-200 absolute ${
-                                    !canGoBack
-                                        ? "opacity-100 scale-100 rotate-0"
-                                        : "opacity-0 scale-75 rotate-45 pointer-events-none"
-                                }`}
-                            />
-                        </div>
-
-                        <h3
-                            key={getHeaderTitle()}
-                            className="font-semibold text-sm truncate animate-header-title"
-                        >
-                            {getHeaderTitle()}
-                        </h3>
+                <div className="bg-gradient-to-r from-indigo-600 to-purple-600 text-white shrink-0">
+                    {/* Mobile Bottom-Sheet Drag Handle */}
+                    <div className="sm:hidden flex justify-center pt-2.5 pb-0.5">
+                        <span className="h-1 w-10 rounded-full bg-white/40" />
                     </div>
 
-                    <button
-                        type="button"
-                        onClick={toggleOpen}
-                        className="hover:bg-white/20 active:scale-90 p-1.5 rounded-full transition-all duration-150 shrink-0"
-                        aria-label="Close"
-                    >
-                        <X size={18} />
-                    </button>
+                    <div className="px-4 py-3 sm:p-4 flex justify-between items-center">
+                        <div className="flex items-center gap-2 min-w-0">
+                            <div className="relative w-7 h-7 flex items-center justify-center shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={handleBack}
+                                    className={`p-1.5 rounded-full hover:bg-white/20 transition-all duration-200 absolute ${
+                                        canGoBack
+                                            ? "opacity-100 scale-100 rotate-0 pointer-events-auto"
+                                            : "opacity-0 scale-75 -rotate-45 pointer-events-none"
+                                    }`}
+                                    aria-label="Go back"
+                                >
+                                    <ArrowLeft size={18} />
+                                </button>
+                                <Sparkles
+                                    size={20}
+                                    className={`text-purple-200 transition-all duration-200 absolute ${
+                                        !canGoBack
+                                            ? "opacity-100 scale-100 rotate-0"
+                                            : "opacity-0 scale-75 rotate-45 pointer-events-none"
+                                    }`}
+                                />
+                            </div>
+
+                            <h3
+                                key={getHeaderTitle()}
+                                className="font-semibold text-sm truncate animate-header-title"
+                            >
+                                {getHeaderTitle()}
+                            </h3>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={toggleOpen}
+                            className="hover:bg-white/20 active:scale-90 p-1.5 rounded-full transition-all duration-150 shrink-0"
+                            aria-label="Close"
+                        >
+                            <X size={18} />
+                        </button>
+                    </div>
                 </div>
 
                 {/* Quick Switcher Bar when multiple active tickets are open */}
@@ -776,12 +812,12 @@ export default function AskAiSection() {
                 aria-expanded={isOpen}
                 aria-label="Toggle AI Chat"
                 className={`
-                    pointer-events-auto relative flex h-14 w-14 items-center justify-center rounded-full shadow-lg hover:shadow-xl
+                    relative flex h-14 w-14 items-center justify-center rounded-full shadow-lg hover:shadow-xl
                     transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] transform hover:-translate-y-1 active:scale-95
                     ${
                         isOpen
-                            ? "bg-slate-800 text-white hover:bg-slate-700"
-                            : "bg-gradient-to-r from-indigo-600 to-purple-600 text-white"
+                            ? "opacity-0 scale-75 pointer-events-none sm:opacity-100 sm:scale-100 sm:pointer-events-auto bg-slate-800 text-white hover:bg-slate-700"
+                            : "opacity-100 scale-100 pointer-events-auto bg-gradient-to-r from-indigo-600 to-purple-600 text-white"
                     }
                 `}
             >

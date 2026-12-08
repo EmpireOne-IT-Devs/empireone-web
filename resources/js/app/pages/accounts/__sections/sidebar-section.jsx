@@ -39,8 +39,9 @@ export default function SidebarSection() {
     const { desktopCollapsed, sidebarOpen, data } = useSelector(
         (store) => store.app,
     );
+    const humanResourcesState = useSelector((store) => store.human_resources);
     const dispatch = useDispatch();
-    const { url } = usePage();
+    const { url, props } = usePage();
 
     const desktopNavRef = useRef(null);
 
@@ -49,6 +50,18 @@ export default function SidebarSection() {
     const subPath = currentPathname.split("/")[4];
     const account_role = currentPathname.split("/")[2];
     const locationId = data?.user?.account_employee?.location_id;
+
+    // Reads hr_count from Inertia shared props, app slice, or human_resources slice
+    const hrCount =
+        props?.hr_count ||
+        data?.hr_count ||
+        humanResourcesState?.hr_count ||
+        {};
+
+    const totalHrCount =
+        Number(hrCount?.pip_count || 0) +
+        Number(hrCount?.coaching_count || 0) +
+        Number(hrCount?.corrective_action_count || 0);
 
     const [openDropdowns, setOpenDropdowns] = useState(() => ({
         ...savedOpenDropdowns,
@@ -182,6 +195,7 @@ export default function SidebarSection() {
         {
             name: "201Files",
             href: `/accounts/${account_role}/human_resources/201_files?location_id=${locationId}`,
+            count: hrCount?.account_document_count,
         },
         {
             name: "Accounts",
@@ -205,19 +219,22 @@ export default function SidebarSection() {
         },
         {
             name: "PIP",
-            href: `/accounts/${account_role}/human_resources/pip?location_id=${locationId}`,
+            href: `/accounts/${account_role}/human_resources/pip?location_id=${locationId}&all=true&status=PENDING HR APPROVAL`,
+            count: hrCount?.pip_count,
         },
         {
             name: "Coaching",
-            href: `/accounts/${account_role}/human_resources/coaching?location_id=${locationId}`,
+            href: `/accounts/${account_role}/human_resources/coaching?location_id=${locationId}&all=true&status=PENDING`,
+            count: hrCount?.coaching_count,
         },
         {
             name: "Corrective Action",
-            href: `/accounts/${account_role}/human_resources/corrective_action?location_id=${locationId}`,
+            href: `/accounts/${account_role}/human_resources/corrective_action?location_id=${locationId}&all=true&is_hr=true`,
+            count: hrCount?.corrective_action_count,
         },
         {
             name: "Evaluation",
-            href: `/accounts/${account_role}/human_resources/evaluation?location_id=${locationId}`,
+            href: `/accounts/${account_role}/human_resources/evaluation?location_id=${locationId}&all=true&status=PENDING`,
         },
     ].map((child) => ({
         ...child,
@@ -318,6 +335,7 @@ export default function SidebarSection() {
                                 icon: FcPodiumWithAudience,
                                 current: path === "human_resources",
                                 is_incoming: false,
+                                badgeCount: totalHrCount,
                                 children: humanResourcesChildren,
                             },
                             {
@@ -487,6 +505,7 @@ export default function SidebarSection() {
             const isParentActive =
                 item.current ||
                 (hasChildren && item.children.some((child) => child.current));
+            const badgeCount = Number(item.badgeCount || 0);
 
             const handleParentClick = () => {
                 if (hasChildren && !isCompact) {
@@ -512,7 +531,7 @@ export default function SidebarSection() {
                               ? "bg-purple-50 text-purple-700"
                               : "text-gray-700 hover:text-purple-600 hover:bg-purple-100",
                         isCompact ? "justify-center px-1.5" : "px-2.5",
-                        "group flex items-center gap-x-2.5 rounded-md py-1.5 w-full text-[13px] font-semibold transition-colors disabled:opacity-60 disabled:cursor-not-allowed",
+                        "relative group flex items-center gap-x-2.5 rounded-md py-1.5 w-full text-[13px] font-semibold transition-colors disabled:opacity-60 disabled:cursor-not-allowed",
                     )}
                 >
                     <item.icon
@@ -525,6 +544,13 @@ export default function SidebarSection() {
                         )}
                     />
 
+                    {isCompact && badgeCount > 0 && (
+                        <span
+                            aria-hidden="true"
+                            className="absolute top-1 right-1 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white"
+                        />
+                    )}
+
                     {!isCompact && (
                         <span className="truncate text-left">{item.name}</span>
                     )}
@@ -535,34 +561,59 @@ export default function SidebarSection() {
                         </span>
                     )}
 
-                    {!isCompact && hasChildren && !item.is_incoming && (
-                        <svg
-                            className={classNames(
-                                "ml-auto h-4 w-4 shrink-0 transition-transform duration-200",
-                                isOpen ? "rotate-180" : "",
-                                isParentActive
-                                    ? "text-white"
-                                    : "text-gray-400 group-hover:text-purple-600",
-                            )}
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            strokeWidth={2}
-                            stroke="currentColor"
-                        >
-                            <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                d="M19.5 8.25l-7.5 7.5-7.5-7.5"
-                            />
-                        </svg>
-                    )}
+                    {!isCompact &&
+                        (hasChildren || badgeCount > 0) &&
+                        !item.is_incoming && (
+                            <div className="ml-auto flex items-center gap-1.5 shrink-0">
+                                {badgeCount > 0 && (
+                                    <span
+                                        className={classNames(
+                                            isParentActive
+                                                ? "bg-white text-purple-700"
+                                                : "bg-purple-100 text-purple-700",
+                                            "inline-flex items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none",
+                                        )}
+                                    >
+                                        {badgeCount}
+                                    </span>
+                                )}
+                                {hasChildren && (
+                                    <svg
+                                        className={classNames(
+                                            "h-4 w-4 shrink-0 transition-transform duration-200",
+                                            isOpen ? "rotate-180" : "",
+                                            isParentActive
+                                                ? "text-white"
+                                                : "text-gray-400 group-hover:text-purple-600",
+                                        )}
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                        strokeWidth={2}
+                                        stroke="currentColor"
+                                    >
+                                        <path
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            d="M19.5 8.25l-7.5 7.5-7.5-7.5"
+                                        />
+                                    </svg>
+                                )}
+                            </div>
+                        )}
                 </button>
             );
 
             return (
                 <li key={`${isMobile ? "m" : "d"}-${item.name}`}>
                     {isCompact ? (
-                        <Tooltip text={item.name} position="right">
+                        <Tooltip
+                            text={
+                                badgeCount > 0
+                                    ? `${item.name} (${badgeCount})`
+                                    : item.name
+                            }
+                            position="right"
+                        >
                             {buttonContent}
                         </Tooltip>
                     ) : (
@@ -573,6 +624,7 @@ export default function SidebarSection() {
                         <ul className="relative mt-1 ml-4 space-y-0.5">
                             {item.children.map((child, idx) => {
                                 const isLast = idx === item.children.length - 1;
+                                const childCount = Number(child.count || 0);
 
                                 return (
                                     <li
@@ -615,10 +667,23 @@ export default function SidebarSection() {
                                             <span className="truncate">
                                                 {child.name}
                                             </span>
-                                            {child.is_incoming && (
+                                            {child.is_incoming ? (
                                                 <span className="ml-2 inline-block py-0.5 px-1.5 text-[9px] font-medium rounded-full bg-gray-200 text-gray-500 shrink-0">
                                                     Soon
                                                 </span>
+                                            ) : (
+                                                childCount > 0 && (
+                                                    <span
+                                                        className={classNames(
+                                                            child.current
+                                                                ? "bg-purple-700 text-white"
+                                                                : "bg-purple-100 text-purple-700",
+                                                            "ml-2 inline-flex items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none shrink-0",
+                                                        )}
+                                                    >
+                                                        {childCount}
+                                                    </span>
+                                                )
                                             )}
                                         </button>
                                     </li>

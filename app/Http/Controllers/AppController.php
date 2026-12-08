@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Account;
+use App\Models\Account\AccountDocument;
 use App\Models\Account\AccountEmployee;
 use App\Models\Department;
 use App\Models\ER\ERLeader;
@@ -12,6 +13,9 @@ use App\Models\Jobs\JobOffer;
 use App\Models\Jobs\JobPosition;
 use App\Models\Jobs\JobPosting;
 use App\Models\Location;
+use App\Models\PM\PMCorrectiveAction;
+use App\Models\PM\PMPip;
+use App\Models\PM\PMReach;
 use App\Models\Site;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -130,6 +134,15 @@ class AppController extends Controller
             ->with('user', 'location')
             ->get();
 
+        $correctiveActionCount = PMCorrectiveAction::where(function ($q) {
+            $q->where('is_hr_acknowledge', 0)
+                ->orWhereNull('is_hr_sanction_acknowledge', 0);
+        })->count();
+
+        $pipCount = PMPip::where('status', 'PENDING HR APPROVAL')->count();
+        $coachingCount = PMReach::where('status', 'PENDING')->count();
+        $accountDocumentCount = AccountDocument::where('status', 'Pending')->count();
+
         return response()->json([
             'user' => $userArray,
             'profile_percent' => $percent, // Renamed slightly for clarity
@@ -143,6 +156,12 @@ class AppController extends Controller
                 'total_job_opening' => $total_job_opening,
                 'total_application_submitted' => $total_application_submitted,
                 'total_job_offer' => $total_job_offer
+            ],
+            'hr_count' => [
+                'corrective_action_count' => $correctiveActionCount,
+                'pip_count' => $pipCount,
+                'coaching_count' => $coachingCount,
+                'account_document_count'=>$accountDocumentCount
             ]
         ], 200);
     }

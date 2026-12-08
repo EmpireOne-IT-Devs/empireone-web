@@ -20,11 +20,24 @@ export default function HeaderSection() {
         const currentPathname =
             typeof window !== "undefined" ? window.location.pathname : "";
 
-        router.get(
-            currentPathname,
-            selectedLocationId ? { location_id: selectedLocationId } : {},
-            { preserveState: true, preserveScroll: true }
-        );
+        const params =
+            typeof window !== "undefined"
+                ? Object.fromEntries(new URLSearchParams(window.location.search))
+                : {};
+
+        if (selectedLocationId) {
+            params.location_id = selectedLocationId;
+        } else {
+            delete params.location_id;
+        }
+
+        // Optional: reset pagination when switching location
+        // delete params.page;
+
+        router.get(currentPathname, params, {
+            preserveState: true,
+            preserveScroll: true,
+        });
     };
 
     return (
