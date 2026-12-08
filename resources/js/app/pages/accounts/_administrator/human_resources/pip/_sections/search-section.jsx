@@ -53,13 +53,13 @@ export default function SearchSection() {
 
     return (
         <div className="w-full sm:w-1/2 md:w-1/4 flex flex-col sm:flex-row gap-3 items-start sm:items-center">
-            <div className="shrink-0">
+            {/* <div className="shrink-0">
                 <Checkbox
                     label="All"
                     checked={isChecked}
                     onChange={handleCheckboxChange}
                 />
-            </div>
+            </div> */}
             <Input
                 label="Search..."
                 value={search}

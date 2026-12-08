@@ -25,30 +25,32 @@ class PMPipController extends Controller
         $query = PMPip::query();
         $query->with(['employee', 'manager', 'supervisor']);
 
-        // If 'all' is not true, filter by the logged-in user
-        if (!$request->boolean('all')) {
-            $query->where(function ($q) {
-                $q->where('supervisor_user_id', Auth::id())
-                    ->orWhere('manager_user_id', Auth::id());
-            });
-        } 
-
-        if ($request->filled('status')) {
-            $query->where('status', $request->status);
-        }
-
         if ($request->boolean('is_hr')) {
             $query->where(function ($q) {
                 $q->where('is_supervisor_final_approved', 1)
                     ->where('is_hr_final_approved', 0);
             });
+        } else {
+            if (!$request->boolean('all') && $request->location_id != 'all') {
+                $query->where(function ($q) {
+                    $q->where('supervisor_user_id', Auth::id())
+                        ->orWhere('manager_user_id', Auth::id());
+                });
+            }
+
+            if ($request->filled('status')) {
+                $query->where('status', $request->status);
+            }
+
+
+            if ($request->filled('location_id')  && $request->location_id != 'all') {
+                $query->whereHas('employee', function ($q) use ($request) {
+                    $q->where('location_id', $request->location_id);
+                });
+            }
         }
 
-        if ($request->filled('location_id')) {
-            $query->whereHas('employee', function ($q) use ($request) {
-                $q->where('location_id', $request->location_id);
-            });
-        }
+
 
         // Filter by search term across first_name and last_name
         if ($request->filled('search')) {

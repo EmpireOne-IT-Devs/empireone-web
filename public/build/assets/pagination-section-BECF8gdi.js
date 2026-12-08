@@ -1,1 +1,0 @@
-import{j as n}from"./app-CD6WntSy.js";import{P as o}from"./pagination-1JnlLP_G.js";import"./iconBase-BkNv123H.js";function s({data:t,onPageChange:i}){return!t?.last_page||t.last_page<1?null:n.jsx(o,{data:t,onPageChange:i})}export{s as default};

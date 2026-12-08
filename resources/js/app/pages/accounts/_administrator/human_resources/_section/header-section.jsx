@@ -20,26 +20,11 @@ export default function HeaderSection() {
         const currentPathname =
             typeof window !== "undefined" ? window.location.pathname : "";
 
-        const params =
-            typeof window !== "undefined"
-                ? Object.fromEntries(
-                      new URLSearchParams(window.location.search),
-                  )
-                : {};
-
-        if (selectedLocationId) {
-            params.location_id = selectedLocationId;
-        } else {
-            delete params.location_id;
-        }
-
-        // Optional: reset pagination when switching location
-        // delete params.page;
-
-        router.get(currentPathname, params, {
-            preserveState: true,
-            preserveScroll: true,
-        });
+        router.get(
+            currentPathname,
+            selectedLocationId ? { location_id: selectedLocationId } : {},
+            { preserveState: true, preserveScroll: true }
+        );
     };
 
     return (
@@ -47,8 +32,7 @@ export default function HeaderSection() {
             <div className="flex flex-col gap-2">
                 <div className="text-2xl font-black">Employee Relations</div>
                 <div className="text-gray-600">
-                    Manage employee concerns, communication, and workplace
-                    engagement
+                    Manage employee concerns, communication, and workplace engagement
                 </div>
             </div>
 
@@ -66,7 +50,7 @@ export default function HeaderSection() {
                     onChange={handleLocationChange}
                     className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 >
-                    <option value="all">All</option>
+                   <option value="all">All</option>
                     {locations.map((loc) => (
                         <option key={loc.id} value={String(loc.id)}>
                             {loc.name}

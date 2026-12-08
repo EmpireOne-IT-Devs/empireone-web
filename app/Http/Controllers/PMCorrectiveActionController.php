@@ -24,23 +24,7 @@ class PMCorrectiveActionController extends Controller
         $query = PMCorrectiveAction::query()
             ->with(['employee', 'manager', 'supervisor']);
 
-        // If 'all' is not true, filter by the logged-in user
-        if (!$request->boolean('all')) {
-            $query->where(function ($q) {
-                $q->where('supervisor_user_id', Auth::id())
-                    ->orWhere('manager_user_id', Auth::id());
-            });
-        } else {
-            if ($request->location_id != 'all') {
-                $query->whereHas('employee', function ($q) use ($request) {
-                    $q->where('location_id', $request->location_id);
-                });
-            }
-        }
 
-        if ($request->filled('status')) {
-            $query->where('status', trim($request->input('status')));
-        }
 
         // Group OR condition so it doesn't override status, leader, location, or search filters
         if ($request->boolean('is_hr')) {
@@ -51,7 +35,28 @@ class PMCorrectiveActionController extends Controller
                 $sub->where('is_supervisor_sanction_acknowledge', 1)
                     ->where('is_hr_sanction_acknowledge', 0);
             });
+        } else {
+
+            // If 'all' is not true, filter by the logged-in user
+            if (!$request->boolean('all') && $request->location_id != 'all') {
+                $query->where(function ($q) {
+                    $q->where('supervisor_user_id', Auth::id())
+                        ->orWhere('manager_user_id', Auth::id());
+                });
+            } else {
+                if ($request->location_id != 'all' && $request->location_id != 'all') {
+                    $query->whereHas('employee', function ($q) use ($request) {
+                        $q->where('location_id', $request->location_id);
+                    });
+                }
+            }
+
+            if ($request->filled('status')) {
+                $query->where('status', trim($request->input('status')));
+            }
         }
+
+
 
 
 

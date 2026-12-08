@@ -219,7 +219,7 @@ export default function SidebarSection() {
         },
         {
             name: "PIP",
-            href: `/accounts/${account_role}/human_resources/pip?location_id=all&is_hr=true`,
+            href: `/accounts/${account_role}/human_resources/pip?is_hr=true`,
             count: hrCount?.pip_count,
         },
         {
@@ -229,7 +229,7 @@ export default function SidebarSection() {
         },
         {
             name: "Corrective Action",
-            href: `/accounts/${account_role}/human_resources/corrective_action?location_id=${locationId}&all=true&is_hr=true`,
+            href: `/accounts/${account_role}/human_resources/corrective_action?is_hr=true`,
             count: hrCount?.corrective_action_count,
         },
         {
