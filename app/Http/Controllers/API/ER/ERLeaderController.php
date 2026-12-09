@@ -91,6 +91,7 @@ class ERLeaderController extends Controller
         $teams = $query->with([
             'personal_information',
             'account',
+            'user',
             'er_leader.employee.personal_information',
             'department_manager.personal_information',
             'reaches' => function ($q) use ($month, $year) {

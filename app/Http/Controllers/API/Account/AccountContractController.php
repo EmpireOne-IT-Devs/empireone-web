@@ -68,7 +68,6 @@ class AccountContractController extends Controller
 
     public function update_employee_information(Request $request)
     {
-        $email = $request->input('email') ?? $request->input('personal_information.email');
         AccountEmployee::updateOrCreate(
             ['user_id' => $request->user_id],
             [
@@ -85,13 +84,14 @@ class AccountContractController extends Controller
                 'department_manager_id' => $request->department_manager_id ?? null,
                 'basic_pay' => $request->basic_pay ?? null,
                 'allowance' => $request->allowance ?? null,
+                'site_id' => $request->site_id
             ]
         );
 
         $user = User::where('id', $request->user_id)->first();
-        if ($user && !empty($email)) {
+        if ($user) {
             $user->update([
-                'email' => $email,
+                'email' => $request->email,
             ]);
         }
 

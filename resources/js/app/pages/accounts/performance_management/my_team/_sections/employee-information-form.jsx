@@ -79,6 +79,7 @@ export default function EmployeeInformationForm({ props_data, open, setOpen }) {
             reset({
                 ...employeeData,
                 ...props_data,
+                email: props_data?.user?.email,
                 account_id:
                     props_data?.account_id ??
                     props_data?.account?.id ??
@@ -193,6 +194,22 @@ export default function EmployeeInformationForm({ props_data, open, setOpen }) {
                             iconLeft={<Building2 size={14} />}
                         />
                     )}
+                />
+
+                <Input
+                    label="Personal Email"
+                    name="email"
+                    placeholder="yourname@gmail.com"
+                    type="email"
+                    {...register("email", {
+                        required: "Email is required",
+                        pattern: {
+                            value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
+                            message: "Invalid email address",
+                        },
+                    })}
+                    iconLeft={<Mail size={14} />}
+                    error={errors.email}
                 />
 
                 <Input
