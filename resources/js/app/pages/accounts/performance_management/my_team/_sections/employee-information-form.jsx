@@ -198,6 +198,7 @@ export default function EmployeeInformationForm({ props_data, open, setOpen }) {
 
                 <Input
                     label="Personal Email"
+                    disabled
                     name="email"
                     placeholder="yourname@gmail.com"
                     type="email"

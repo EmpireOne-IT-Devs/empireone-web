@@ -1,0 +1,1 @@
+import{j as n}from"./app-TW0YdqZ9.js";import{P as i}from"./pagination-PYE-YOfy.js";import"./iconBase-sTgA9yE3.js";function s({data:t,onPageChange:r}){return!t?.last_page||t.last_page<=1?null:n.jsx(n.Fragment,{children:n.jsx(i,{data:t,onPageChange:r})})}export{s as default};
