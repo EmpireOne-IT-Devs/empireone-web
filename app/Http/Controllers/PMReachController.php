@@ -139,7 +139,7 @@ class PMReachController extends Controller
     }
     public function get_reach_specific_leader(Request $request)
     {
-        $query = PMReach::query()->with(['account']);
+        $query = PMReach::query()->with(['account','employee']);
 
         // If 'all' is not true AND no specific supervisor_id filter is selected, restrict to logged-in user
         if (!$request->boolean('all') && !$request->filled('supervisor_id')) {

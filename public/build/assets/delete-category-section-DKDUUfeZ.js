@@ -1,0 +1,1 @@
+import{j as t}from"./app-nuaR0IuR.js";import{q as r}from"./index-CM4ZAd1_.js";import"./iconBase-CF8LRae2.js";function i(){return t.jsx("div",{children:t.jsx(r,{className:"text-2xl cursor-pointer text-red-600"})})}export{i as default};
