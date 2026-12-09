@@ -187,7 +187,10 @@ class PMReachController extends Controller
 
         $validated['created_by'] = Auth::id();
 
-        $reach = PMReach::create($validated);
+        $reach = PMReach::firstOrCreate(
+            ['id' => $request->input('id')],
+            $validated
+        );
 
         // Eager load relations before sending the email to ensure all fields are accessible in the Blade view
         $reach->load(['account', 'employee', 'supervisor', 'creator']);
