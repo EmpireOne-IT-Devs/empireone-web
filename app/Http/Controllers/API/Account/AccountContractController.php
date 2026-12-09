@@ -199,6 +199,8 @@ class AccountContractController extends Controller
                 'department_manager_id' => $request->department_manager_id ?? null,
                 'basic_pay' => $request->basic_pay ?? null,
                 'allowance' => $request->allowance ?? null,
+                'site_id' => $request->site_id ?? null,
+                'location_id' => $request->location_id ?? null,
             ]
         );
 

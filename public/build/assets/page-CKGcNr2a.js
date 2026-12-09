@@ -1,0 +1,10 @@
+import{r as m,j as r}from"./app-WY606BI4.js";import p from"./layout-DGUDUoLe.js";import e from"./layout-Dfjgkc4j.js";import s from"./header-section-VP1QrR7V.js";import a from"./search-section-DK4RswLG.js";import n from"./card-uploaded-image-section-Bk8mQkS7.js";import"./topbar-section-CYpbC-Pn.js";import"./points-section-BwpaQecN.js";import"./index-D05jl5yO.js";import"./iconBase-UmGF7VXZ.js";import"./Bars3Icon-Cae1pyzR.js";import"./ChevronDownIcon-DntezLuS.js";import"./use-on-unmount-CCbfYefo.js";import"./portal-OJApgcDW.js";import"./app-thunk-BouuLmSy.js";import"./account-service-dRYzC88Z.js";import"./user-service-xQfhlnS5.js";import"./sidebar-section-DlOBvv0d.js";import"./index-Dg5u57lf.js";import"./tooltip-Dr_5NSDJ.js";import"./index-C2F7590z.js";import"./index-DI5iKeES.js";import"./dialog-CLnZEr6L.js";import"./focus-trap-Dae0YsOs.js";import"./ask-ai-section-DBRWs9Tk.js";import"./index-B4_AYZjI.js";import"./ask-ticket-creation-qCyG4Tqu.js";import"./ask-cocd-CXnnECKD.js";import"./human-resources-service-x7V2Ob5W.js";import"./ask-resignation-cbVOjCkd.js";import"./loading-page-u2n61twN.js";import"./header-section-BgFMcFpo.js";import"./tabs-section-d1iVIkA4.js";import"./tabs-CKWXTr9F.js";import"./use-current-employee-yjip_cl-.js";import"./input-DxZzjNjD.js";import"./index-DphYHcJy.js";import"./upload-image-section-C3ubOHY8.js";import"./button-UZfs181F.js";import"./index-BK87IGBx.js";import"./modal-BeZ95HFG.js";import"./use-transform-fjdJCLPy.js";import"./proxy-C94sCg2B.js";import"./engagement-gallery-service-BlUV-C6p.js";import"./card-DJ5iQfje.js";import"./skeleton-BV-z4A4E.js";function tr(){const[o,t]=m.useState(0);return r.jsx(p,{children:r.jsxs(e,{children:[r.jsx(s,{}),r.jsx(a,{onUploadSuccess:()=>t(i=>i+1)}),r.jsx("div",{className:`
+        flex
+        max-h-[500px]
+        overflow-y-auto
+        pr-2
+        [&::-webkit-scrollbar]:w-2
+        [&::-webkit-scrollbar-track]:bg-gray-100
+        [&::-webkit-scrollbar-thumb]:bg-gray-400
+        [&::-webkit-scrollbar-thumb]:rounded-full
+    `,children:r.jsx(n,{refreshKey:o})})]})})}export{tr as default};

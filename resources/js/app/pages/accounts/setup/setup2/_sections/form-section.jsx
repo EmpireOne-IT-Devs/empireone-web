@@ -6,10 +6,10 @@ import {
     FiHash as Hash,
     FiHome as Building2,
     FiMail as Mail,
+    FiMapPin as MapPin,
 } from "react-icons/fi";
-import { FaUserCircle as UserCircle } from "react-icons/fa";
 import moment from "moment";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { useDispatch, useSelector } from "react-redux";
 import { router } from "@inertiajs/react";
@@ -57,6 +57,7 @@ export default function FormSection() {
                 employee_id: data?.user?.account_employee?.employee_id,
                 department_id: data?.user?.account_employee?.department_id,
                 account_id: data?.user?.account_employee?.account_id,
+                location_id: data?.user?.account_employee?.location_id,
                 site_id: data?.user?.account_employee?.site_id,
                 position: data?.user?.account_employee?.position,
                 eogs_email: data?.user?.account_employee?.eogs_email,
@@ -67,10 +68,19 @@ export default function FormSection() {
         }
     }, [
         data?.user?.personal_information,
+        data?.user?.account_employee,
         data?.user?.skills,
         data?.user?.working_experience,
         reset,
     ]);
+
+    const filteredSites = useMemo(() => {
+        if (!data?.sites) return [];
+        if (!form.location_id) return data.sites;
+        return data.sites.filter(
+            (site) => String(site.location_id) === String(form.location_id),
+        );
+    }, [data?.sites, form.location_id]);
 
     const onSubmit = async (formData) => {
         const finalData = {
@@ -240,6 +250,55 @@ export default function FormSection() {
                             onChange={(val) => field.onChange(val)}
                             error={errors.department_id?.message}
                             iconLeft={<Building2 size={14} />}
+                        />
+                    )}
+                />
+
+                {/* Location */}
+                <Controller
+                    name="location_id"
+                    control={control}
+                    rules={{ required: "Location is required" }}
+                    render={({ field }) => (
+                        <Select
+                            label="Location"
+                            required
+                            options={
+                                data?.locations?.map((res) => ({
+                                    label: res.name,
+                                    value: res.id,
+                                })) || []
+                            }
+                            value={field.value}
+                            onChange={(val) => {
+                                field.onChange(val);
+                                setValue("site_id", "");
+                            }}
+                            error={errors.location_id?.message}
+                            iconLeft={<MapPin size={14} />}
+                        />
+                    )}
+                />
+
+                {/* Site */}
+                <Controller
+                    name="site_id"
+                    control={control}
+                    rules={{ required: "Site is required" }}
+                    render={({ field }) => (
+                        <Select
+                            label="Site"
+                            required
+                            options={filteredSites.map((res) => ({
+                                label: res.address
+                                    ? `${res.name} - ${res.address}`
+                                    : res.name,
+                                value: res.id,
+                            }))}
+                            value={field.value}
+                            onChange={(val) => field.onChange(val)}
+                            error={errors.site_id?.message}
+                            iconLeft={<MapPin size={14} />}
                         />
                     )}
                 />

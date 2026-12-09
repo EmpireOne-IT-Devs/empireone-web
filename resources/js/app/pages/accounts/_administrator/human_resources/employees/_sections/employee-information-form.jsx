@@ -85,7 +85,7 @@ export default function EmployeeInformationForm({ props_data, open, setOpen }) {
                         Number(site.location_id) === Number(selectedLocationId),
                 )
                 .map((item) => ({
-                    label: item.name || item.site_name,
+                    label: `${item.name} ${item?.address}`,
                     value: item.id,
                 }));
         }
@@ -94,7 +94,7 @@ export default function EmployeeInformationForm({ props_data, open, setOpen }) {
             (loc) => Number(loc.id) === Number(selectedLocationId),
         );
         return (matchedLocation?.sites || []).map((item) => ({
-            label: item.name || item.site_name,
+            label: item.name,
             value: item.id,
         }));
     }, [selectedLocationId, data?.sites, data?.site, data?.locations]);
