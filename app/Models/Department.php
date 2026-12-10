@@ -52,18 +52,15 @@ class Department extends Model
     /**
      * Get leaders in this department through account_employees.
      */
-    public function department_leaders(): HasManyThrough
+    public function department_leaders(): HasMany
     {
-        return $this->hasManyThrough(
-            ERLeader::class,        // Final Model
-            AccountEmployee::class, // Intermediate Model
-            'department_id',        // Foreign key on account_employees table
-            'user_id',              // Foreign key on e_r_leaders table (connects via user_id)
-            'id',                   // Local key on departments table
-            'user_id'               // Local key on account_employees table
-        )->with(['employee']);
+        return $this->hasMany(AccountEmployee::class, 'department_id', 'id')
+            ->whereHas('user', function ($query) {
+                $query->where('role', 1);
+            })
+            ->with(['personal_information', 'user']);
     }
-    
+
     public function manager(): HasOne
     {
         return $this->hasOne(AccountPersonalInformation::class, 'user_id', 'manager_id')->with(['employee']);
