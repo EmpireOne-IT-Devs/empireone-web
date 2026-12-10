@@ -95,7 +95,8 @@ Route::get('/privacy-policy', function () {
 
 Route::get('/asset-accountability/{liabilityForm}/acknowledge', function (Request $request, AssetLiabilityForm $liabilityForm) {
     $user = $request->user();
-    if ($user->can('acknowledge', $liabilityForm)) {
+    if ($user->can('acknowledge', $liabilityForm)
+        || ($liabilityForm->source === AssetLiabilityForm::SOURCE_PAPER && $user->can('view', $liabilityForm))) {
         return Inertia::render('acknowledgment/liability_form/page', ['id' => $liabilityForm->uuid]);
     }
     $isAssignee = (string) $liabilityForm->assignee_id === (string) $user->getKey();

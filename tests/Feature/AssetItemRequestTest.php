@@ -1080,7 +1080,24 @@ class AssetItemRequestTest extends TestCase
         $this->getJson(self::LIABILITY_API.'?source=paper')->assertOk()->assertJsonPath('data.0.uuid', $form['uuid']);
         $this->getJson(self::LIABILITY_API.'?source=digital')->assertOk()->assertJsonPath('meta.total', 0);
         $this->actingAs($admin, 'web')->get(route('asset-liability-forms.paper.scan', $form['uuid']))->assertNotFound();
-        $this->get(route(AssetLiabilityForm::SIGNING_ROUTE, $form['uuid']))->assertForbidden();
+
+        $this->actingAs($employee, 'sanctum')->getJson(self::LIABILITY_API.'/mine')
+            ->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.uuid', $form['uuid'])
+            ->assertJsonPath('data.0.status', AssetLiabilityForm::ACKNOWLEDGED)
+            ->assertJsonMissingPath('data.0.signature')
+            ->assertJsonMissingPath('data.0.document');
+        $this->getJson(self::LIABILITY_API.'/'.$form['uuid'])->assertOk()
+            ->assertJsonPath('data.signature', self::SIGNATURE)
+            ->assertJsonPath('data.document.hireDate', 'March 15, 2020');
+        $this->withoutMiddleware(HandleInertiaRequests::class);
+        $this->actingAs($employee, 'web')->get(route(AssetLiabilityForm::SIGNING_ROUTE, $form['uuid']))->assertOk();
+
+        $otherEmployee = $this->user('other-employee', User::ROLE_EMPLOYEE);
+        $this->actingAs($otherEmployee, 'sanctum')->getJson(self::LIABILITY_API.'/mine')
+            ->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson(self::LIABILITY_API.'/'.$form['uuid'])->assertForbidden();
+        $this->actingAs($otherEmployee, 'web')->get(route(AssetLiabilityForm::SIGNING_ROUTE, $form['uuid']))->assertForbidden();
     }
 
     public function test_paper_form_requires_an_existing_employee_with_an_account_and_saved_signature(): void
@@ -1229,7 +1246,8 @@ class AssetItemRequestTest extends TestCase
             ->assertCreated()->assertJsonPath('data.hasPaperScan', true)->assertJsonPath('data.id', 'LAF-2026-0001')
             ->assertJsonMissingPath('data.paper_scan_path')->json('data.uuid');
         $url = route('asset-liability-forms.paper.scan', $uuid);
-        $this->actingAs($employee, 'sanctum')->getJson(self::LIABILITY_API.'/'.$uuid)->assertForbidden();
+        $this->actingAs($employee, 'sanctum')->getJson(self::LIABILITY_API.'/'.$uuid)->assertOk()
+            ->assertJsonPath('data.signature', self::SIGNATURE);
         $this->withoutMiddleware(HandleInertiaRequests::class);
         $this->actingAs($employee, 'web')->getJson($url)->assertForbidden();
         $download = $this->actingAs($admin, 'web')->get($url)->assertOk()

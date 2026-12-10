@@ -194,6 +194,7 @@ Route::prefix('')->middleware(['auth:sanctum'])->group(function () {
         Route::get('inventory-search', AssetInventorySearchController::class)->name('asset-inventory.search');
 
         Route::prefix('liability_forms')->name('asset-liability-forms.')->group(function () {
+            Route::get('/mine', [AssetLiabilityFormController::class, 'mine'])->name('mine');
             Route::get('/', [AssetLiabilityFormController::class, 'index'])->name('index');
             Route::get('/paper/employees', [AssetLiabilityFormController::class, 'paperEmployees'])->name('paper.employees');
             Route::post('/paper', [AssetLiabilityFormController::class, 'storePaper'])->name('paper.store');

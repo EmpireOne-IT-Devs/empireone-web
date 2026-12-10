@@ -60,3 +60,25 @@
 - **Resolution:** The server takes the hire date from the profile and ignores any `hireDate` from the browser. The scan field is named `scan`, which the service and API already use. The issue location is chosen from registered locations and submitted as `location`.
 - **QA Checklist Result:** ✅ Applicable checks pass. PHP syntax checks passed. Five paper-form tests passed (129 assertions); the full `AssetItemRequestTest` file has 37 passing tests and the one known unrelated failure (`email link returns to the assignees signing page after login`). Both JSX files parsed with esbuild. Browser check against the Vite dev server with the save request intercepted: the dropdown listed the four registered locations, prefilled the employee's location, kept a manually chosen location, worked by keyboard, and showed the required message when empty; the request carried the real file as `scan`, the selected `location`, and no `hireDate`; server errors for `location` and `scan` appeared under their fields. Responsive layout at small widths is code-level only. No record was saved and `npm run build` was not run.
 - **Next Steps:** Deploy to production and rebuild the frontend there. Deploying the backend alone already stops the hire-date error for the current production build.
+
+### Phase 5: Show liability forms in employee My Documents
+
+- **Timestamp:** 2026-12-10 21:29 (+08:00)
+- **Mode:** Agent
+- **Persona(s) Active:** 🏗️ Tech Lead + ⚙️ Backend + 🖥️ Frontend + 🧪 QA
+- **Files Modified/Created:**
+  - `routes/api.php` — Added authenticated `GET /api/asset_inventory/liability_forms/mine`.
+  - `app/Http/Controllers/API/AssetInventory/AssetLiabilityFormController.php` — Lists up to 50 non-voided forms assigned to the signed-in user, newest first.
+  - `app/Policies/AssetLiabilityFormPolicy.php` — Allows an employee to view their own pending or acknowledged paper form; other employees and voided paper forms remain inaccessible.
+  - `app/Http/Resources/AssetInventory/AssetLiabilityFormResource.php` — Ensures the employee list response includes summary fields only, never signature or document content.
+  - `routes/web.php` — Lets the assigned employee open their own paper form in the existing read-only document view.
+  - `resources/js/app/services/asset-liability-form-service.js` — Added the employee-list API service.
+  - `resources/js/app/redux/asset-liability-form-thunk.js` and `resources/js/app/redux/asset-liability-form-slice.js` — Added list loading, success, and error state.
+  - `resources/js/app/pages/accounts/my_documents/page.jsx` — Loads liability forms when My Documents opens.
+  - `resources/js/app/pages/accounts/my_documents/_sections/table-section.jsx` — Adds a document row with status, date, and an Inertia link to the form; includes loading and retry feedback.
+  - `resources/js/app/pages/acknowledgment/liability_form/page.jsx` — Shows accurate confirmation text for existing paper acknowledgments.
+  - `tests/Feature/AssetItemRequestTest.php` — Verifies employee listing isolation, list summary privacy, own-form detail access, and paper scan privacy.
+- **Issues Encountered:** Existing API resource considered every non-admin-list route a detail response, which would expose signature and document fields in a new employee list. Existing test fixture also lacks `ecf_tiers`, used by the global Inertia middleware.
+- **Resolution:** Marked the new route as summary-only in the resource. The route-level browser test bypasses only the global Inertia sharing middleware because the test's in-memory schema does not include that unrelated table; policy and route behavior remain exercised.
+- **QA Checklist Result:** ✅ Changed PHP files and route files pass `php -l`. ✅ All changed JS/JSX files parse with esbuild. ✅ Five paper-form feature tests pass (143 assertions), including owner-only listing, access to the owner's own form, no list signature/document leakage, and scan access remaining admin-only. ✅ Destructive actions, inventory issuance, and paper acknowledgment behavior remain unchanged in tests. The full `AssetItemRequestTest` file has 37 passing tests and one unrelated pre-existing failure (`email link returns to the assignees signing page after login`, missing `account_personal_information` in the test schema). ✅ The `mine` route is registered under `auth:sanctum`. Code-level layout is responsive; browser behavior was not verified because the local browser session is unauthenticated and My Documents returns 404.
+- **Next Steps:** Deploy the backend and rebuild the frontend to show assigned liability forms in production My Documents.

@@ -14,7 +14,12 @@ class AssetLiabilityFormPolicy
 
     public function view(User $user, AssetLiabilityForm $form): bool
     {
-        return $this->viewAny($user) || $this->acknowledge($user, $form);
+        return $this->viewAny($user)
+            || $this->acknowledge($user, $form)
+            || ($form->source === AssetLiabilityForm::SOURCE_PAPER
+                && in_array($form->status, [AssetLiabilityForm::PENDING, AssetLiabilityForm::ACKNOWLEDGED], true)
+                && $user->role === User::ROLE_EMPLOYEE
+                && (string) $form->assignee_id === (string) $user->getKey());
     }
 
     public function recordPaper(User $user): bool

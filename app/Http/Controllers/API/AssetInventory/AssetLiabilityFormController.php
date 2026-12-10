@@ -60,6 +60,21 @@ class AssetLiabilityFormController extends Controller
             ->response()->header('Cache-Control', 'private, no-store');
     }
 
+    public function mine(Request $request): JsonResponse
+    {
+        $forms = AssetLiabilityForm::query()
+            ->where('assignee_id', $request->user()->getKey())
+            ->whereIn('status', [AssetLiabilityForm::PENDING, AssetLiabilityForm::ACKNOWLEDGED])
+            ->select(['id', 'uuid', 'item_request_id', 'assignee_id', 'employee_name', 'employee_number',
+                'asset_tag', 'source', 'status', 'issue_date', 'acknowledged_at', 'paper_signed_date', 'email_sent_at', 'created_at'])
+            ->latest('id')
+            ->limit(50)
+            ->get();
+
+        return AssetLiabilityFormResource::collection($forms)
+            ->response()->header('Cache-Control', 'private, no-store');
+    }
+
     public function show(AssetLiabilityForm $liabilityForm): JsonResponse
     {
         Gate::authorize('view', $liabilityForm);

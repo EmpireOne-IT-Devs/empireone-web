@@ -10,7 +10,7 @@ class AssetLiabilityFormResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $detail = ! $request->routeIs('asset-liability-forms.index');
+        $detail = ! $request->routeIs('asset-liability-forms.index', 'asset-liability-forms.mine');
         $pending = $this->status === AssetLiabilityForm::PENDING;
 
         return [
