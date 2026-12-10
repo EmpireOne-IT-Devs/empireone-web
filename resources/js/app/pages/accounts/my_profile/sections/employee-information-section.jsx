@@ -98,7 +98,7 @@ export default function EmployeeInformationSection({
                     />
 
                     <Select
-                        label="Leader"
+                        label="Immediate Supervisor"
                         name="e_r_leader_id"
                         value={form.e_r_leader_id}
                         options={data?.leaders?.map((res) => ({
@@ -111,7 +111,7 @@ export default function EmployeeInformationSection({
                     />
 
                     <Select
-                        label="Department Manager"
+                        label="Second Level Manager"
                         name="department_manager_id"
                         value={form.department_manager_id}
                         options={data?.leaders?.map((res) => ({
