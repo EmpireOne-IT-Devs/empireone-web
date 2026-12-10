@@ -8,6 +8,7 @@ import Modal from "@/app/_components/modal";
 import { setAlert } from "@/app/redux/app-slice";
 import { get_leader_thunk } from "@/app/redux/employee-relation-thunk";
 import { delete_leaders_service } from "@/app/services/er-leaders-service";
+import store from "@/app/store/store";
 
 export default function DeleteLeaderSection({ props_data }) {
     const dispatch = useDispatch();
@@ -26,7 +27,7 @@ export default function DeleteLeaderSection({ props_data }) {
         try {
             setIsDeleting(true);
             await delete_leaders_service(props_data.id);
-            await dispatch(get_leader_thunk());
+            await store.dispatch(get_leader_thunk())
             dispatch(
                 setAlert({
                     type: "success",

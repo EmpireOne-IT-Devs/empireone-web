@@ -274,17 +274,12 @@ class ERLeaderController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(ERLeader $eRLeader)
+    public function destroy($id)
     {
-        if ($eRLeader->subordinates()->exists()) {
-            return response()->json([
-                'status' => 'error',
-                'message' => 'Cannot delete leader with assigned members. Please reassign all handled members first.',
-            ], 422);
+        $eRLeader = ERLeader::findOrFail($id);
+        if ($eRLeader) {
+            $eRLeader->delete();
         }
-
-        $eRLeader->delete();
-
         return response()->json([
             'status' => 'success',
             'message' => 'Leader deleted successfully.',

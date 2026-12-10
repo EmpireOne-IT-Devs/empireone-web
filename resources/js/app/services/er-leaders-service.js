@@ -8,8 +8,8 @@ export async function get_leader_service(data) {
     return (await axios.get(`/api/er/leaders${window.location.search}`, data))
         .data;
 }
-export async function delete_leaders_service(data) {
-    return await axios.delete("/api/er/leaders", { data });
+export async function delete_leaders_service(id) {
+    return await axios.delete(`/api/er/leaders/${id}`);
 }
 
 export async function get_leader_by_id_service(id) {
