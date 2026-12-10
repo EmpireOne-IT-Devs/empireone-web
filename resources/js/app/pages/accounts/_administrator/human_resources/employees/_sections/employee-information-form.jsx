@@ -41,7 +41,6 @@ const EMPLOYMENT_STATUS_OPTIONS = [
 export default function EmployeeInformationForm({ props_data, open, setOpen }) {
     const dispatch = useDispatch();
     const { data } = useSelector((state) => state.app);
-    const { leaders } = useSelector((store) => store.human_resources);
 
     const {
         register,
@@ -55,14 +54,13 @@ export default function EmployeeInformationForm({ props_data, open, setOpen }) {
 
     const selectedLocationId = watch("location_id");
 
-    const leaderOptions = useMemo(
-        () =>
-            leaders?.map((item) => ({
-                label: item?.user?.name || "",
-                value: item.id,
-            })) || [],
-        [leaders],
-    );
+    // Filter data.leaders by the selected location_id
+    const leaderOptions = useMemo(() => {
+        return data?.leaders?.map((item) => ({
+            label: item?.user?.name || "",
+            value: item.id,
+        }));
+    }, []);
 
     const locationOptions = useMemo(
         () =>
@@ -215,6 +213,8 @@ export default function EmployeeInformationForm({ props_data, open, setOpen }) {
                             onChange={(val) => {
                                 field.onChange(val);
                                 setValue("site_id", "");
+                                setValue("e_r_leader_id", "");
+                                setValue("department_manager_id", "");
                             }}
                             error={errors.location_id}
                         />
@@ -250,6 +250,12 @@ export default function EmployeeInformationForm({ props_data, open, setOpen }) {
                             options={leaderOptions}
                             value={field.value}
                             onChange={field.onChange}
+                            disabled={!selectedLocationId}
+                            placeholder={
+                                selectedLocationId
+                                    ? "Select an immediate supervisor"
+                                    : "Select a location first"
+                            }
                             error={errors.e_r_leader_id}
                         />
                     )}
@@ -266,6 +272,12 @@ export default function EmployeeInformationForm({ props_data, open, setOpen }) {
                             options={leaderOptions}
                             value={field.value}
                             onChange={(val) => field.onChange(val)}
+                            disabled={!selectedLocationId}
+                            placeholder={
+                                selectedLocationId
+                                    ? "Select a next level manager"
+                                    : "Select a location first"
+                            }
                             error={errors.department_manager_id?.message}
                             className="w-full"
                         />

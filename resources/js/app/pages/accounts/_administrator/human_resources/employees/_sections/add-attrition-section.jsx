@@ -43,8 +43,7 @@ export default function AddAttritionSection({ props_data, onAction }) {
     const [open, setOpen] = useState(false);
     const dispatch = useDispatch();
     const { data } = useSelector((store) => store.app);
-    const { leaders } = useSelector((store) => store.human_resources);
-
+    console.log("datadata", data);
     const {
         register,
         handleSubmit,
@@ -76,17 +75,25 @@ export default function AddAttritionSection({ props_data, onAction }) {
     const watchedClearanceDepts = watch("clearance_departments");
     const isLiquidated = watch("is_liquidated");
 
-    // Leader options for upper modal form controls
+    const employeeLocationId =
+        props_data?.location_id ?? props_data?.location?.id ?? null;
+
+    // Leader options filtered by the employee's location_id using data.leaders
     const leaderOptions = useMemo(() => {
-        return (
-            leaders?.map((res) => ({
-                label:
-                    `${res?.employee?.personal_information?.first_name || ""} ${res?.employee?.personal_information?.last_name || ""}`.trim() ||
-                    res?.user?.name,
-                value: res.id,
-            })) || []
-        );
-    }, [leaders]);
+        if (!data?.leaders?.length) return [];
+
+        const filteredLeaders = employeeLocationId
+            ? data.leaders.filter(
+                  (item) =>
+                      Number(item.location_id) === Number(employeeLocationId),
+              )
+            : data.leaders;
+
+        return filteredLeaders.map((item) => ({
+            label: item?.user?.name || "",
+            value: item.id,
+        }));
+    }, [data?.leaders, employeeLocationId]);
 
     // Filter out departments that are already added to the clearance table
     const availableDepartmentOptions = useMemo(() => {
