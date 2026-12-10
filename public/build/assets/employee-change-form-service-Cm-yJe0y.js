@@ -1,9 +1,0 @@
-<<<<<<< HEAD:public/build/assets/employee-change-form-service-DuVjETkE.js
-<<<<<<<< HEAD:public/build/assets/employee-change-form-service-Czo4abic.js
-import{a}from"./app-8H6CBoyB.js";async function o(e){return await a.post("/api/er/employee_change_form",e)}async function c(){return await a.get(`/api/er/employee_change_form${window.location.search}`)}async function _(e){return await a.delete(`/api/er/employee_change_form/${e}`)}async function n(e){return(await a.get(`/api/er/employee_change_form/${e}`)).data}async function t(e){return await a.post("/api/er/accept_employee_change_form",e)}export{c as a,t as b,o as c,_ as d,n as g};
-========
-import{a}from"./app-DgYYelu1.js";async function o(e){return await a.post("/api/er/employee_change_form",e)}async function c(){return await a.get(`/api/er/employee_change_form${window.location.search}`)}async function _(e){return await a.delete(`/api/er/employee_change_form/${e}`)}async function n(e){return(await a.get(`/api/er/employee_change_form/${e}`)).data}async function t(e){return await a.post("/api/er/accept_employee_change_form",e)}export{c as a,t as b,o as c,_ as d,n as g};
->>>>>>>> 4fd84f707de9ea11b37c3db37f420f018aa537c2:public/build/assets/employee-change-form-service-DuVjETkE.js
-=======
-import{a}from"./app-BfQbwlzN.js";async function o(e){return await a.post("/api/er/employee_change_form",e)}async function c(){return await a.get(`/api/er/employee_change_form${window.location.search}`)}async function _(e){return await a.delete(`/api/er/employee_change_form/${e}`)}async function n(e){return(await a.get(`/api/er/employee_change_form/${e}`)).data}async function t(e){return await a.post("/api/er/accept_employee_change_form",e)}export{c as a,t as b,o as c,_ as d,n as g};
->>>>>>> 378b04ca9fa72a6db078768221b0f4ad00f48297:public/build/assets/employee-change-form-service-Cm-yJe0y.js
