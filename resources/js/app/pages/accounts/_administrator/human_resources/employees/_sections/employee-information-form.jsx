@@ -41,7 +41,6 @@ const EMPLOYMENT_STATUS_OPTIONS = [
 export default function EmployeeInformationForm({ props_data, open, setOpen }) {
     const dispatch = useDispatch();
     const { data } = useSelector((state) => state.app);
-    const { leaders } = useSelector((store) => store.human_resources);
 
     const {
         register,
@@ -55,14 +54,13 @@ export default function EmployeeInformationForm({ props_data, open, setOpen }) {
 
     const selectedLocationId = watch("location_id");
 
-    const leaderOptions = useMemo(
-        () =>
-            leaders?.map((item) => ({
-                label: item?.user?.name || "",
-                value: item.id,
-            })) || [],
-        [leaders],
-    );
+    // Filter data.leaders by the selected location_id
+    const leaderOptions = useMemo(() => {
+        return data?.leaders?.map((item) => ({
+            label: `${item?.user?.personal_information?.first_name} ${item?.user?.personal_information?.last_name}`,
+            value: item.id,
+        }));
+    }, []);
 
     const locationOptions = useMemo(
         () =>

@@ -689,15 +689,7 @@ class AccountEmployeeController extends Controller
                 return $employee;
             });
         }
-
-        $leaders = ERLeader::when($filterByLocation, function ($query) use ($location_id) {
-            $query->where('location_id', $location_id);
-        })
-            ->with('user', 'location')
-            ->get();
-
         return response()->json([
-            'leaders' => $leaders,
             'employees' => $employees,
         ], 200);
     }
