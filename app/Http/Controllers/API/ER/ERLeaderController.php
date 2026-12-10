@@ -104,8 +104,10 @@ class ERLeaderController extends Controller
     }
     public function index(Request $request)
     {
-        // 1. Get location_id filter from query parameters (?location_id=1)
+        // 1. Get location_id filter from query parameters (?location_id=1 or ?location_id=all)
         $locationId = $request->query('location_id');
+        $isAll = $locationId === 'all';
+        $filterByLocation = $locationId && !$isAll;
 
         // 2. Build base query for ERLeaders
         $leadersQuery = ERLeader::with([
@@ -118,14 +120,20 @@ class ERLeaderController extends Controller
         $usersQuery = User::whereIn('role', [1, 2])
             ->with(['personal_information']);
 
-        // 4. Apply location_id filtering if provided
-        if ($locationId) {
+        // 4. Apply location_id filtering if provided and not 'all'
+        if ($filterByLocation) {
             // Direct column check on e_r_leaders table
             $leadersQuery->where('location_id', $locationId);
         }
 
         // 5. Execute queries
         $leaders = $leadersQuery->orderBy('id', 'desc')->get();
+
+        // Keep only unique user_id entries when 'all' is selected
+        if ($isAll) {
+            $leaders = $leaders->unique('user_id')->values();
+        }
+
         $users = $usersQuery->get();
 
         return response()->json([
@@ -247,6 +255,18 @@ class ERLeaderController extends Controller
      */
     public function destroy(ERLeader $eRLeader)
     {
-        //
+        if ($eRLeader->subordinates()->exists()) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Cannot delete leader with assigned members. Please reassign all handled members first.',
+            ], 422);
+        }
+
+        $eRLeader->delete();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Leader deleted successfully.',
+        ], 200);
     }
 }

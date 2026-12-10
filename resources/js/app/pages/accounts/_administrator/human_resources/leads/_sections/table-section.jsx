@@ -3,6 +3,7 @@ import { Link } from "@inertiajs/react";
 import React, { useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import EditLeadSection from "./edit-lead-section";
+import DeleteLeaderSection from "./delete-leader-section";
 
 const getEmployeeCompletion = (emp) => {
     if (!emp) return { percent: 0, missingFields: [] };
@@ -15,6 +16,8 @@ const getEmployeeCompletion = (emp) => {
     const fieldChecks = [
         { label: "Employee ID", value: emp?.employee_id },
         { label: "Department", value: emp?.department_id },
+        { label: "Location", value: emp?.location_id },
+        { label: "Site", value: emp?.site_id },
         { label: "Account", value: emp?.account_id },
         { label: "Position", value: emp?.position },
         { label: "EOGS Email", value: emp?.eogs_email },
@@ -277,7 +280,7 @@ function SubordinatesCompletionCell({
 
 export default function TableSection({ loading }) {
     const { leaders } = useSelector((store) => store.human_resources);
-
+console.log('leadersssssss',leaders)
     const columns = [
         { header: "ID", accessor: "id" },
         { header: "Employee ID", accessor: "employee_id" },
@@ -331,6 +334,7 @@ export default function TableSection({ loading }) {
                                 {res?.user?.account_employee?.employee_id}
                             </Link>
                         ),
+
                         subordinates_completion: (
                             <SubordinatesCompletionCell
                                 leaderName={leaderName || `Leader #${res.id}`}
@@ -349,7 +353,10 @@ export default function TableSection({ loading }) {
                         account:
                             res?.user?.account_employee?.account?.name ?? "N/A",
                         subordinates_count: res?.subordinates_count,
-                        action: <EditLeadSection props_data={res} />,
+                        action: <div className="flex gap-3">
+                                <DeleteLeaderSection props_data={res} />
+                            <EditLeadSection props_data={res} />
+                        </div>,
                     };
                 })}
             />

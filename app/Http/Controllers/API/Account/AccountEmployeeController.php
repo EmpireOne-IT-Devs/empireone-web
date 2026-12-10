@@ -575,6 +575,7 @@ class AccountEmployeeController extends Controller
         // 1. Capture search input
         $search = $request->input('search');
         $location_id = $request->input('location_id');
+        $filterByLocation = $location_id && $location_id !== 'all';
         $isAll = $request->boolean('all');
         $isLite = $isAll && $request->boolean('lite');
 
@@ -615,7 +616,8 @@ class AccountEmployeeController extends Controller
             ->whereHas('user', function ($query) {
                 $query->whereIn('role', [1, 2]);
             })
-            ->when($location_id, function ($q) use ($location_id) {
+            // Location Filter (skip if empty or 'all')
+            ->when($filterByLocation, function ($q) use ($location_id) {
                 $q->where('location_id', $location_id);
             })
             // Search Filter
@@ -688,11 +690,12 @@ class AccountEmployeeController extends Controller
             });
         }
 
-        $leaders = ERLeader::when($location_id, function ($query, $location) {
-            $query->where('location_id', $location);
+        $leaders = ERLeader::when($filterByLocation, function ($query) use ($location_id) {
+            $query->where('location_id', $location_id);
         })
             ->with('user', 'location')
             ->get();
+
         return response()->json([
             'leaders' => $leaders,
             'employees' => $employees,

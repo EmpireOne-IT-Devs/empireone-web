@@ -230,12 +230,18 @@ class EREmployeeAttritionController extends Controller
                 ]);
             }
 
+
             $account_employee->update([
                 'employment_status'     => $request->employment_status,
                 'reason_for_separation' => $request->reason_for_separation,
                 'is_rehire'             => $request->is_rehire,
+                'eogs_email'   => null,
+                'position_level'   => null,
                 'position'              => null,
+                'location_id'              => null,
+                'site_id'              => null,
                 'department_id'         => null,
+                'department_manager_id'         => null,
                 'account_id'            => null,
                 'started_at'            => null,
                 'e_r_leader_id'         => null,
