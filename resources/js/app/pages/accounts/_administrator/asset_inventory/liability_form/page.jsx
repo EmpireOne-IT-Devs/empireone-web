@@ -9,6 +9,7 @@ import HeaderSection from "./sections/header-section";
 import SearchSection from "./sections/search-section";
 import TableSection from "./sections/table-section";
 import RecordPaperFormSection from "./sections/record-paper-form-section";
+import { useAssetSites } from "@/app/_hooks/use-asset-sites";
 
 export default function Page() {
     const dispatch = useDispatch();
@@ -22,6 +23,7 @@ export default function Page() {
     const [page, setPage] = useState(1);
     const [reloadToken, setReloadToken] = useState(0);
     const [recordPaperOpen, setRecordPaperOpen] = useState(false);
+    const locationLookup = useAssetSites(recordPaperOpen);
 
     useEffect(() => {
         const timer = setTimeout(() => setQuery(search.trim()), 300);
@@ -93,7 +95,7 @@ export default function Page() {
                         </div>
                     )}
                     {recordPaperOpen && (
-                        <RecordPaperFormSection onClose={() => setRecordPaperOpen(false)} onRecorded={(form) => {
+                        <RecordPaperFormSection locationLookup={locationLookup} onClose={() => setRecordPaperOpen(false)} onRecorded={(form) => {
                             setRecordPaperOpen(false);
                             clearFilters();
                             setReloadToken((value) => value + 1);

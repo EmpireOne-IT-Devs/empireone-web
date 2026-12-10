@@ -1,0 +1,9 @@
+<<<<<<< HEAD:public/build/assets/layout-BY0SNsh0.js
+<<<<<<<< HEAD:public/build/assets/layout-BzzByd4H.js
+import{j as t}from"./app-8H6CBoyB.js";import{T as s}from"./tabs-8lj4qE3a.js";import"./index-BySPQE8y.js";import"./iconBase-F4O6q5RK.js";function p({children:e}){const o=window.location.pathname.split("/")[4],n=window.location.pathname.split("/")[2],a=[{label:"My Documents",path:`/accounts/${n}/my_documents`,active:o==null},{label:"Acknowledgements",path:`/accounts/${n}/my_documents/acknowledgements`,active:o=="acknowledgements"}];return t.jsxs(t.Fragment,{children:[t.jsx(s,{tabs:a}),e]})}export{p as default};
+========
+import{j as t}from"./app-DgYYelu1.js";import{T as s}from"./tabs-DyOMIjDd.js";import"./index-BEe-A4H5.js";import"./iconBase-C1s3tP1s.js";function p({children:e}){const o=window.location.pathname.split("/")[4],n=window.location.pathname.split("/")[2],a=[{label:"My Documents",path:`/accounts/${n}/my_documents`,active:o==null},{label:"Acknowledgements",path:`/accounts/${n}/my_documents/acknowledgements`,active:o=="acknowledgements"}];return t.jsxs(t.Fragment,{children:[t.jsx(s,{tabs:a}),e]})}export{p as default};
+>>>>>>>> 4fd84f707de9ea11b37c3db37f420f018aa537c2:public/build/assets/layout-BY0SNsh0.js
+=======
+import{j as t}from"./app-BfQbwlzN.js";import{T as s}from"./tabs-CEKKZxWR.js";import"./index-CG9t86zW.js";import"./iconBase-Dg-NvIW5.js";function p({children:e}){const o=window.location.pathname.split("/")[4],n=window.location.pathname.split("/")[2],a=[{label:"My Documents",path:`/accounts/${n}/my_documents`,active:o==null},{label:"Acknowledgements",path:`/accounts/${n}/my_documents/acknowledgements`,active:o=="acknowledgements"}];return t.jsxs(t.Fragment,{children:[t.jsx(s,{tabs:a}),e]})}export{p as default};
+>>>>>>> 378b04ca9fa72a6db078768221b0f4ad00f48297:public/build/assets/layout-BolCYviD.js

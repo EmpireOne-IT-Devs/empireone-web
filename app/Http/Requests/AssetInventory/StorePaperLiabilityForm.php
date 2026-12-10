@@ -22,15 +22,19 @@ class StorePaperLiabilityForm extends FormRequest
             'employeeProfileId' => ['required', 'integer', 'min:1'],
             'signedDate' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'issueDate' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:signedDate'],
-            'hireDate' => ['nullable', 'date_format:Y-m-d'],
             'accountProgram' => ['nullable', 'string', 'max:150'],
-            'location' => ['nullable', 'string', 'max:150'],
+            'location' => ['nullable', 'string', 'max:150', Rule::exists('locations', 'name')],
             'items' => ['required', 'array', 'list', 'min:1', 'max:20'],
             'items.*' => ['required', 'array:assetCategory,assetUuid'],
             'items.*.assetCategory' => ['required', Rule::in(array_column(AssetInventorySearch::SOURCES, 0))],
             'items.*.assetUuid' => ['required', 'uuid'],
             'scan' => ['nullable', 'file', File::types(['pdf', 'jpg', 'jpeg', 'png'])->max('10mb')],
         ];
+    }
+
+    public function messages(): array
+    {
+        return ['location.exists' => 'Select a location from the list.'];
     }
 
     public function withValidator(Validator $validator): void

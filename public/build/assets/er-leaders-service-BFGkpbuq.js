@@ -1,0 +1,9 @@
+<<<<<<< HEAD:public/build/assets/er-leaders-service-BhxtJAOC.js
+<<<<<<<< HEAD:public/build/assets/er-leaders-service-BuuLgf6g.js
+import{a}from"./app-8H6CBoyB.js";async function s(e){return await a.post(`/api/er/leaders${window.location.search}`,e)}async function i(e){return(await a.get(`/api/er/leaders${window.location.search}`,e)).data}async function t(e){return await a.delete(`/api/er/leaders/${e}`)}async function n(e){return await a.get(`/api/er/leaders/${e}`)}async function d(e){return await a.post("/api/er/subordinates",e)}async function c(e){return await a.put(`/api/er/leaders/${e.user_id}`,e)}export{i as a,s as b,d as c,t as d,n as g,c as u};
+========
+import{a}from"./app-DgYYelu1.js";async function s(e){return await a.post(`/api/er/leaders${window.location.search}`,e)}async function i(e){return(await a.get(`/api/er/leaders${window.location.search}`,e)).data}async function t(e){return await a.delete(`/api/er/leaders/${e}`)}async function n(e){return await a.get(`/api/er/leaders/${e}`)}async function d(e){return await a.post("/api/er/subordinates",e)}async function c(e){return await a.put(`/api/er/leaders/${e.user_id}`,e)}export{i as a,s as b,d as c,t as d,n as g,c as u};
+>>>>>>>> 4fd84f707de9ea11b37c3db37f420f018aa537c2:public/build/assets/er-leaders-service-BhxtJAOC.js
+=======
+import{a}from"./app-BfQbwlzN.js";async function s(e){return await a.post(`/api/er/leaders${window.location.search}`,e)}async function i(e){return(await a.get(`/api/er/leaders${window.location.search}`,e)).data}async function t(e){return await a.delete(`/api/er/leaders/${e}`)}async function n(e){return await a.get(`/api/er/leaders/${e}`)}async function d(e){return await a.post("/api/er/subordinates",e)}async function c(e){return await a.put(`/api/er/leaders/${e.user_id}`,e)}export{i as a,s as b,d as c,t as d,n as g,c as u};
+>>>>>>> 378b04ca9fa72a6db078768221b0f4ad00f48297:public/build/assets/er-leaders-service-BFGkpbuq.js

@@ -1,11 +1,12 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useDispatch } from "react-redux";
 import { Controller, useFieldArray, useForm } from "react-hook-form";
 import moment from "moment";
-import { Plus, Search, Trash2 } from "lucide-react";
+import { MapPin, Plus, Search, Trash2 } from "lucide-react";
 import Button from "@/app/_components/button";
 import Input from "@/app/_components/input";
 import Modal from "@/app/_components/modal";
+import Select from "@/app/_components/select";
 import {
     record_paper_liability_thunk,
     search_paper_employees_thunk,
@@ -389,10 +390,12 @@ function PaperAssetItem({
     );
 }
 
-export default function RecordPaperFormSection({ onClose, onRecorded }) {
+export default function RecordPaperFormSection({ onClose, onRecorded, locationLookup }) {
     const dispatch = useDispatch();
     const [submitError, setSubmitError] = useState("");
     const [selectedEmployeeReady, setSelectedEmployeeReady] = useState(null);
+    const [profileLocation, setProfileLocation] = useState("");
+    const prefilledLocation = useRef("");
     const {
         control,
         register,
@@ -400,12 +403,12 @@ export default function RecordPaperFormSection({ onClose, onRecorded }) {
         setError,
         clearErrors,
         setValue,
+        getValues,
         formState: { errors, isSubmitting },
     } = useForm({
         defaultValues: {
             employeeProfileId: "",
             accountProgram: "",
-            hireDate: "",
             location: "",
             signedDate: moment().format("YYYY-MM-DD"),
             issueDate: moment().format("YYYY-MM-DD"),
@@ -413,6 +416,23 @@ export default function RecordPaperFormSection({ onClose, onRecorded }) {
         },
     });
     const { fields, append, remove } = useFieldArray({ control, name: "items" });
+    const locationOptions = useMemo(
+        () => [...new Set(locationLookup.locations.map((location) => location.name).filter(Boolean))]
+            .map((name) => ({ value: name, label: name })),
+        [locationLookup.locations],
+    );
+
+    // Suggest the employee's profile location, but never replace a location the recorder picked.
+    useEffect(() => {
+        const current = getValues("location");
+        if (current && current !== prefilledLocation.current) return;
+        const match = locationOptions.some((option) => option.value === profileLocation) ? profileLocation : "";
+        prefilledLocation.current = match;
+        if (match === current) return;
+        setValue("location", match);
+        if (match) clearErrors("location");
+    }, [profileLocation, locationOptions, getValues, setValue, clearErrors]);
+
     const searchEmployees = useCallback(async (query, signal) => {
         const result = await dispatch(search_paper_employees_thunk(query, { signal })).unwrap();
         return result.data.map((employee) => ({
@@ -445,7 +465,7 @@ export default function RecordPaperFormSection({ onClose, onRecorded }) {
         <Modal
             isOpen
             onClose={onClose}
-         
+          width="max-w-2xl"
             trapFocus
             title="Record paper liability form"
             description="Enter the signed paper form details and link its listed items to registered assets."
@@ -470,16 +490,14 @@ export default function RecordPaperFormSection({ onClose, onRecorded }) {
                                         Boolean(employee.hasAccount && employee.hasSignature),
                                     );
                                     setValue("accountProgram", employee.accountProgram || "");
-                                    setValue("hireDate", employee.hireDate || "");
-                                    setValue("location", employee.location || "");
+                                    setProfileLocation(employee.location || "");
                                     clearErrors("employeeProfileId");
                                 }}
                                 onClear={() => {
                                     field.onChange("");
                                     setSelectedEmployeeReady(null);
                                     setValue("accountProgram", "");
-                                    setValue("hireDate", "");
-                                    setValue("location", "");
+                                    setProfileLocation("");
                                 }}
                                 error={errors.employeeProfileId}
                                 renderSelected={(option) => (
@@ -543,8 +561,6 @@ export default function RecordPaperFormSection({ onClose, onRecorded }) {
                         )}
                     />
                     <input type="hidden" {...register("accountProgram")} />
-                    <input type="hidden" {...register("hireDate")} />
-                    <input type="hidden" {...register("location")} />
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -562,13 +578,48 @@ export default function RecordPaperFormSection({ onClose, onRecorded }) {
                     />
                 </div>
 
-                <Input
-                    label="Issue location"
-                    placeholder="Location written on the paper form"
-                    maxLength={150}
-                    {...register("issueLocation", { required: "Enter the issue location." })}
-                    error={errors.issueLocation}
-                />
+                <div className="space-y-2">
+                    <Controller
+                        name="location"
+                        control={control}
+                        rules={{ required: "Select the issue location." }}
+                        render={({ field }) => (
+                            <Select
+                                {...field}
+                                keyboardNavigation
+                                label="Issue location"
+                                options={locationOptions}
+                                disabled={locationLookup.loading || Boolean(locationLookup.error) || locationOptions.length === 0}
+                                error={errors.location}
+                                aria-required
+                            />
+                        )}
+                    />
+                    {locationLookup.loading ? (
+                        <p role="status" className="text-xs text-gray-600">Loading locations…</p>
+                    ) : locationLookup.error ? (
+                        <div role="alert" className="space-y-2 text-xs text-red-700">
+                            <p>{locationLookup.error}</p>
+                            <Button type="button" variant="secondary" outlined size="sm" onClick={locationLookup.retry}>
+                                Retry loading locations
+                            </Button>
+                        </div>
+                    ) : locationOptions.length === 0 ? (
+                        <div className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3">
+                            <p className="flex items-center gap-2 text-sm font-medium text-gray-800">
+                                <MapPin size={16} aria-hidden="true" /> No locations available
+                            </p>
+                            <p className="text-xs text-gray-600">
+                                Ask an administrator to add a location, then reload this list.
+                            </p>
+                            <Button type="button" variant="secondary" outlined size="sm" onClick={locationLookup.retry}>
+                                Reload locations
+                            </Button>
+                        </div>
+                    ) : (
+                        <p className="text-xs text-gray-600">Select the location written on the paper form.</p>
+                    )}
+                </div>
 
                 <div className="space-y-3">
                     <div className="flex items-center justify-between gap-3">
@@ -611,8 +662,8 @@ export default function RecordPaperFormSection({ onClose, onRecorded }) {
                         label="Scanned signed document (optional)"
                         type="file"
                         accept=".pdf,.jpg,.jpeg,.png"
-                        {...register("signedDocument")}
-                        error={errors.signedDocument}
+                        {...register("scan")}
+                        error={errors.scan}
                     />
                     <p className="text-xs text-gray-600">PDF, JPG, JPEG, or PNG; maximum 10 MB.</p>
                 </div>
