@@ -44,3 +44,19 @@
 - **Resolution:** Use `unsignedBigInteger('account_id')->nullable()`. No index was added because current ticket code does not filter by this column.
 - **QA Checklist Result:** ✅ `php -l` passed. ✅ `php artisan migrate --pretend` generated the AI Ticketing table SQL with only `id` as auto-increment and `account_id` as nullable `bigint unsigned`. ✅ Existing `down()` remains intact. N/A: frontend, Redux, API, and UI checklist items; no such code changed. The real migrations remain pending and were not applied.
 - **Next Steps:** Re-run `php artisan migrate` to apply the pending migrations; this assistant did not run the real migration.
+
+### Phase 4: Fix paper-form hire date and scan upload; make Issue location a dropdown
+
+- **Timestamp:** 2026-12-10 21:10 (+08:00)
+- **Mode:** Agent
+- **Persona(s) Active:** 🏗️ Tech Lead + ⚙️ Backend + 🖥️ Frontend + 🎨 UI/UX + 🧪 QA
+- **Files Modified/Created:**
+  - `app/Http/Requests/AssetInventory/StorePaperLiabilityForm.php` — Removed the `hireDate` rule; `location` must be a registered location name when given.
+  - `app/Services/PaperLiabilityFormService.php` — `hireDate` is read from the employee profile's `started_at`, as digital forms do.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/liability_form/page.jsx` — Loads locations with the existing `useAssetSites` hook and passes them to the form.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/liability_form/sections/record-paper-form-section.jsx` — Issue location is a required dropdown (existing `select.jsx`) prefilled from the employee's profile location; removed the hidden hire-date and location fields; the scan field is named `scan`.
+  - `tests/Feature/AssetItemRequestTest.php` — Covers a profile hire date stored as `March 15, 2020`, a browser-sent `hireDate` being ignored, a selected location, and rejection of an unregistered location.
+- **Issues Encountered:** Recording failed with "The hire date field must match the format Y-m-d." because the form sent the profile's start date as stored (`August 4, 2025`) through a hidden field. The scan field was named `signedDocument`, so the file was never uploaded. The typed issue location was sent as `issueLocation` and discarded; the employee's profile location was saved instead.
+- **Resolution:** The server takes the hire date from the profile and ignores any `hireDate` from the browser. The scan field is named `scan`, which the service and API already use. The issue location is chosen from registered locations and submitted as `location`.
+- **QA Checklist Result:** ✅ Applicable checks pass. PHP syntax checks passed. Five paper-form tests passed (129 assertions); the full `AssetItemRequestTest` file has 37 passing tests and the one known unrelated failure (`email link returns to the assignees signing page after login`). Both JSX files parsed with esbuild. Browser check against the Vite dev server with the save request intercepted: the dropdown listed the four registered locations, prefilled the employee's location, kept a manually chosen location, worked by keyboard, and showed the required message when empty; the request carried the real file as `scan`, the selected `location`, and no `hireDate`; server errors for `location` and `scan` appeared under their fields. Responsive layout at small widths is code-level only. No record was saved and `npm run build` was not run.
+- **Next Steps:** Deploy to production and rebuild the frontend there. Deploying the backend alone already stops the hire-date error for the current production build.

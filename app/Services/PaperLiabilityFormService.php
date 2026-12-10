@@ -104,7 +104,8 @@ class PaperLiabilityFormService
                     'signature' => $profile->signature,
                     'document' => [
                         'accountProgram' => $values['accountProgram'] ?? null,
-                        'hireDate' => $values['hireDate'] ?? null,
+                        // Taken from the profile as stored, like digital forms, so the browser cannot alter it.
+                        'hireDate' => $profile->started_at,
                         'location' => $values['location'] ?? null,
                         'items' => $items,
                     ],

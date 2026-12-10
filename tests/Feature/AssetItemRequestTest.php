@@ -1011,14 +1011,14 @@ class AssetItemRequestTest extends TestCase
         $accountId = DB::table('accounts')->insertGetId(['name' => 'Operations']);
         $locationId = DB::table('locations')->insertGetId(['name' => 'Manila']);
         DB::table('account_employees')->where('user_id', $employee->id)->update([
-            'account_id' => $accountId, 'location_id' => $locationId, 'started_at' => '2020-03-15',
+            'account_id' => $accountId, 'location_id' => $locationId, 'started_at' => 'March 15, 2020',
             'status' => 'Resigned', 'signature' => self::SIGNATURE,
         ]);
         $this->actingAs($admin, 'sanctum');
         $profileId = $this->getJson(self::LIABILITY_API.'/paper/employees?search=EMP-100')
             ->assertOk()->assertJsonPath('data.0.employeeNumber', 'EMP-100')
             ->assertJsonPath('data.0.accountProgram', 'Operations')
-            ->assertJsonPath('data.0.hireDate', '2020-03-15')
+            ->assertJsonPath('data.0.hireDate', 'March 15, 2020')
             ->assertJsonPath('data.0.location', 'Manila')
             ->assertJsonPath('data.0.hasAccount', true)
             ->assertJsonPath('data.0.hasSignature', true)
@@ -1027,6 +1027,9 @@ class AssetItemRequestTest extends TestCase
             'employeeProfileId' => $profileId,
             'signedDate' => '2025-01-08',
             'issueDate' => '2025-01-06',
+            // Older browser builds still send the hire date; it must be ignored, not rejected.
+            'hireDate' => 'August 4, 2025',
+            'location' => 'Manila',
             'items' => [
                 ['assetCategory' => 'devices', 'assetUuid' => $asset->uuid],
                 ['assetCategory' => 'system_units', 'assetUuid' => $unit->uuid],
@@ -1035,6 +1038,8 @@ class AssetItemRequestTest extends TestCase
         ])->assertCreated()
             ->assertJsonPath('data.paperSignedDate', '2025-01-08')
             ->assertJsonPath('data.issueDate', '2025-01-06')
+            ->assertJsonPath('data.document.hireDate', 'March 15, 2020')
+            ->assertJsonPath('data.document.location', 'Manila')
             ->assertJsonPath('data.status', AssetLiabilityForm::ACKNOWLEDGED)
             ->assertJsonPath('data.source', 'paper')
             ->assertJsonPath('data.signature', self::SIGNATURE)
@@ -1210,6 +1215,8 @@ class AssetItemRequestTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('signedDate');
         $this->postJson(self::LIABILITY_API.'/paper', [...$values, 'issueDate' => '2025-01-09'])
             ->assertUnprocessable()->assertJsonValidationErrors('issueDate');
+        $this->postJson(self::LIABILITY_API.'/paper', [...$values, 'location' => 'Unregistered Site'])
+            ->assertUnprocessable()->assertJsonPath('errors.location.0', 'Select a location from the list.');
         $invalid = UploadedFile::fake()->createWithContent('bad.pdf', 'not a scan');
         $this->postJson(self::LIABILITY_API.'/paper', [...$values,
             'scan' => new UploadedFile($invalid->getPathname(), 'bad.pdf', 'application/pdf', null, true),
