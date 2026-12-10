@@ -104,37 +104,58 @@ class ERLeaderController extends Controller
     }
     public function index(Request $request)
     {
-        // 1. Get location_id filter from query parameters (?location_id=1 or ?location_id=all)
         $locationId = $request->query('location_id');
         $isAll = $locationId === 'all';
         $filterByLocation = $locationId && !$isAll;
 
-        // 2. Build base query for ERLeaders
+        // 1. Fetch leaders for the selected location (or all)
         $leadersQuery = ERLeader::with([
             'user',
             'employee',
             'subordinates_completion',
-        ])->withCount('subordinates');
+        ]);
 
-        // 3. Build base query for Users
-        $usersQuery = User::whereIn('role', [1, 2])
-            ->with(['personal_information']);
-
-        // 4. Apply location_id filtering if provided and not 'all'
         if ($filterByLocation) {
-            // Direct column check on e_r_leaders table
             $leadersQuery->where('location_id', $locationId);
         }
 
-        // 5. Execute queries
         $leaders = $leadersQuery->orderBy('id', 'desc')->get();
 
-        // Keep only unique user_id entries when 'all' is selected
         if ($isAll) {
             $leaders = $leaders->unique('user_id')->values();
         }
 
-        $users = $usersQuery->get();
+        // 2. Get ALL ERLeader IDs across ALL locations for these users (ignores location_id)
+        $userIds = $leaders->pluck('user_id')->unique()->all();
+
+        $allLeaderRecords = ERLeader::select('id', 'user_id')
+            ->whereIn('user_id', $userIds)
+            ->get();
+
+        $leaderIdsByUser = $allLeaderRecords->groupBy('user_id')->map->pluck('id');
+        $allLeaderIds = $allLeaderRecords->pluck('id')->all();
+
+        // 3. Fetch all subordinates across ALL locations matching any of those ERLeader IDs
+        $subordinateLinks = AccountEmployee::select('id', 'e_r_leader_id', 'department_manager_id')
+            ->where(function ($q) use ($allLeaderIds) {
+                $q->whereIn('e_r_leader_id', $allLeaderIds)
+                    ->orWhereIn('department_manager_id', $allLeaderIds);
+            })
+            ->get();
+
+        // 4. Count total unique handled members per leader regardless of location
+        $leaders->each(function ($leader) use ($leaderIdsByUser, $subordinateLinks) {
+            $ids = ($leaderIdsByUser[$leader->user_id] ?? collect([$leader->id]))->all();
+
+            $leader->subordinates_count = $subordinateLinks
+                ->filter(fn($emp) => in_array($emp->e_r_leader_id, $ids) || in_array($emp->department_manager_id, $ids))
+                ->unique('id')
+                ->count();
+        });
+
+        $users = User::whereIn('role', [1, 2])
+            ->with(['personal_information'])
+            ->get();
 
         return response()->json([
             'data' => $leaders,
