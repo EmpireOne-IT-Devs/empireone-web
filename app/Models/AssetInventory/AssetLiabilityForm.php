@@ -4,6 +4,7 @@ namespace App\Models\AssetInventory;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class AssetLiabilityForm extends Model
 {
@@ -56,5 +57,10 @@ class AssetLiabilityForm extends Model
     public function itemRequest(): BelongsTo
     {
         return $this->belongsTo(AssetItemRequest::class);
+    }
+
+    public function assets(): HasMany
+    {
+        return $this->hasMany(AssetLiabilityFormAsset::class, 'liability_form_id');
     }
 }

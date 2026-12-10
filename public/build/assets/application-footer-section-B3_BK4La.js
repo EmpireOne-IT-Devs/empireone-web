@@ -1,4 +1,8 @@
+<<<<<<<< HEAD:public/build/assets/application-footer-section-B3_BK4La.js
 import{j as e,R as s}from"./app-8H6CBoyB.js";function c(){const t=[{label:"Home",href:"/"},{label:"About",href:"/#about-us"},{label:"Contact",href:"/#contact"},{label:"Login",href:"/auth/login"}];return e.jsx("footer",{className:"w-full py-4 px-4 relative z-20 border-t border-white/10",style:{background:`
+========
+import{j as e,R as s}from"./app-DgYYelu1.js";function c(){const t=[{label:"Home",href:"/"},{label:"About",href:"/#about-us"},{label:"Contact",href:"/#contact"},{label:"Login",href:"/auth/login"}];return e.jsx("footer",{className:"w-full py-4 px-4 relative z-20 border-t border-white/10",style:{background:`
+>>>>>>>> 4fd84f707de9ea11b37c3db37f420f018aa537c2:public/build/assets/application-footer-section-BO5r57Jo.js
             radial-gradient(circle at 10% 40%, rgba(168, 85, 247, 0.3), transparent 30%),
             radial-gradient(circle at 90% 60%, rgba(249, 115, 22, 0.25), transparent 30%),
             rgba(10, 5, 25, 0.45)

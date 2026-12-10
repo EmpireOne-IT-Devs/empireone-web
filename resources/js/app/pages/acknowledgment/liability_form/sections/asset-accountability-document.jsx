@@ -12,7 +12,12 @@ export function AssetAccountabilityDocument({ form }) {
                 <h2 className="text-lg font-bold text-gray-900">{document.title}</h2>
                 <p className="text-gray-500">{form.id}</p>
                 {form.source === "paper" && (
-                    <p className="text-gray-600">Paper Record · Originally signed {form.paperSignedDate}. No digital signature was applied.</p>
+                    <p className="text-gray-600">
+                        Paper Record · Originally signed {form.paperSignedDate}.{" "}
+                        {form.signature
+                            ? "The employee's saved profile signature below represents the original acknowledgment; no additional online acknowledgment is required."
+                            : "No saved signature is attached to this record."}
+                    </p>
                 )}
             </header>
             <dl className="grid gap-3 rounded-lg border border-gray-200 p-4 sm:grid-cols-2">
@@ -62,7 +67,9 @@ export function AssetAccountabilityDocument({ form }) {
                 {form.signature && (
                     <div className="grid gap-4 pt-3 sm:grid-cols-2 sm:gap-y-0">
                         <div className="min-w-0 sm:row-span-2 sm:grid sm:grid-rows-subgrid">
-                            <p className="self-end">{form.issueDate}</p>
+                            <p className="self-end">
+                                {form.source === "paper" ? form.paperSignedDate : form.issueDate}
+                            </p>
                             <p className="border-t border-gray-300 pt-1 text-xs">{document.dateLabel}</p>
                         </div>
                         <div className="min-w-0 sm:row-span-2 sm:grid sm:grid-rows-subgrid">

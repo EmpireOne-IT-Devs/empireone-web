@@ -97,7 +97,12 @@ export default function Page() {
                             setRecordPaperOpen(false);
                             clearFilters();
                             setReloadToken((value) => value + 1);
-                            dispatch(setAlert({ open: true, type: "success", title: "Paper form recorded", message: `${form.id} was saved.` }));
+                            dispatch(setAlert({
+                                open: true,
+                                type: "success",
+                                title: "Paper form recorded",
+                                message: `${form.id} was saved. Selected assets were issued to the employee, and the paper acknowledgment was recorded.`,
+                            }));
                         }} />
                     )}
 
