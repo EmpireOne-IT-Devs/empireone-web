@@ -34,7 +34,7 @@ export default function CreateREACHSection({ props_data }) {
     const employeeId = props_data?.employee_id ?? 'N/A'
     const firstName = personalInfo?.first_name ?? ''
     const lastName = personalInfo?.last_name ?? ''
-    const employeeEmail = props_data?.eogs_email || personalInfo?.contact || 'N/A'
+    const employeeEmail = props_data?.eogs_email 
 
     // Account ID and Name extracted from props_data
     const accountId = props_data?.account_id ?? ''
@@ -106,7 +106,7 @@ console.log('waaa',props_data?.er_leader?.user_id)
                 className="group flex items-center gap-3 w-full px-4 py-2.5 text-left text-sm font-medium text-gray-700 hover:bg-black/[0.04] active:bg-black/[0.08] hover:text-gray-900 transition-colors duration-150 cursor-pointer"
                 onClick={() => setOpen(true)}
             >
-                <FcCustomerSupport size={20} /> REACH FORM
+                <FcCustomerSupport size={20} /> COACHING FORM
             </a>
 
             <Modal

@@ -16,6 +16,7 @@ import {
     get_regular_service,
 } from "../services/employee-relation-service";
 import {
+    get_all_leader_service,
     get_leader_by_id_service,
     get_leader_service,
 } from "../services/er-leaders-service";
@@ -45,7 +46,6 @@ export function get_employees_thunk(all = false, lite = false) {
             dispatch(
                 employeeRelationSlice.actions.setEmployees(result.employees),
             );
-            // dispatch(employeeRelationSlice.actions.setLeaders(result.leaders));
         } finally {
             dispatch(employeeRelationSlice.actions.setEmployeesLoading(false));
         }
@@ -201,6 +201,13 @@ export function get_leader_thunk() {
         dispatch(employeeRelationSlice.actions.setUsers(result.users));
     };
 }
+export function get_all_leader_thunk() {
+    return async function (dispatch, getState) {
+        const result = await get_all_leader_service();
+        dispatch(employeeRelationSlice.actions.setLeaders(result.data));
+    };
+}
+
 
 export function get_leader_by_id_thunk(id) {
     return async function (dispatch, getState) {

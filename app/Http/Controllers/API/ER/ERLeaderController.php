@@ -17,6 +17,16 @@ class ERLeaderController extends Controller
      * Display a listing of the resource.
      */
 
+    public function get_all_leader()
+    {
+        $leaders = ERLeader::with([
+            'user:id,name,email',
+            'employee.personal_information:id,user_id,first_name,last_name',
+            'location:id,name',
+        ])->get();
+
+        return response()->json($leaders, 200);
+    }
     public function get_my_team(Request $request)
     {
         $userId = Auth::id();

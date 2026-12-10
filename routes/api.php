@@ -478,6 +478,8 @@ Route::prefix('')->middleware(['auth:sanctum'])->group(function () {
         Route::resource('accounts',  AccountController::class);
         Route::resource('departments',  DepartmentController::class);
         Route::resource('leaders', ERLeaderController::class);
+        Route::get('get_all_leader',  [ERLeaderController::class, 'get_all_leader']);
+        
         Route::get('get_my_team',  [ERLeaderController::class, 'get_my_team']);
         Route::resource('reach', PMReachController::class);
         Route::resource('corrective_action', PMCorrectiveActionController::class);
