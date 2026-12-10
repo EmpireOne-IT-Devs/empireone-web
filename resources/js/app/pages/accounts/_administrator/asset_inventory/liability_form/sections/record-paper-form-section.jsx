@@ -445,7 +445,7 @@ export default function RecordPaperFormSection({ onClose, onRecorded }) {
         <Modal
             isOpen
             onClose={onClose}
-         
+          width="max-w-2xl"
             trapFocus
             title="Record paper liability form"
             description="Enter the signed paper form details and link its listed items to registered assets."
