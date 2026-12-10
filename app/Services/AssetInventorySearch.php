@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AssetInventory\AssetDevice;
 use App\Models\AssetInventory\AssetItemRequest;
 use App\Models\AssetInventory\AssetLiabilityForm;
+use App\Models\AssetInventory\AssetLiabilityFormAsset;
 use App\Models\AssetInventory\AssetMonitor;
 use App\Models\AssetInventory\AssetOtherAsset;
 use App\Models\AssetInventory\AssetPart;
@@ -102,28 +103,63 @@ class AssetInventorySearch
         }
 
         $stockItems = $inventory->getCollection()->whereIn('inventory_category', ['parts', 'peripherals']);
-        if ($stockItems->isEmpty()) {
+        $paperItems = AssetLiabilityFormAsset::tableExists()
+            ? $inventory->getCollection()->whereIn('inventory_category', ['parts', 'peripherals', 'system_units'])
+            : collect();
+        if ($stockItems->isEmpty() && $paperItems->isEmpty()) {
             return $inventory;
         }
 
-        $issuances = AssetItemRequest::query()
-            ->join('asset_liability_forms as liability', 'liability.item_request_id', '=', 'asset_item_requests.id')
-            ->where('asset_item_requests.status', AssetItemRequest::ISSUED)
-            ->where('liability.status', AssetLiabilityForm::ACKNOWLEDGED)
-            ->where('liability.source', 'digital')
-            ->where(function (Builder $requests) use ($stockItems) {
-                foreach ($stockItems->groupBy('inventory_category') as $category => $items) {
-                    $requests->orWhere(fn (Builder $assets) => $assets->where('asset_item_requests.asset_type', $category)
-                        ->whereIn('asset_item_requests.asset_id', $items->pluck('asset_id')));
-                }
-            })
-            ->orderBy('liability.employee_name')
-            ->get(['asset_item_requests.asset_type', 'asset_item_requests.asset_id', 'liability.employee_name'])
-            ->groupBy(fn (AssetItemRequest $request) => $request->asset_type.':'.$request->asset_id);
+        $recipients = [];
+        if ($stockItems->isNotEmpty()) {
+            $issuances = AssetItemRequest::query()
+                ->join('asset_liability_forms as liability', 'liability.item_request_id', '=', 'asset_item_requests.id')
+                ->where('asset_item_requests.status', AssetItemRequest::ISSUED)
+                ->where('liability.status', AssetLiabilityForm::ACKNOWLEDGED)
+                ->where('liability.source', 'digital')
+                ->where(function (Builder $requests) use ($stockItems) {
+                    foreach ($stockItems->groupBy('inventory_category') as $category => $items) {
+                        $requests->orWhere(fn (Builder $assets) => $assets->where('asset_item_requests.asset_type', $category)
+                            ->whereIn('asset_item_requests.asset_id', $items->pluck('asset_id')));
+                    }
+                })
+                ->get(['asset_item_requests.asset_type', 'asset_item_requests.asset_id', 'liability.employee_name']);
+            foreach ($issuances as $issuance) {
+                $recipients[$issuance->asset_type.':'.$issuance->asset_id][] = $issuance->employee_name;
+            }
+        }
 
-        foreach ($stockItems as $item) {
-            $recipients = $issuances->get($item->inventory_category.':'.$item->asset_id);
-            $item->issued_to = $recipients?->pluck('employee_name')->unique()->implode(', ');
+        if ($paperItems->isNotEmpty()) {
+            $paperIssuances = AssetLiabilityFormAsset::query()
+                ->join('asset_liability_forms as liability', 'liability.id', '=', 'asset_liability_form_assets.liability_form_id')
+                ->where('liability.status', AssetLiabilityForm::ACKNOWLEDGED)
+                ->where('liability.source', AssetLiabilityForm::SOURCE_PAPER)
+                ->where(function (Builder $links) use ($paperItems) {
+                    foreach ($paperItems->groupBy('inventory_category') as $category => $items) {
+                        $links->orWhere(fn (Builder $assets) => $assets->where('asset_liability_form_assets.asset_category', $category)
+                            ->whereIn('asset_liability_form_assets.asset_id', $items->pluck('asset_id')));
+                    }
+                })
+                ->orderBy('asset_liability_form_assets.id')
+                ->get(['asset_liability_form_assets.asset_category', 'asset_liability_form_assets.asset_id', 'liability.employee_name']);
+            foreach ($paperIssuances as $issuance) {
+                $key = $issuance->asset_category.':'.$issuance->asset_id;
+                // A system unit has one holder, so its most recent paper record replaces earlier ones.
+                if ($issuance->asset_category === 'system_units') {
+                    $recipients[$key] = [$issuance->employee_name];
+                } else {
+                    $recipients[$key][] = $issuance->employee_name;
+                }
+            }
+        }
+
+        foreach ($inventory->getCollection()->whereIn('inventory_category', ['parts', 'peripherals', 'system_units']) as $item) {
+            // An available system unit was returned, so earlier paper records no longer name its holder.
+            if ($item->inventory_category === 'system_units' && $item->status === 'Available') {
+                continue;
+            }
+            $names = collect($recipients[$item->inventory_category.':'.$item->asset_id] ?? [])->unique()->sort();
+            $item->issued_to = $names->isEmpty() ? null : $names->implode(', ');
             $item->received_by = $item->issued_to;
         }
 

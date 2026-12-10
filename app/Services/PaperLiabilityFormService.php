@@ -2,22 +2,32 @@
 
 namespace App\Services;
 
+use App\Models\Account;
 use App\Models\Account\AccountEmployee;
+use App\Models\AssetInventory\AssetItemRequest;
 use App\Models\AssetInventory\AssetLiabilityForm;
+use App\Models\AssetInventory\AssetLiabilityFormAsset;
+use App\Models\Location;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use League\Flysystem\FilesystemException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 class PaperLiabilityFormService
 {
     private const DISK = 'liability_paper_scans';
+
+    private const STOCK = ['parts', 'peripherals'];
+
+    public function __construct(private AssetLiabilityFormService $liabilityForms) {}
 
     public function employees(string $term): Collection
     {
@@ -29,45 +39,81 @@ class PaperLiabilityFormService
 
     public function create(User $recorder, array $values, ?UploadedFile $scan): AssetLiabilityForm
     {
+        abort_unless(AssetLiabilityFormAsset::tableExists(), 409, 'Paper records are unavailable until the liability database update is applied. Ask your administrator to run the pending migration, then try again.');
+
         $profile = $this->profiles()->find($values['employeeProfileId']);
-        if (! $profile) {
-            throw ValidationException::withMessages(['employeeProfileId' => 'Select an employee from the search results.']);
+        $employeeError = match (true) {
+            ! $profile => 'Employee does not exist in the system.',
+            blank($profile->user?->name) => 'Employee account not found. Please verify the employee\'s account before proceeding.',
+            ! $this->liabilityForms->isPngSignature($profile->signature) => 'Employee signature not found. Please ensure that the employee has an existing signature on their profile.',
+            default => null,
+        };
+        if ($employeeError !== null) {
+            throw ValidationException::withMessages(['employeeProfileId' => $employeeError]);
         }
 
-        $items = array_map(fn (array $item) => [
-            'assetType' => $item['assetType'],
-            'assetTag' => $item['assetTag'] ?? null,
-            'brandModel' => $item['brandModel'],
-            'serialNumber' => $item['serialNumber'] ?? null,
-            'conditionAtIssuance' => $item['conditionAtIssuance'] ?? null,
-            'purchaseValue' => $item['purchaseValue'] ?? null,
-            'remarks' => $item['remarks'] ?? null,
-        ], $values['items']);
         $uuid = (string) Str::uuid();
-        $path = $scan ? $this->storeScan($uuid, $scan) : null;
+        $path = null;
 
         try {
-            return AssetLiabilityForm::create([
-                'uuid' => $uuid,
-                'assignee_id' => $profile->user_id,
-                'employee_name' => $profile->user->name,
-                'employee_number' => $profile->employee_id,
-                'asset_tag' => collect($items)->pluck('assetTag')->filter()->first() ?? '',
-                'source' => AssetLiabilityForm::SOURCE_PAPER,
-                'status' => AssetLiabilityForm::ACKNOWLEDGED,
-                'template_version' => AssetLiabilityForm::TEMPLATE_VERSION,
-                'issue_date' => $values['issueDate'] ?? null,
-                'paper_signed_date' => $values['signedDate'],
-                'recorded_by' => $recorder->getKey(),
-                'paper_scan_path' => $path,
-                'document' => [
-                    'accountProgram' => $values['accountProgram'] ?? null,
-                    'hireDate' => $values['hireDate'] ?? null,
-                    'location' => $values['location'] ?? null,
-                    'items' => $items,
-                ],
-            ]);
-        } catch (QueryException $exception) {
+            return DB::transaction(function () use ($recorder, $profile, $values, $scan, $uuid, &$path) {
+                $employee = $profile->user;
+                $items = [];
+                $issued = [];
+                foreach ($values['items'] as $index => $item) {
+                    $field = "items.{$index}.assetUuid";
+                    $category = $item['assetCategory'];
+                    $asset = $this->findAsset($category, $item['assetUuid']);
+                    if (! $asset) {
+                        throw ValidationException::withMessages([
+                            $field => 'The selected inventory asset no longer exists. Search again and select a current asset.',
+                        ]);
+                    }
+
+                    $items[] = [
+                        ...$this->liabilityForms->assetSnapshot($asset),
+                        'assetCategory' => $category,
+                        'assetUuid' => $item['assetUuid'],
+                    ];
+                    $this->issue($asset, $category, $employee, $field);
+                    $issued[] = [
+                        'asset_category' => $category,
+                        'asset_id' => $asset->getKey(),
+                        'asset_tag' => $asset->asset_tag,
+                        'issued_to_user_id' => $employee->getKey(),
+                        'issued_by' => $recorder->getKey(),
+                    ];
+                }
+
+                $path = $scan ? $this->storeScan($uuid, $scan) : null;
+                $form = AssetLiabilityForm::create([
+                    'uuid' => $uuid,
+                    'assignee_id' => $employee->getKey(),
+                    'employee_name' => $employee->name,
+                    'employee_number' => $profile->employee_id,
+                    'asset_tag' => collect($items)->pluck('assetTag')->filter()->first() ?? '',
+                    'source' => AssetLiabilityForm::SOURCE_PAPER,
+                    'status' => AssetLiabilityForm::ACKNOWLEDGED,
+                    'template_version' => AssetLiabilityForm::TEMPLATE_VERSION,
+                    'issue_date' => $values['issueDate'] ?? null,
+                    'paper_signed_date' => $values['signedDate'],
+                    'recorded_by' => $recorder->getKey(),
+                    'paper_scan_path' => $path,
+                    // The employee signed the paper original, so their saved signature is copied, never generated.
+                    'printed_name' => $employee->name,
+                    'signature' => $profile->signature,
+                    'document' => [
+                        'accountProgram' => $values['accountProgram'] ?? null,
+                        'hireDate' => $values['hireDate'] ?? null,
+                        'location' => $values['location'] ?? null,
+                        'items' => $items,
+                    ],
+                ]);
+                $form->assets()->createMany($issued);
+
+                return $form;
+            }, 3);
+        } catch (Throwable $exception) {
             if ($path !== null) {
                 try {
                     Storage::disk(self::DISK)->delete($path);
@@ -77,6 +123,67 @@ class PaperLiabilityFormService
             }
             throw $exception;
         }
+    }
+
+    private function issue(Model $asset, string $category, User $employee, string $field): void
+    {
+        $label = $asset->asset_tag ?: 'This asset';
+        $reservation = isset(AssetItemRequest::ASSETS[$category])
+            ? AssetItemRequest::where('asset_type', $category)->where('asset_id', $asset->getKey())
+                ->where('reservation_active', true)->first(['item_request_id'])
+            : null;
+
+        if (in_array($category, self::STOCK, true)) {
+            // A pending item request holds one unit of this stock.
+            if ($asset->quantity - ($reservation ? 1 : 0) < 1) {
+                throw ValidationException::withMessages([$field => "{$label} has no stock available to issue."]);
+            }
+            $asset->decrement('quantity');
+
+            return;
+        }
+
+        if ($reservation) {
+            throw ValidationException::withMessages([
+                $field => "{$label} is reserved for item request {$reservation->item_request_id}. Complete or cancel that request first.",
+            ]);
+        }
+
+        [$held, $holder] = match ($category) {
+            'devices', 'monitors' => [$asset->availability !== 'Available', trim((string) $asset->issued_to)],
+            'other_assets' => [trim((string) $asset->assigned_to) !== '', trim((string) $asset->assigned_to)],
+            'system_units' => [$asset->status !== 'Available', ''],
+        };
+        if ($held) {
+            $previous = AssetLiabilityFormAsset::query()
+                ->where('asset_category', $category)->where('asset_id', $asset->getKey())
+                ->whereHas('form', fn (Builder $form) => $form->where('source', AssetLiabilityForm::SOURCE_PAPER)
+                    ->where('status', AssetLiabilityForm::ACKNOWLEDGED))
+                ->with('form:id,employee_name,created_at')->latest('id')->first();
+            $recordedForEmployee = $previous && (int) $previous->issued_to_user_id === (int) $employee->getKey();
+            $sameHolder = $holder !== ''
+                ? strcasecmp($holder, trim($employee->name)) === 0
+                : (! $previous || $recordedForEmployee);
+            if (! $sameHolder) {
+                $name = $holder !== '' ? $holder : $previous->form->employee_name;
+                throw ValidationException::withMessages([
+                    $field => "{$label} is already issued to {$name}. Return or reassign it in inventory before recording this form.",
+                ]);
+            }
+            if ($recordedForEmployee) {
+                throw ValidationException::withMessages([
+                    $field => "{$label} is already recorded for this employee on {$previous->form->reference()}.",
+                ]);
+            }
+        }
+
+        $asset->update(match ($category) {
+            'devices', 'monitors' => [
+                'availability' => 'Assigned', 'issued_to' => $employee->name, 'received_by' => $employee->name,
+            ],
+            'other_assets' => ['assigned_to' => $employee->name],
+            'system_units' => ['status' => 'Assigned'],
+        });
     }
 
     public function download(AssetLiabilityForm $form): StreamedResponse
@@ -94,9 +201,26 @@ class PaperLiabilityFormService
 
     private function profiles(): Builder
     {
+        // Profiles without a linked account stay searchable so the recorder is told why they cannot be used.
         return AccountEmployee::query()->whereNotNull('employee_id')->where('employee_id', '<>', '')
-            ->whereHas('user', fn (Builder $user) => $user->whereNotNull('name')->where('name', '<>', ''))
+            ->addSelect([
+                'account_program' => Account::query()->select('name')
+                    ->whereColumn('accounts.id', 'account_employees.account_id'),
+                'location_name' => Location::query()->select('name')
+                    ->whereColumn('locations.id', 'account_employees.location_id'),
+            ])
             ->with('user:id,name');
+    }
+
+    private function findAsset(string $category, string $uuid): ?Model
+    {
+        foreach (AssetInventorySearch::SOURCES as $model => [$inventoryCategory]) {
+            if ($inventoryCategory === $category) {
+                return $model::query()->where('uuid', $uuid)->lockForUpdate()->first();
+            }
+        }
+
+        return null;
     }
 
     private function storeScan(string $uuid, UploadedFile $scan): string

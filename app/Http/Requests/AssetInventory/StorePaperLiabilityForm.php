@@ -3,9 +3,11 @@
 namespace App\Http\Requests\AssetInventory;
 
 use App\Models\AssetInventory\AssetLiabilityForm;
+use App\Services\AssetInventorySearch;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\File;
+use Illuminate\Validation\Validator;
 
 class StorePaperLiabilityForm extends FormRequest
 {
@@ -24,15 +26,35 @@ class StorePaperLiabilityForm extends FormRequest
             'accountProgram' => ['nullable', 'string', 'max:150'],
             'location' => ['nullable', 'string', 'max:150'],
             'items' => ['required', 'array', 'list', 'min:1', 'max:20'],
-            'items.*' => ['required', 'array:assetType,assetTag,brandModel,serialNumber,conditionAtIssuance,purchaseValue,remarks'],
-            'items.*.assetType' => ['required', Rule::in(AssetLiabilityForm::PAPER_ASSET_TYPES)],
-            'items.*.assetTag' => ['nullable', 'string', 'max:100'],
-            'items.*.brandModel' => ['required', 'string', 'max:150'],
-            'items.*.serialNumber' => ['nullable', 'string', 'max:150'],
-            'items.*.conditionAtIssuance' => ['nullable', 'string', 'max:100'],
-            'items.*.purchaseValue' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999.99'],
-            'items.*.remarks' => ['nullable', 'string', 'max:500'],
+            'items.*' => ['required', 'array:assetCategory,assetUuid'],
+            'items.*.assetCategory' => ['required', Rule::in(array_column(AssetInventorySearch::SOURCES, 0))],
+            'items.*.assetUuid' => ['required', 'uuid'],
             'scan' => ['nullable', 'file', File::types(['pdf', 'jpg', 'jpeg', 'png'])->max('10mb')],
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator) {
+            $seen = [];
+            $items = $this->input('items', []);
+            if (! is_array($items)) {
+                return;
+            }
+
+            foreach ($items as $index => $item) {
+                if (! is_array($item) || ! is_string($item['assetCategory'] ?? null)
+                    || ! is_string($item['assetUuid'] ?? null)) {
+                    continue;
+                }
+
+                $key = $item['assetCategory'].':'.strtolower($item['assetUuid']);
+                if (isset($seen[$key])) {
+                    $validator->errors()->add("items.{$index}.assetUuid", 'Select each inventory asset only once.');
+                    continue;
+                }
+                $seen[$key] = true;
+            }
+        });
     }
 }

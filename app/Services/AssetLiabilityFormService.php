@@ -45,7 +45,7 @@ class AssetLiabilityFormService
                 'accountProgram' => $employee->account_id === null ? null : Account::whereKey($employee->account_id)->value('name'),
                 'hireDate' => $employee->started_at,
                 'location' => $employee->location_id === null ? $asset->location : Location::whereKey($employee->location_id)->value('name'),
-                'items' => [$this->assetSnapshot($request, $asset)],
+                'items' => [$this->assetSnapshot($asset, $request->asset_name)],
             ],
         ]);
         DB::afterCommit(function () use ($form) {
@@ -106,7 +106,7 @@ class AssetLiabilityFormService
                 409, 'This form is no longer pending acknowledgment.');
             abort_unless($locked->template_version === $templateVersion, 409, 'The form version has changed. Reload the form.');
             $storedItem = $locked->document['items'][0];
-            $currentItem = $asset ? $this->assetSnapshot($itemRequest, $asset) : [];
+            $currentItem = $asset ? $this->assetSnapshot($asset, $itemRequest->asset_name) : [];
             ksort($storedItem);
             ksort($currentItem);
             abort_unless($asset && $storedItem === $currentItem,
@@ -187,7 +187,7 @@ class AssetLiabilityFormService
             ->whereNull('employment_status')->latest('id')->first();
     }
 
-    private function assetSnapshot(AssetItemRequest $request, Model $asset): array
+    public function assetSnapshot(Model $asset, ?string $fallbackName = null): array
     {
         $rawType = $asset->device_type ?? $asset->monitor_type ?? $asset->peripheral_type ?? $asset->part_type ?? $asset->category;
         $type = match (strtolower((string) $rawType)) {
@@ -199,10 +199,12 @@ class AssetLiabilityFormService
             default => 'Other Equipment',
         };
 
+        $brandModel = trim(($asset->brand ?? '').' '.($asset->model ?? ''));
+
         return [
             'assetTag' => $asset->asset_tag,
             'assetType' => $type,
-            'brandModel' => trim($asset->brand.' '.$asset->model) ?: $request->asset_name,
+            'brandModel' => $brandModel !== '' ? $brandModel : ($fallbackName ?: ($asset->name ?: ($rawType ?: 'Registered asset'))),
             'serialNumber' => $asset->serial_number,
             'conditionAtIssuance' => $asset->condition,
             'purchaseValue' => $asset->price,
@@ -210,7 +212,7 @@ class AssetLiabilityFormService
         ];
     }
 
-    private function isPngSignature(?string $signature): bool
+    public function isPngSignature(?string $signature): bool
     {
         $prefix = 'data:image/png;base64,';
         if ($signature === null || strlen($signature) > 1024 * 1024 || ! str_starts_with($signature, $prefix)) {

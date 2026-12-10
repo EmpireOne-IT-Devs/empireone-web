@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\EnsureAccountEmployeeComplete;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Jobs\SendAssetItemRequestEmail;
 use App\Models\AssetInventory\AssetDevice;
 use App\Models\AssetInventory\AssetItemRequest;
@@ -11,6 +12,7 @@ use App\Models\AssetInventory\AssetMonitor;
 use App\Models\AssetInventory\AssetOtherAsset;
 use App\Models\AssetInventory\AssetPart;
 use App\Models\AssetInventory\AssetPeripheral;
+use App\Models\AssetInventory\AssetSystemUnit;
 use App\Models\User;
 use App\Services\AssetItemRequestService;
 use Illuminate\Database\Schema\Blueprint;
@@ -62,8 +64,14 @@ class AssetItemRequestTest extends TestCase
             $table->unsignedTinyInteger('role');
             $table->timestamps();
         });
-        foreach (['e_r_leaders', 'sites', 'locations', 'accounts'] as $tableName) {
+        foreach (['e_r_leaders', 'sites'] as $tableName) {
             Schema::create($tableName, fn (Blueprint $table) => $table->id());
+        }
+        foreach (['locations', 'accounts'] as $tableName) {
+            Schema::create($tableName, function (Blueprint $table) {
+                $table->id();
+                $table->string('name')->nullable();
+            });
         }
         Schema::create('departments', function (Blueprint $table) {
             $table->id();
@@ -80,6 +88,7 @@ class AssetItemRequestTest extends TestCase
         (require database_path('migrations/2026_11_21_000002_add_paper_record_to_asset_liability_forms.php'))->up();
         (require database_path('migrations/2026_11_23_000000_add_assigned_user_to_asset_request_steps.php'))->up();
         (require database_path('migrations/2026_12_02_000000_add_on_behalf_to_asset_liability_forms.php'))->up();
+        (require database_path('migrations/2026_12_10_000000_create_asset_liability_form_assets_table.php'))->up();
     }
 
     public function test_item_request_ids_continue_the_monthly_sequence_across_both_prefixes(): void
@@ -988,42 +997,196 @@ class AssetItemRequestTest extends TestCase
         $this->getJson(self::LIABILITY_API.'?search=LAF-2026-0001')->assertOk()->assertJsonPath('meta.total', 0);
     }
 
-    public function test_admin_records_multiple_assets_from_paper_without_issuing_or_notifying(): void
+    public function test_admin_records_paper_form_issuing_assets_and_applying_the_saved_signature(): void
     {
         $employee = $this->employee();
         $admin = $this->user('recorder');
         $asset = $this->asset();
+        $unit = AssetSystemUnit::create([
+            'asset_tag' => 'SU-001', 'name' => 'Workstation', 'system_type' => 'Desktop', 'status' => 'Available',
+        ]);
+        $part = AssetPart::create([
+            'asset_tag' => 'PART-01', 'name' => 'Adapter', 'part_type' => 'Adapter', 'quantity' => 2, 'status' => 'Working',
+        ]);
+        $accountId = DB::table('accounts')->insertGetId(['name' => 'Operations']);
+        $locationId = DB::table('locations')->insertGetId(['name' => 'Manila']);
+        DB::table('account_employees')->where('user_id', $employee->id)->update([
+            'account_id' => $accountId, 'location_id' => $locationId, 'started_at' => '2020-03-15',
+            'status' => 'Resigned', 'signature' => self::SIGNATURE,
+        ]);
         $this->actingAs($admin, 'sanctum');
-        DB::table('account_employees')->where('user_id', $employee->id)->update(['status' => 'Resigned']);
         $profileId = $this->getJson(self::LIABILITY_API.'/paper/employees?search=EMP-100')
-            ->assertOk()->assertJsonPath('data.0.employeeNumber', 'EMP-100')->json('data.0.id');
+            ->assertOk()->assertJsonPath('data.0.employeeNumber', 'EMP-100')
+            ->assertJsonPath('data.0.accountProgram', 'Operations')
+            ->assertJsonPath('data.0.hireDate', '2020-03-15')
+            ->assertJsonPath('data.0.location', 'Manila')
+            ->assertJsonPath('data.0.hasAccount', true)
+            ->assertJsonPath('data.0.hasSignature', true)
+            ->assertJsonMissingPath('data.0.signature')->json('data.0.id');
         $form = $this->postJson(self::LIABILITY_API.'/paper', [
             'employeeProfileId' => $profileId,
             'signedDate' => '2025-01-08',
             'issueDate' => '2025-01-06',
             'items' => [
-                ['assetType' => 'Laptop', 'brandModel' => 'Latitude', 'assetTag' => $asset->asset_tag],
-                ['assetType' => 'Headset', 'brandModel' => 'USB headset'],
+                ['assetCategory' => 'devices', 'assetUuid' => $asset->uuid],
+                ['assetCategory' => 'system_units', 'assetUuid' => $unit->uuid],
+                ['assetCategory' => 'parts', 'assetUuid' => $part->uuid],
             ],
         ])->assertCreated()
             ->assertJsonPath('data.paperSignedDate', '2025-01-08')
             ->assertJsonPath('data.issueDate', '2025-01-06')
             ->assertJsonPath('data.status', AssetLiabilityForm::ACKNOWLEDGED)
             ->assertJsonPath('data.source', 'paper')
-            ->assertJsonPath('data.signature', null)
+            ->assertJsonPath('data.signature', self::SIGNATURE)
+            ->assertJsonPath('data.printedName', $employee->name)
             ->assertJsonPath('data.acknowledgedAt', null)
             ->assertJsonPath('data.hasPaperScan', false)
-            ->assertJsonCount(2, 'data.document.items')->json('data');
+            ->assertJsonCount(3, 'data.document.items')
+            ->assertJsonPath('data.document.items.0.assetCategory', 'devices')
+            ->assertJsonPath('data.document.items.0.assetUuid', $asset->uuid)
+            ->assertJsonPath('data.document.items.0.assetType', 'Laptop')
+            ->assertJsonPath('data.document.items.0.brandModel', 'Dell Latitude')
+            ->assertJsonPath('data.document.items.0.assetTag', 'LT-001')
+            ->assertJsonPath('data.document.items.1.assetCategory', 'system_units')
+            ->assertJsonPath('data.document.items.1.assetUuid', $unit->uuid)
+            ->assertJsonPath('data.document.items.1.brandModel', 'Workstation')
+            ->assertJsonPath('data.document.items.1.purchaseValue', null)
+            ->json('data');
         $this->assertDatabaseHas('asset_liability_forms', [
-            'uuid' => $form['uuid'], 'recorded_by' => $admin->id, 'item_request_id' => null,
+            'uuid' => $form['uuid'], 'recorded_by' => $admin->id, 'item_request_id' => null, 'acknowledged_by' => null,
         ]);
-        $this->assertSame('Available', $asset->refresh()->availability);
+        $asset->refresh();
+        $this->assertSame(['Assigned', $employee->name, $employee->name], [$asset->availability, $asset->issued_to, $asset->received_by]);
+        $this->assertSame('Assigned', $unit->refresh()->status);
+        $this->assertSame(1, $part->refresh()->quantity);
+        $this->assertDatabaseCount('asset_liability_form_assets', 3);
+        foreach (['devices' => $asset, 'system_units' => $unit, 'parts' => $part] as $category => $issued) {
+            $this->assertDatabaseHas('asset_liability_form_assets', [
+                'asset_category' => $category, 'asset_id' => $issued->id,
+                'issued_to_user_id' => $employee->id, 'issued_by' => $admin->id,
+            ]);
+        }
         $this->assertDatabaseCount('asset_item_requests', 0);
         Queue::assertNothingPushed();
+        foreach (['SU-001', 'PART-01'] as $tag) {
+            $this->getJson(self::SEARCH_API.'?search='.$tag)->assertOk()
+                ->assertJsonPath('data.0.issuedTo', $employee->name)->assertJsonPath('data.0.receivedBy', $employee->name);
+        }
         $this->getJson(self::LIABILITY_API.'?source=paper')->assertOk()->assertJsonPath('data.0.uuid', $form['uuid']);
         $this->getJson(self::LIABILITY_API.'?source=digital')->assertOk()->assertJsonPath('meta.total', 0);
         $this->actingAs($admin, 'web')->get(route('asset-liability-forms.paper.scan', $form['uuid']))->assertNotFound();
         $this->get(route(AssetLiabilityForm::SIGNING_ROUTE, $form['uuid']))->assertForbidden();
+    }
+
+    public function test_paper_form_requires_an_existing_employee_with_an_account_and_saved_signature(): void
+    {
+        $employee = $this->employee();
+        $asset = $this->asset();
+        $profileId = DB::table('account_employees')->where('user_id', $employee->id)->value('id');
+        $orphanId = DB::table('account_employees')->insertGetId([
+            'employee_id' => 'EMP-200', 'status' => 'Regular', 'signature' => self::SIGNATURE,
+        ]);
+        $this->actingAs($this->user('recorder'), 'sanctum');
+        $this->getJson(self::LIABILITY_API.'/paper/employees?search=EMP-200')->assertOk()
+            ->assertJsonPath('data.0.hasAccount', false)->assertJsonPath('data.0.hasSignature', true);
+        $this->getJson(self::LIABILITY_API.'/paper/employees?search=EMP-100')->assertOk()
+            ->assertJsonPath('data.0.hasAccount', true)->assertJsonPath('data.0.hasSignature', false);
+
+        foreach ([
+            999999 => 'Employee does not exist in the system.',
+            $orphanId => 'Employee account not found. Please verify the employee\'s account before proceeding.',
+            $profileId => 'Employee signature not found. Please ensure that the employee has an existing signature on their profile.',
+        ] as $id => $message) {
+            $this->postJson(self::LIABILITY_API.'/paper', [
+                'employeeProfileId' => $id, 'signedDate' => '2025-01-08',
+                'items' => [['assetCategory' => 'devices', 'assetUuid' => $asset->uuid]],
+            ])->assertUnprocessable()->assertJsonPath('errors.employeeProfileId.0', $message);
+        }
+
+        $this->assertDatabaseCount('asset_liability_forms', 0);
+        $this->assertSame('Available', $asset->refresh()->availability);
+    }
+
+    public function test_paper_form_prevents_duplicate_issuance_and_rolls_back_every_asset(): void
+    {
+        $employee = $this->employee();
+        $other = $this->user('other-recipient', User::ROLE_EMPLOYEE);
+        DB::table('account_employees')->where('user_id', $employee->id)->update(['signature' => self::SIGNATURE]);
+        $otherProfileId = DB::table('account_employees')->insertGetId([
+            'user_id' => $other->id, 'employee_id' => 'EMP-300', 'status' => 'Regular', 'signature' => self::SIGNATURE,
+        ]);
+        $profileId = DB::table('account_employees')->where('user_id', $employee->id)->value('id');
+        $free = $this->asset('LT-FREE');
+        $taken = $this->asset('LT-TAKEN', 'Assigned');
+        $taken->update(['issued_to' => 'Someone Else', 'received_by' => 'Someone Else']);
+        $untracked = $this->asset('LT-UNTRACKED', 'Assigned');
+        $own = $this->asset('LT-OWN', 'Assigned');
+        $own->update(['issued_to' => strtoupper($employee->name)]);
+        $reserved = $this->asset('LT-RESERVED');
+        $unit = AssetSystemUnit::create(['asset_tag' => 'SU-001', 'name' => 'Workstation', 'system_type' => 'Desktop', 'status' => 'Assigned']);
+        $peripheral = AssetPeripheral::create(['asset_tag' => 'PER-01', 'peripheral_type' => 'Headset', 'quantity' => 1, 'status' => 'Active']);
+        $this->actingAs($this->user('reviewer'), 'sanctum');
+        $this->postJson(self::API, $this->values($employee, $reserved))->assertCreated();
+        $record = fn (int $profile, array ...$items) => $this->postJson(self::LIABILITY_API.'/paper', [
+            'employeeProfileId' => $profile, 'signedDate' => '2025-01-08',
+            'items' => array_map(fn (array $item) => ['assetCategory' => $item[0], 'assetUuid' => $item[1]->uuid], $items),
+        ]);
+
+        $record($profileId, ['devices', $free], ['devices', $taken])->assertUnprocessable()
+            ->assertJsonPath('errors', ['items.1.assetUuid' => ['LT-TAKEN is already issued to Someone Else. Return or reassign it in inventory before recording this form.']]);
+        $this->assertSame('Available', $free->refresh()->availability);
+        $record($profileId, ['devices', $reserved])->assertUnprocessable()->assertJsonValidationErrors('items.0.assetUuid');
+        $this->assertDatabaseCount('asset_liability_forms', 0);
+        $this->assertDatabaseCount('asset_liability_form_assets', 0);
+
+        $record($profileId, ['devices', $untracked], ['devices', $own], ['system_units', $unit], ['peripherals', $peripheral])
+            ->assertCreated()->assertJsonPath('data.id', 'LAF-'.now()->year.'-0001');
+        $this->assertSame($employee->name, $untracked->refresh()->issued_to);
+        $this->assertSame($employee->name, $own->refresh()->issued_to);
+        $this->assertSame(0, $peripheral->refresh()->quantity);
+
+        $record($profileId, ['devices', $untracked])->assertUnprocessable()->assertJsonValidationErrors([
+            'items.0.assetUuid' => 'LT-UNTRACKED is already recorded for this employee on LAF-'.now()->year.'-0001.',
+        ]);
+        $record($profileId, ['peripherals', $peripheral])->assertUnprocessable()->assertJsonValidationErrors([
+            'items.0.assetUuid' => 'PER-01 has no stock available to issue.',
+        ]);
+        $record($otherProfileId, ['system_units', $unit])->assertUnprocessable()->assertJsonValidationErrors([
+            'items.0.assetUuid' => 'SU-001 is already issued to '.$employee->name.'.',
+        ]);
+        $this->assertDatabaseCount('asset_liability_forms', 1);
+
+        $unit->update(['status' => 'Available']);
+        $record($otherProfileId, ['system_units', $unit])->assertCreated();
+        $this->assertSame('Assigned', $unit->refresh()->status);
+        $this->getJson(self::SEARCH_API.'?search=SU-001')->assertOk()->assertJsonPath('data.0.issuedTo', $other->name);
+    }
+
+    public function test_paper_form_rejects_unknown_or_duplicate_inventory_assets(): void
+    {
+        $employee = $this->employee();
+        DB::table('account_employees')->where('user_id', $employee->id)->update(['signature' => self::SIGNATURE]);
+        $admin = $this->user('paper-validation-recorder');
+        $asset = $this->asset();
+        $profileId = DB::table('account_employees')->where('user_id', $employee->id)->value('id');
+        $values = [
+            'employeeProfileId' => $profileId,
+            'signedDate' => '2025-01-08',
+            'items' => [['assetCategory' => 'devices', 'assetUuid' => $asset->uuid]],
+        ];
+        $this->actingAs($admin, 'sanctum');
+
+        $this->postJson(self::LIABILITY_API.'/paper', [
+            ...$values,
+            'items' => [['assetCategory' => 'devices', 'assetUuid' => (string) Str::uuid()]],
+        ])->assertUnprocessable()->assertJsonValidationErrors('items.0.assetUuid');
+
+        $this->postJson(self::LIABILITY_API.'/paper', [
+            ...$values,
+            'items' => [$values['items'][0], $values['items'][0]],
+        ])->assertUnprocessable()->assertJsonValidationErrors('items.1.assetUuid');
+
+        $this->assertDatabaseCount('asset_liability_forms', 0);
     }
 
     public function test_original_scan_is_private_and_uploads_are_validated(): void
@@ -1031,11 +1194,13 @@ class AssetItemRequestTest extends TestCase
         $this->travelTo(now()->setDate(2026, 12, 2));
         Storage::fake('liability_paper_scans');
         $employee = $this->employee();
+        DB::table('account_employees')->where('user_id', $employee->id)->update(['signature' => self::SIGNATURE]);
         $admin = $this->user('recorder');
         $profileId = DB::table('account_employees')->where('user_id', $employee->id)->value('id');
+        $asset = $this->asset();
         $values = [
             'employeeProfileId' => $profileId, 'signedDate' => '2025-01-08',
-            'items' => [['assetType' => 'Laptop', 'brandModel' => 'Latitude']],
+            'items' => [['assetCategory' => 'devices', 'assetUuid' => $asset->uuid]],
         ];
         $this->actingAs($employee, 'sanctum');
         $this->postJson(self::LIABILITY_API.'/paper', $values)->assertForbidden();
@@ -1043,9 +1208,8 @@ class AssetItemRequestTest extends TestCase
         $this->actingAs($admin, 'sanctum');
         $this->postJson(self::LIABILITY_API.'/paper', [...$values, 'signedDate' => '2999-01-01'])
             ->assertUnprocessable()->assertJsonValidationErrors('signedDate');
-        $this->postJson(self::LIABILITY_API.'/paper', [...$values, 'issueDate' => '2025-01-09',
-            'items' => [['assetType' => 'Laptop', 'brandModel' => 'Latitude', 'purchaseValue' => '2.001']],
-        ])->assertUnprocessable()->assertJsonValidationErrors(['issueDate', 'items.0.purchaseValue']);
+        $this->postJson(self::LIABILITY_API.'/paper', [...$values, 'issueDate' => '2025-01-09'])
+            ->assertUnprocessable()->assertJsonValidationErrors('issueDate');
         $invalid = UploadedFile::fake()->createWithContent('bad.pdf', 'not a scan');
         $this->postJson(self::LIABILITY_API.'/paper', [...$values,
             'scan' => new UploadedFile($invalid->getPathname(), 'bad.pdf', 'application/pdf', null, true),
@@ -1059,6 +1223,7 @@ class AssetItemRequestTest extends TestCase
             ->assertJsonMissingPath('data.paper_scan_path')->json('data.uuid');
         $url = route('asset-liability-forms.paper.scan', $uuid);
         $this->actingAs($employee, 'sanctum')->getJson(self::LIABILITY_API.'/'.$uuid)->assertForbidden();
+        $this->withoutMiddleware(HandleInertiaRequests::class);
         $this->actingAs($employee, 'web')->getJson($url)->assertForbidden();
         $download = $this->actingAs($admin, 'web')->get($url)->assertOk()
             ->assertHeader('Cache-Control', 'no-store, private')
