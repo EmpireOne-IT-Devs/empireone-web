@@ -45,16 +45,14 @@ class ERLeaderController extends Controller
         $query = AccountEmployee::query();
 
         // 1. Secure Base Authorization: Must belong to the leader/manager
-
+        $query->where(function ($q) use ($ids) {
+            $q->whereIn('e_r_leader_id', $ids)
+                ->orWhereIn('department_manager_id', $ids);
+        });
 
         // 2. Optional Immediate Supervisor Filter (matches ERLeader id)
         if ($request->filled('supervisor_id')) {
             $query->where('e_r_leader_id', $request->input('supervisor_id'));
-        } else {
-            $query->where(function ($q) use ($ids) {
-                $q->whereIn('e_r_leader_id', $ids)
-                    ->orWhereIn('department_manager_id', $ids);
-            });
         }
 
         // 3. Optional Account Filter
@@ -62,21 +60,13 @@ class ERLeaderController extends Controller
             $query->where('account_id', $request->input('account_id'));
         }
 
-        // 4. Status Filter
-        if ($request->status == '5th_review') {
-            $query->whereBetween('started_at', [
-                now()->subMonths(6)->startOfDay(),
-                now()->subMonths(5)->endOfDay()
-            ]);
-        } else if ($request->status == '3rd_review') {
-            $query->whereBetween('started_at', [
-                now()->subMonths(4)->startOfDay(),
-                now()->subMonths(3)->endOfDay()
-            ]);
-        } else {
-            if ($request->filled('status')) {
-                $query->where('status', $request->status);
-            }
+        // 4. Status / Probationary Evaluation Filter
+        if ($request->status === '5 Months') {
+            $query->whereHas('evaluation5th');
+        } elseif ($request->status === '3 Months') {
+            $query->whereHas('evaluation3th');
+        } elseif ($request->filled('status')) {
+            $query->where('status', $request->status);
         }
 
         // 5. Search Filter (Employee ID, Email, Employee Name, & Immediate Supervisor Name)
@@ -102,6 +92,8 @@ class ERLeaderController extends Controller
             'personal_information',
             'account',
             'user',
+            'evaluation3th',
+            'evaluation5th',
             'er_leader.employee.personal_information',
             'department_manager.personal_information',
             'reaches' => function ($q) use ($month, $year) {

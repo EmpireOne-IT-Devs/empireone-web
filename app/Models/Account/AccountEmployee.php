@@ -76,6 +76,19 @@ class AccountEmployee extends Model
     /**
      * Calculate reach values for a week interval constrained to the specified month/year.
      */
+
+    public function evaluation3th()
+    {
+        return $this->hasOne(PMEvaluation::class, 'employee_id', 'employee_id')
+            ->where('evaluation_type', '3 Months');
+    }
+
+    public function evaluation5th()
+    {
+        return $this->hasOne(PMEvaluation::class, 'employee_id', 'employee_id')
+            ->where('evaluation_type', '5 Months');
+    }
+
     protected function calculateWeekReach(int $startDay, int $endDay = 31)
     {
         if (!$this->relationLoaded('reaches')) {
@@ -95,15 +108,6 @@ class AccountEmployee extends Model
                     && $reachDate->day <= $endDay;
             })
             ->values(); // <--- Returns the matching records as an array/collection
-    }
-
-    public function evaluation3th()
-    {
-      return $this->hasOne(PMEvaluation::class, 'id', 'user_id');
-    }
-    public function evaluation5th()
-    {
-      return $this->hasOne(PMEvaluation::class, 'id', 'user_id');
     }
 
     public function getWeek1Attribute()
