@@ -38,11 +38,13 @@ class PMEvaluation extends Model
         'started_at',
     ];
 
+
     protected $casts = [
         'scores' => 'array',
         'average_score' => 'decimal:2',
         'is_supervisor_approved' => 'boolean',
         'is_manager_approved' => 'boolean',
         'is_hr_approved' => 'boolean',
+        'started_at' => 'date',
     ];
 }

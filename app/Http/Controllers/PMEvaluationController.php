@@ -80,8 +80,6 @@ class PMEvaluationController extends Controller
                 ],
                 [
                     'name'       => $fullName ?: null,
-                    // Use $startDate if p_m_evaluations.started_at is a DATE column,
-                    // or $employee->started_at if it is a VARCHAR/string column.
                     'started_at' => $employee->started_at,
                 ]
             );
