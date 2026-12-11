@@ -79,6 +79,7 @@ class PMEvaluationController extends Controller
                 ],
                 [
                     'name' => $fullName ?: null,
+                    'started_at'=>$value->started_at
                 ]
             );
         }
