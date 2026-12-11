@@ -41,7 +41,8 @@ class PMEvaluationController extends Controller
         return response()->json($evaluations, 200);
     }
 
-    public function get_probationary_evaluation(){
+    public function get_probationary_evaluation()
+    {
         $threeMonthStart = Carbon::now()->subMonths(3)->toDateString();
         $threeMonthEnd   = Carbon::now()->addDays(7)->subMonths(3)->toDateString();
         $fiveMonthStart  = Carbon::now()->subMonths(5)->toDateString();
@@ -52,7 +53,7 @@ class PMEvaluationController extends Controller
         )->orWhereRaw(
             "STR_TO_DATE(started_at, '%M %d, %Y') BETWEEN ? AND ?",
             [$fiveMonthStart, $fiveMonthEnd]
-        )->get();
+        )->with(['personal_information'])->get();
 
         // Loop through the results and append the evaluation status
         $employees->map(function ($employee) use ($threeMonthStart, $threeMonthEnd) {
@@ -66,13 +67,19 @@ class PMEvaluationController extends Controller
             return $employee;
         });
 
-        foreach ($employees as $key => $value) {
+        foreach ($employees as $value) {
+            $firstName = $value->personal_information?->first_name ?? '';
+            $lastName  = $value->personal_information?->last_name ?? '';
+            $fullName  = trim("{$firstName} {$lastName}");
+
             PMEvaluation::updateOrCreate(
                 [
-                    'employee_id' => $value['employee_id'],
-                    'evaluation_period' => $value['evaluation_period'],
+                    'employee_id'     => $value->employee_id,
+                    'evaluation_type' => $value->evaluation_period, // matches your $fillable
                 ],
-                []
+                [
+                    'name' => $fullName ?: null,
+                ]
             );
         }
 
