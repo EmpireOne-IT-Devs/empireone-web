@@ -7,6 +7,7 @@ use App\Models\Account;
 use App\Models\Account\AccountEmployee;
 use App\Models\AssetInventory\AssetItemRequest;
 use App\Models\AssetInventory\AssetLiabilityForm;
+use App\Models\AssetInventory\AssetLiabilityFormAsset;
 use App\Models\Location;
 use App\Models\User;
 use Aws\Exception\AwsException;
@@ -105,6 +106,8 @@ class AssetLiabilityFormService
                 && $itemRequest->status === AssetItemRequest::APPROVED && $itemRequest->reservation_active,
                 409, 'This form is no longer pending acknowledgment.');
             abort_unless($locked->template_version === $templateVersion, 409, 'The form version has changed. Reload the form.');
+            abort_unless(AssetLiabilityFormAsset::returnLedgerReady(), 409,
+                'Asset issuance is unavailable until the liability and return database updates are applied. Ask your administrator to run the pending migrations, then reload.');
             $storedItem = $locked->document['items'][0];
             $currentItem = $asset ? $this->assetSnapshot($asset, $itemRequest->asset_name) : [];
             ksort($storedItem);
@@ -142,6 +145,13 @@ class AssetLiabilityFormService
                 'signature' => $signature,
                 'acknowledged_at' => $now,
                 ...($onBehalf ? ['acknowledged_on_behalf' => true, 'acknowledgment_note' => $note] : []),
+            ]);
+            $locked->assets()->create([
+                'asset_category' => $itemRequest->asset_type,
+                'asset_id' => $asset->getKey(),
+                'asset_tag' => $asset->asset_tag,
+                'issued_to_user_id' => $itemRequest->assignee_id,
+                'issued_by' => $actor->getKey(),
             ]);
 
             return $locked;

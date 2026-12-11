@@ -38,7 +38,7 @@ export default function SearchSection({
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:flex lg:items-center">
                     <div className="sm:col-span-2 lg:w-72">
                         <Input
-                            label="Search by device, assignee, or reason…"
+                            label="Search by asset tag, employee, or reason…"
                             name="device_return_search"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
@@ -52,6 +52,7 @@ export default function SearchSection({
                             options={withAll("All Reasons", RETURN_REASONS)}
                             value={reasonFilter}
                             onChange={setReasonFilter}
+                            keyboardNavigation
                         />
                     </div>
                     <div className="lg:w-40">
@@ -61,6 +62,7 @@ export default function SearchSection({
                             options={withAll("All Conditions", RETURN_CONDITIONS)}
                             value={conditionFilter}
                             onChange={setConditionFilter}
+                            keyboardNavigation
                         />
                     </div>
                     <div className="sm:col-span-2 lg:w-48">
@@ -70,6 +72,7 @@ export default function SearchSection({
                             options={withAll("All Status", RETURN_STATUSES)}
                             value={statusFilter}
                             onChange={setStatusFilter}
+                            keyboardNavigation
                         />
                     </div>
                 </div>

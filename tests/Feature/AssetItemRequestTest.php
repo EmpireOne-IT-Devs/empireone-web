@@ -8,13 +8,16 @@ use App\Jobs\SendAssetItemRequestEmail;
 use App\Models\AssetInventory\AssetDevice;
 use App\Models\AssetInventory\AssetItemRequest;
 use App\Models\AssetInventory\AssetLiabilityForm;
+use App\Models\AssetInventory\AssetLiabilityFormAsset;
 use App\Models\AssetInventory\AssetMonitor;
 use App\Models\AssetInventory\AssetOtherAsset;
 use App\Models\AssetInventory\AssetPart;
 use App\Models\AssetInventory\AssetPeripheral;
+use App\Models\AssetInventory\AssetReturn;
 use App\Models\AssetInventory\AssetSystemUnit;
 use App\Models\User;
 use App\Services\AssetItemRequestService;
+use App\Services\AssetUsageGuard;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
@@ -26,6 +29,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class AssetItemRequestTest extends TestCase
@@ -35,6 +39,8 @@ class AssetItemRequestTest extends TestCase
     private const LIABILITY_API = '/api/asset_inventory/liability_forms';
 
     private const SEARCH_API = '/api/asset_inventory/inventory-search';
+
+    private const RETURN_API = '/api/asset_inventory/device_returns';
 
     private const SIGNATURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZsAAAAASUVORK5CYII=';
 
@@ -89,6 +95,8 @@ class AssetItemRequestTest extends TestCase
         (require database_path('migrations/2026_11_23_000000_add_assigned_user_to_asset_request_steps.php'))->up();
         (require database_path('migrations/2026_12_02_000000_add_on_behalf_to_asset_liability_forms.php'))->up();
         (require database_path('migrations/2026_12_10_000000_create_asset_liability_form_assets_table.php'))->up();
+        (require database_path('migrations/2026_12_11_000001_add_backfilled_to_asset_liability_form_assets.php'))->up();
+        (require database_path('migrations/2026_12_11_000002_create_asset_returns_table.php'))->up();
     }
 
     public function test_item_request_ids_continue_the_monthly_sequence_across_both_prefixes(): void
@@ -729,6 +737,305 @@ class AssetItemRequestTest extends TestCase
             ->assertJsonPath('data.issuedTo', $employee->name)
             ->assertJsonPath('data.receivedBy', $employee->name);
         $this->getJson(self::API.'/'.$request)->assertOk()->assertJsonPath('data.status', AssetItemRequest::ISSUED);
+    }
+
+    public function test_digital_acknowledgment_writes_the_issuance_ledger_and_restock_waits_for_inspection(): void
+    {
+        $employee = $this->employee();
+        $asset = $this->asset();
+        $reviewer = $this->user('reviewer');
+        $requestUuid = $this->approveItem($reviewer, $this->values($employee, $asset));
+        $form = AssetLiabilityForm::sole();
+        DB::table('account_employees')->where('user_id', $employee->id)->update(['signature' => self::SIGNATURE]);
+
+        $this->actingAs($employee, 'sanctum')
+            ->postJson(self::LIABILITY_API.'/'.$form->uuid.'/acknowledge', [
+                'accepted' => true, 'templateVersion' => $form->template_version,
+            ])->assertOk();
+        try {
+            app(AssetUsageGuard::class)->ensureDeletable($asset);
+            $this->fail('An actively issued asset should not be deletable.');
+        } catch (HttpException $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+        }
+        $this->assertDatabaseHas('asset_liability_form_assets', [
+            'liability_form_id' => $form->id,
+            'asset_category' => 'devices',
+            'asset_id' => $asset->id,
+            'issued_to_user_id' => $employee->id,
+            'issued_by' => $employee->id,
+            'backfilled' => false,
+        ]);
+
+        $admin = $this->user('return-recorder');
+        $this->actingAs($employee, 'sanctum')->getJson(self::RETURN_API.'/issued')->assertForbidden();
+        $this->actingAs($admin, 'sanctum')
+            ->getJson(self::RETURN_API.'/issued?category=devices')->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.assetUuid', $asset->uuid)
+            ->assertJsonPath('data.0.employeeName', $employee->name)
+            ->assertJsonPath('data.0.liabilityFormUuid', $form->uuid);
+
+        $returnUuid = $this->postJson(self::RETURN_API, [
+            'assetCategory' => 'devices', 'assetUuid' => $asset->uuid,
+            'liabilityFormUuid' => $form->uuid,
+            'reason' => 'Replacement', 'condition' => 'Good',
+        ])->assertCreated()
+            ->assertJsonPath('data.status', AssetReturn::PENDING_INSPECTION)
+            ->assertJsonPath('data.liabilityFormUuid', $form->uuid)
+            ->json('data.uuid');
+        $this->assertSame('Unavailable', $asset->refresh()->availability);
+        $this->assertNull($asset->issued_to);
+        $this->assertSame(0, AssetLiabilityFormAsset::held()->count());
+        $this->getJson(self::RETURN_API.'/issued?category=devices')->assertOk()->assertJsonPath('meta.total', 0);
+        $this->postJson(self::API, $this->values($employee, $asset))
+            ->assertUnprocessable()->assertJsonValidationErrors('assetUuid');
+        $guard = app(AssetUsageGuard::class);
+        foreach (['ensureEditable', 'ensureDeletable'] as $method) {
+            try {
+                $guard->{$method}($asset);
+                $this->fail('Pending inspection should block asset changes.');
+            } catch (HttpException $exception) {
+                $this->assertSame(409, $exception->getStatusCode());
+            }
+        }
+
+        $this->postJson(self::RETURN_API.'/'.$returnUuid.'/inspect', ['disposition' => 'restock'])
+            ->assertOk()->assertJsonPath('data.status', AssetReturn::RESTOCKED)
+            ->assertJsonPath('data.inspectedBy', $admin->name);
+        $this->getJson(self::RETURN_API.'?status='.urlencode(AssetReturn::RESTOCKED))->assertOk()
+            ->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.uuid', $returnUuid);
+        $this->assertSame('Available', $asset->refresh()->availability);
+        $this->assertSame('Working', $asset->status);
+        $this->postJson(self::API, $this->values($employee, $asset))->assertCreated();
+        $this->postJson(self::RETURN_API.'/'.$returnUuid.'/inspect', ['disposition' => 'dispose'])
+            ->assertConflict();
+        $this->assertSame(AssetItemRequest::ISSUED, AssetItemRequest::where('uuid', $requestUuid)->value('status'));
+
+        $filterEmployee = $this->user('return-filter-employee', User::ROLE_EMPLOYEE);
+        $departmentId = DB::table('departments')->insertGetId(['name' => 'Operations']);
+        DB::table('account_employees')->insert([
+            'user_id' => $filterEmployee->id,
+            'department_id' => $departmentId,
+            'employee_id' => 'EMP-101',
+            'status' => 'Regular',
+        ]);
+        $filterAsset = $this->asset('LT-FILTER');
+        $this->approveItem($reviewer, $this->values($filterEmployee, $filterAsset));
+        $filterForm = AssetLiabilityForm::where('employee_name', $filterEmployee->name)->latest('id')->firstOrFail();
+        DB::table('account_employees')->where('user_id', $filterEmployee->id)->update(['signature' => self::SIGNATURE]);
+        $this->actingAs($filterEmployee, 'sanctum')
+            ->postJson(self::LIABILITY_API.'/'.$filterForm->uuid.'/acknowledge', [
+                'accepted' => true, 'templateVersion' => $filterForm->template_version,
+            ])->assertOk();
+        $filterReturnUuid = $this->actingAs($admin, 'sanctum')
+            ->postJson(self::RETURN_API, [
+                'assetCategory' => 'devices',
+                'assetUuid' => $filterAsset->uuid,
+                'liabilityFormUuid' => $filterForm->uuid,
+                'reason' => 'Termination',
+                'condition' => 'Damaged',
+            ])->assertCreated()->json('data.uuid');
+
+        $this->getJson(self::RETURN_API.'?reason=Termination&condition=Damaged')->assertOk()
+            ->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.uuid', $filterReturnUuid);
+        $this->getJson(self::RETURN_API.'?reason=Termination&condition=Good')->assertOk()
+            ->assertJsonPath('meta.total', 0);
+        $this->getJson(self::RETURN_API.'?condition=Damaged')->assertOk()
+            ->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.uuid', $filterReturnUuid);
+        $this->getJson(self::RETURN_API.'?reason=Unknown')->assertUnprocessable()
+            ->assertJsonValidationErrors('reason');
+        $this->getJson(self::RETURN_API.'?condition=Unknown')->assertUnprocessable()
+            ->assertJsonValidationErrors('condition');
+    }
+
+    public function test_paper_asset_returns_apply_category_dispositions_and_restore_stock_only_after_restock(): void
+    {
+        $employee = $this->employee();
+        DB::table('account_employees')->where('user_id', $employee->id)->update(['signature' => self::SIGNATURE]);
+        $device = $this->asset('LT-RETURN');
+        $monitor = AssetMonitor::create([
+            'asset_tag' => 'MON-RETURN', 'monitor_type' => 'LCD', 'brand' => 'AOC',
+            'status' => 'Deployed', 'availability' => 'Available',
+        ]);
+        $other = AssetOtherAsset::create([
+            'asset_tag' => 'OTHER-RETURN', 'name' => 'Office Chair', 'category' => 'Furniture', 'status' => 'Available',
+        ]);
+        $unit = AssetSystemUnit::create([
+            'asset_tag' => 'SU-RETURN', 'name' => 'Workstation', 'system_type' => 'Desktop', 'status' => 'Available',
+        ]);
+        $part = AssetPart::create([
+            'asset_tag' => 'PART-RETURN', 'name' => 'Adapter', 'part_type' => 'Adapter',
+            'quantity' => 2, 'status' => 'Working',
+        ]);
+        $peripheral = AssetPeripheral::create([
+            'asset_tag' => 'PER-RETURN', 'peripheral_type' => 'Headset', 'quantity' => 2, 'status' => 'Active',
+        ]);
+        $profileId = DB::table('account_employees')->where('user_id', $employee->id)->value('id');
+        $paperFormUuid = $this->actingAs($this->user('paper-return-recorder'), 'sanctum')
+            ->postJson(self::LIABILITY_API.'/paper', [
+                'employeeProfileId' => $profileId,
+                'signedDate' => '2025-01-08',
+                'items' => [
+                    ['assetCategory' => 'devices', 'assetUuid' => $device->uuid],
+                    ['assetCategory' => 'monitors', 'assetUuid' => $monitor->uuid],
+                    ['assetCategory' => 'other_assets', 'assetUuid' => $other->uuid],
+                    ['assetCategory' => 'system_units', 'assetUuid' => $unit->uuid],
+                    ['assetCategory' => 'parts', 'assetUuid' => $part->uuid],
+                    ['assetCategory' => 'peripherals', 'assetUuid' => $peripheral->uuid],
+                ],
+            ])->assertCreated()->json('data.uuid');
+
+        $assets = [
+            'devices' => $device,
+            'monitors' => $monitor,
+            'other_assets' => $other,
+            'system_units' => $unit,
+            'parts' => $part,
+            'peripherals' => $peripheral,
+        ];
+        $dispositions = [
+            'devices' => 'restock',
+            'monitors' => 'dispose',
+            'other_assets' => 'dispose',
+            'system_units' => 'restock',
+            'parts' => 'restock',
+            'peripherals' => 'dispose',
+        ];
+        $returnUuids = [];
+        foreach ($assets as $category => $asset) {
+            $returnUuids[$category] =             $this->postJson(self::RETURN_API, [
+                'assetCategory' => $category, 'assetUuid' => $asset->uuid,
+                'liabilityFormUuid' => $paperFormUuid,
+                'reason' => 'Replacement', 'condition' => 'Good',
+            ])->assertCreated()->assertJsonPath('data.status', AssetReturn::PENDING_INSPECTION)
+                ->json('data.uuid');
+        }
+
+        $this->assertSame('Unavailable', $device->refresh()->availability);
+        $this->assertSame('In Maintenance', $other->refresh()->status);
+        $this->assertSame('Maintenance', $unit->refresh()->status);
+        $this->assertSame(1, $part->refresh()->quantity);
+        $this->assertSame(1, $peripheral->refresh()->quantity);
+        $this->postJson(self::API, [
+            ...$this->values($employee, $this->asset('LT-OTHER-REQUEST')),
+            'assetType' => 'other_assets',
+            'assetUuid' => $other->uuid,
+        ])->assertUnprocessable()->assertJsonValidationErrors('assetUuid');
+
+        foreach ($assets as $category => $asset) {
+            $status = $dispositions[$category] === 'restock' ? AssetReturn::RESTOCKED : AssetReturn::FOR_DISPOSAL;
+            $this->postJson(self::RETURN_API.'/'.$returnUuids[$category].'/inspect', [
+                'disposition' => $dispositions[$category],
+            ])->assertOk()->assertJsonPath('data.status', $status);
+        }
+
+        $this->assertSame(['Available', 'Working', 'Good'], [
+            $device->refresh()->availability, $device->status, $device->condition,
+        ]);
+        $this->assertSame(['Unavailable', 'Out of Service'], [$monitor->refresh()->availability, $monitor->status]);
+        $this->assertSame('Retired', $other->refresh()->status);
+        $this->assertSame('Available', $unit->refresh()->status);
+        $this->assertSame(2, $part->refresh()->quantity);
+        $this->assertSame(1, $peripheral->refresh()->quantity);
+    }
+
+    public function test_stock_return_targets_the_selected_issuance_when_multiple_employees_hold_the_same_item(): void
+    {
+        $firstEmployee = $this->employee();
+        $secondEmployee = $this->user('second-stock-employee', User::ROLE_EMPLOYEE);
+        DB::table('account_employees')->insert([
+            'user_id' => $secondEmployee->id, 'employee_id' => 'EMP-200', 'status' => 'Regular',
+            'signature' => self::SIGNATURE,
+        ]);
+        DB::table('account_employees')->where('user_id', $firstEmployee->id)->update(['signature' => self::SIGNATURE]);
+        $part = AssetPart::create([
+            'asset_tag' => 'PART-MULTI', 'name' => 'Power Adapter', 'part_type' => 'Adapter',
+            'quantity' => 2, 'status' => 'Working',
+        ]);
+        $admin = $this->user('stock-return-recorder');
+        $this->actingAs($admin, 'sanctum');
+        $formUuids = [];
+        foreach ([
+            [$firstEmployee, DB::table('account_employees')->where('user_id', $firstEmployee->id)->value('id')],
+            [$secondEmployee, DB::table('account_employees')->where('user_id', $secondEmployee->id)->value('id')],
+        ] as [$employee, $profileId]) {
+            $formUuids[] = $this->postJson(self::LIABILITY_API.'/paper', [
+                'employeeProfileId' => $profileId,
+                'signedDate' => '2025-01-08',
+                'items' => [['assetCategory' => 'parts', 'assetUuid' => $part->uuid]],
+            ])->assertCreated()->json('data.uuid');
+        }
+        $this->assertSame(0, $part->refresh()->quantity);
+
+        $issued = $this->getJson(self::RETURN_API.'/issued?category=parts')->assertOk()
+            ->assertJsonPath('meta.total', 2)->json('data');
+        $firstIssuance = collect($issued)->firstWhere('liabilityFormUuid', $formUuids[0]);
+        $this->assertSame($firstEmployee->name, $firstIssuance['employeeName']);
+        $this->getJson(self::RETURN_API.'/issued?search=EMP-100')->assertOk()
+            ->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.liabilityFormUuid', $formUuids[0]);
+        $returnUuid = $this->postJson(self::RETURN_API, [
+            'assetCategory' => 'parts', 'assetUuid' => $part->uuid,
+            'liabilityFormUuid' => $firstIssuance['liabilityFormUuid'],
+            'reason' => 'Replacement', 'condition' => 'Good',
+        ])->assertCreated()->assertJsonPath('data.employeeName', $firstEmployee->name)->json('data.uuid');
+        $this->assertSame(0, $part->refresh()->quantity);
+
+        $this->postJson(self::RETURN_API.'/'.$returnUuid.'/inspect', ['disposition' => 'restock'])
+            ->assertOk()->assertJsonPath('data.status', AssetReturn::RESTOCKED);
+        $this->assertSame(1, $part->refresh()->quantity);
+        $this->getJson(self::SEARCH_API.'?search=PART-MULTI')->assertOk()
+            ->assertJsonPath('data.0.issuedTo', $secondEmployee->name);
+        $this->getJson(self::RETURN_API.'/issued?category=parts')->assertOk()
+            ->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.liabilityFormUuid', $formUuids[1]);
+    }
+
+    public function test_digital_issuance_backfill_is_reversible_and_preserves_live_ledger_rows(): void
+    {
+        $employee = $this->employee();
+        $reviewer = $this->user('reviewer');
+        $liveAsset = $this->asset('LT-LIVE');
+        $liveRequestUuid = $this->approveItem($reviewer, $this->values($employee, $liveAsset));
+        $liveForm = AssetLiabilityForm::where('item_request_id', AssetItemRequest::where('uuid', $liveRequestUuid)->value('id'))
+            ->firstOrFail();
+        DB::table('account_employees')->where('user_id', $employee->id)->update(['signature' => self::SIGNATURE]);
+        $this->actingAs($employee, 'sanctum')
+            ->postJson(self::LIABILITY_API.'/'.$liveForm->uuid.'/acknowledge', [
+                'accepted' => true, 'templateVersion' => $liveForm->template_version,
+            ])->assertOk();
+
+        $legacyAsset = $this->asset('LT-LEGACY');
+        $legacyRequestUuid = $this->approveItem($reviewer, $this->values($employee, $legacyAsset));
+        $legacyRequest = AssetItemRequest::where('uuid', $legacyRequestUuid)->firstOrFail();
+        $legacyForm = $legacyRequest->liabilityForm()->firstOrFail();
+        $legacyRequest->update(['status' => AssetItemRequest::ISSUED, 'reservation_active' => null]);
+        $legacyForm->update([
+            'status' => AssetLiabilityForm::ACKNOWLEDGED,
+            'acknowledged_by' => $employee->id,
+            'acknowledged_at' => now(),
+        ]);
+        $legacyAsset->update([
+            'availability' => 'Assigned', 'issued_to' => $employee->name, 'received_by' => $employee->name,
+        ]);
+
+        $migration = require database_path('migrations/2026_12_11_000001_add_backfilled_to_asset_liability_form_assets.php');
+        $migration->down();
+        $migration->up();
+
+        $this->assertDatabaseHas('asset_liability_form_assets', [
+            'liability_form_id' => $liveForm->id, 'asset_id' => $liveAsset->id, 'backfilled' => false,
+        ]);
+        $this->assertDatabaseHas('asset_liability_form_assets', [
+            'liability_form_id' => $legacyForm->id, 'asset_id' => $legacyAsset->id, 'backfilled' => true,
+        ]);
+        $migration->down();
+
+        $this->assertDatabaseHas('asset_liability_form_assets', [
+            'liability_form_id' => $liveForm->id, 'asset_id' => $liveAsset->id,
+        ]);
+        $this->assertDatabaseMissing('asset_liability_form_assets', [
+            'liability_form_id' => $legacyForm->id, 'asset_id' => $legacyAsset->id,
+        ]);
     }
 
     public function test_changed_inventory_blocks_acknowledgment_and_void_releases_the_reservation(): void

@@ -8,10 +8,10 @@ export default function HeaderSection({ onCreateClick }) {
             <div>
                 <h1 className="text-2xl font-bold text-gray-900">Device Returns</h1>
                 <p className="mt-0.5 text-sm text-gray-500">
-                    Manage device returns for resignations, terminations, and replacements.
+                    Track issued assets through return, inspection, and restocking.
                 </p>
             </div>
-            <Button variant="success" onClick={onCreateClick} className="shrink-0">
+            <Button variant="secondary" onClick={onCreateClick} className="shrink-0">
                 <FiPlus className="mr-2 h-4 w-4" />
                 Process Return
             </Button>

@@ -206,6 +206,14 @@ Route::prefix('')->middleware(['auth:sanctum'])->group(function () {
                 ->middleware('throttle:5,1')->name('resend');
         });
 
+        Route::prefix('device_returns')->name('asset-device-returns.')->group(function () {
+            Route::get('/', [\App\Http\Controllers\API\AssetInventory\AssetReturnController::class, 'index'])->name('index');
+            Route::get('/issued', [\App\Http\Controllers\API\AssetInventory\AssetReturnController::class, 'issued'])->name('issued');
+            Route::post('/', [\App\Http\Controllers\API\AssetInventory\AssetReturnController::class, 'store'])->name('store');
+            Route::post('/{assetReturn}/inspect', [\App\Http\Controllers\API\AssetInventory\AssetReturnController::class, 'inspect'])
+                ->whereUuid('assetReturn')->name('inspect');
+        });
+
         Route::prefix('item_requests')->name('asset-item-requests.')->group(function () {
             Route::get('/', [AssetItemRequestController::class, 'index'])->name('index');
             Route::post('/', [AssetItemRequestController::class, 'store'])->name('store');

@@ -39,7 +39,8 @@ class PaperLiabilityFormService
 
     public function create(User $recorder, array $values, ?UploadedFile $scan): AssetLiabilityForm
     {
-        abort_unless(AssetLiabilityFormAsset::tableExists(), 409, 'Paper records are unavailable until the liability database update is applied. Ask your administrator to run the pending migration, then try again.');
+        abort_unless(AssetLiabilityFormAsset::returnLedgerReady(), 409,
+            'Paper records are unavailable until the liability and return database updates are applied. Ask your administrator to run the pending migrations, then try again.');
 
         $profile = $this->profiles()->find($values['employeeProfileId']);
         $employeeError = match (true) {
@@ -152,7 +153,7 @@ class PaperLiabilityFormService
 
         [$held, $holder] = match ($category) {
             'devices', 'monitors' => [$asset->availability !== 'Available', trim((string) $asset->issued_to)],
-            'other_assets' => [trim((string) $asset->assigned_to) !== '', trim((string) $asset->assigned_to)],
+            'other_assets' => [$asset->status !== 'Available' || trim((string) $asset->assigned_to) !== '', trim((string) $asset->assigned_to)],
             'system_units' => [$asset->status !== 'Available', ''],
         };
         if ($held) {
@@ -215,13 +216,9 @@ class PaperLiabilityFormService
 
     private function findAsset(string $category, string $uuid): ?Model
     {
-        foreach (AssetInventorySearch::SOURCES as $model => [$inventoryCategory]) {
-            if ($inventoryCategory === $category) {
-                return $model::query()->where('uuid', $uuid)->lockForUpdate()->first();
-            }
-        }
+        $model = AssetInventorySearch::modelForCategory($category);
 
-        return null;
+        return $model ? $model::query()->where('uuid', $uuid)->lockForUpdate()->first() : null;
     }
 
     private function storeScan(string $uuid, UploadedFile $scan): string

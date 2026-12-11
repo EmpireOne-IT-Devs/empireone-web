@@ -1,0 +1,29 @@
+### Phase 1: Device Return backend and issuance ledger
+
+- **Timestamp:** 2026-12-11 (Asia/Manila)
+- **Mode:** Agent
+- **Persona(s) Active:** ⚙️ Backend + 🏗️ Tech Lead + 🧪 QA
+- **Files Modified/Created:**
+  - `app/Models/AssetInventory/AssetReturn.php` — Added the return record model, statuses, and relations.
+  - `app/Models/AssetInventory/AssetLiabilityFormAsset.php` — Added held-issuance scope, return relation, and schema readiness check.
+  - `app/Models/AssetInventory/AssetItemRequest.php` — Prevented reissuing other assets while they are not Available.
+  - `app/Policies/AssetReturnPolicy.php` — Restricted return operations to administrators.
+  - `app/Http/Requests/AssetInventory/StoreAssetReturnRequest.php` — Validated return record fields and authorization.
+  - `app/Http/Requests/AssetInventory/InspectAssetReturnRequest.php` — Validated inspection disposition and authorization.
+  - `app/Http/Resources/AssetInventory/AssetReturnResource.php` — Formatted return history responses.
+  - `app/Http/Resources/AssetInventory/AssetReturnIssuedResource.php` — Formatted active issuance lookup responses.
+  - `app/Http/Controllers/API/AssetInventory/AssetReturnController.php` — Added paginated history, issued lookup, return, and inspection endpoints.
+  - `app/Services/AssetReturnService.php` — Implemented locked return recording, inspection transitions, and paginated ledger lookups.
+  - `app/Services/AssetInventorySearch.php` — Used active ledger rows for stock/system-unit holder names and centralized category mapping.
+  - `app/Services/AssetUsageGuard.php` — Blocked edits/deletes during inspection and deletion of actively issued assets.
+  - `app/Services/AssetLiabilityFormService.php` — Recorded digital issuance ledger rows on acknowledgment.
+  - `app/Services/PaperLiabilityFormService.php` — Required the return ledger and blocked issuing other assets under inspection.
+  - `app/Providers/AppServiceProvider.php` — Registered the return policy.
+  - `routes/api.php` — Registered authenticated Device Return API routes.
+  - `database/migrations/2026_12_11_000001_add_backfilled_to_asset_liability_form_assets.php` — Backfilled older digital issuances and made rollback preserve live rows.
+  - `database/migrations/2026_12_11_000002_create_asset_returns_table.php` — Added return records and inspection audit fields.
+  - `tests/Feature/AssetItemRequestTest.php` — Covered digital/paper issuance, all category dispositions, stock accounting, authorization, reissue guards, and backfill rollback.
+- **Issues Encountered:** The full `AssetItemRequestTest.php` run has one existing unrelated failure in `test_email_link_returns_to_the_assignees_signing_page_after_login`: its in-memory fixture lacks `account_personal_information`.
+- **Resolution:** Left that unrelated fixture issue unchanged. Device Return-specific tests and inventory-search regressions pass. The new migrations were previewed with `--pretend` and were not applied to the configured database.
+- **QA Checklist Result:** ✅ Phase 1 applicable backend, authorization, resource, validation, migration-reversibility, and PHP diagnostics checks pass. ✅ Device Return feature tests: 4 passed (109 assertions); inventory-search tests: 3 passed (50 assertions). ⚠️ Full `AssetItemRequestTest.php`: 41 passed, 1 unrelated fixture failure.
+- **Next Steps:** Phase 2 will connect the Device Return page, search/picker, pagination, return form, and inspection confirmation to these endpoints; awaiting a separate approval.
