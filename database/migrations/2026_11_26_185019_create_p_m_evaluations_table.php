@@ -27,6 +27,8 @@ return new class extends Migration
                 'Extend',
             ])->nullable();
 
+
+            $table->string('evaluation_period')->nullable();
             $table->string('supervisor_id')->nullable();
             $table->string('supervisor_user_id')->nullable();
             $table->string('supervisor_name')->nullable();
