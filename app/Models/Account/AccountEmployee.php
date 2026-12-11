@@ -9,6 +9,7 @@ use App\Models\ER\ERAcknowledgementEmployee;
 use App\Models\ER\ERLeader;
 use App\Models\ER\ERSubordinate;
 use App\Models\Location;
+use App\Models\PM\PMEvaluation;
 use App\Models\PM\PMReach;
 use App\Models\Site;
 use App\Models\User;
@@ -94,6 +95,15 @@ class AccountEmployee extends Model
                     && $reachDate->day <= $endDay;
             })
             ->values(); // <--- Returns the matching records as an array/collection
+    }
+
+    public function evaluation3th()
+    {
+      return $this->hasOne(PMEvaluation::class, 'id', 'user_id');
+    }
+    public function evaluation5th()
+    {
+      return $this->hasOne(PMEvaluation::class, 'id', 'user_id');
     }
 
     public function getWeek1Attribute()

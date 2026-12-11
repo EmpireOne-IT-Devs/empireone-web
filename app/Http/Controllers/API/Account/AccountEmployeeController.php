@@ -37,19 +37,19 @@ class AccountEmployeeController extends Controller
         $probationary = (clone $baseQuery)->where('status', 'Probationary')->count();
 
         // Probation Review Dates
-        $probation3rd = (clone $baseQuery)
-            ->whereBetween('started_at', [
-                now()->subMonths(4)->startOfDay(),
-                now()->subMonths(3)->endOfDay()
-            ])
-            ->count();
+        // $probation3rd = (clone $baseQuery)
+        //     ->whereBetween('started_at', [
+        //         now()->subMonths(4)->startOfDay(),
+        //         now()->subMonths(3)->endOfDay()
+        //     ])
+        //     ->count();
 
-        $probation5th = (clone $baseQuery)
-            ->whereBetween('started_at', [
-                now()->subMonths(6)->startOfDay(),
-                now()->subMonths(5)->endOfDay()
-            ])
-            ->count();
+        // $probation5th = (clone $baseQuery)
+        //     ->whereBetween('started_at', [
+        //         now()->subMonths(6)->startOfDay(),
+        //         now()->subMonths(5)->endOfDay()
+        //     ])
+        //     ->count();
 
         // Coaching Sessions
         $coachingsQuery = PMReach::where(function ($query) use ($authId) {
@@ -97,8 +97,8 @@ class AccountEmployeeController extends Controller
             'regularization' => [
                 'regular' => $regular,
                 'probationary' => $probationary,
-                'probation_3rd_review' => $probation3rd,
-                'probation_5th_review' => $probation5th,
+                // 'probation_3rd_review' => $probation3rd,
+                // 'probation_5th_review' => $probation5th,
                 'total' => $totalTeam,
             ],
             'coachings' => [
