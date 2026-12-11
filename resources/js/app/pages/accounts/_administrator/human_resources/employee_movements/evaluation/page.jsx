@@ -12,6 +12,7 @@ export default function Page() {
         store.dispatch(get_leader_thunk())
     }, []);
 
+    
     return (
         <Layout>
             <EmployeeRelationLayout>

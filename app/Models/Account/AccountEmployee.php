@@ -9,6 +9,7 @@ use App\Models\ER\ERAcknowledgementEmployee;
 use App\Models\ER\ERLeader;
 use App\Models\ER\ERSubordinate;
 use App\Models\Location;
+use App\Models\PM\PMEvaluation;
 use App\Models\PM\PMReach;
 use App\Models\Site;
 use App\Models\User;
@@ -75,6 +76,19 @@ class AccountEmployee extends Model
     /**
      * Calculate reach values for a week interval constrained to the specified month/year.
      */
+
+    public function evaluation3th()
+    {
+        return $this->hasOne(PMEvaluation::class, 'employee_id', 'employee_id')
+            ->where('evaluation_type', '3 Months');
+    }
+
+    public function evaluation5th()
+    {
+        return $this->hasOne(PMEvaluation::class, 'employee_id', 'employee_id')
+            ->where('evaluation_type', '5 Months');
+    }
+
     protected function calculateWeekReach(int $startDay, int $endDay = 31)
     {
         if (!$this->relationLoaded('reaches')) {

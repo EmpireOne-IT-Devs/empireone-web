@@ -11,6 +11,7 @@ use App\Models\Account\AccountPersonalInformation;
 use App\Models\ER\ERAcknowledgement;
 use App\Models\ER\ERLeader;
 use App\Models\PM\PMCorrectiveAction;
+use App\Models\PM\PMEvaluation;
 use App\Models\PM\PMPip;
 use App\Models\PM\PMReach;
 use App\Models\User;
@@ -36,20 +37,14 @@ class AccountEmployeeController extends Controller
         $regular = (clone $baseQuery)->where('status', 'Regular')->count();
         $probationary = (clone $baseQuery)->where('status', 'Probationary')->count();
 
-        // Probation Review Dates
-        $probation3rd = (clone $baseQuery)
-            ->whereBetween('started_at', [
-                now()->subMonths(4)->startOfDay(),
-                now()->subMonths(3)->endOfDay()
-            ])
-            ->count();
+        // Probationary Evaluations (Supervisor or Manager)
+        $evaluationQuery = PMEvaluation::where(function ($query) use ($authId) {
+            $query->where('supervisor_user_id', $authId)
+                ->orWhere('manager_user_id', $authId);
+        });
 
-        $probation5th = (clone $baseQuery)
-            ->whereBetween('started_at', [
-                now()->subMonths(6)->startOfDay(),
-                now()->subMonths(5)->endOfDay()
-            ])
-            ->count();
+        $probation3rd = (clone $evaluationQuery)->where('evaluation_type', '3 Months')->count();
+        $probation5th = (clone $evaluationQuery)->where('evaluation_type', '5 Months')->count();
 
         // Coaching Sessions
         $coachingsQuery = PMReach::where(function ($query) use ($authId) {
@@ -70,7 +65,7 @@ class AccountEmployeeController extends Controller
         });
 
         $totalCorrective = (clone $correctiveQuery)->count();
-        $pending = (clone $correctiveQuery)->where('status', 'PENDING')->count();
+        $pendingCorrective = (clone $correctiveQuery)->where('status', 'PENDING')->count();
         $pendingExplanation = (clone $correctiveQuery)->where('status', 'PENDING EMPLOYEE EXPLANATION')->count();
         $pendingSanction = (clone $correctiveQuery)->where('status', 'PENDING FINAL SANCTION')->count();
         $pendingCommitment = (clone $correctiveQuery)->where('status', 'PENDING EMPLOYEE COMMITMENT')->count();
@@ -84,7 +79,7 @@ class AccountEmployeeController extends Controller
         });
 
         $totalPip = (clone $pipQuery)->count();
-        $pending = (clone $pipQuery)->where('status', 'Pending')->count();
+        $pendingPip = (clone $pipQuery)->where('status', 'Pending')->count();
         $pendingManagerApproval = (clone $pipQuery)->where('status', 'Pending Manager Approval')->count();
         $pendingHrApproval = (clone $pipQuery)->where('status', 'Pending HR Approval')->count();
         $awaitingEmployeeAck = (clone $pipQuery)->where('status', 'Awaiting Employee Acknowledgment')->count();
@@ -107,7 +102,7 @@ class AccountEmployeeController extends Controller
                 'total' => $totalCoachings,
             ],
             'corrective_actions' => [
-                'pending' => $pending,
+                'pending' => $pendingCorrective,
                 'pending_employee_explanation' => $pendingExplanation,
                 'pending_final_sanction' => $pendingSanction,
                 'pending_employee_commitment' => $pendingCommitment,
@@ -115,7 +110,7 @@ class AccountEmployeeController extends Controller
                 'total' => $totalCorrective,
             ],
             'pip' => [
-                'pending' => $pending,
+                'pending' => $pendingPip,
                 'pending_manager_approval' => $pendingManagerApproval,
                 'pending_hr_approval' => $pendingHrApproval,
                 'awaiting_employee_acknowledgment' => $awaitingEmployeeAck,

@@ -4,6 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\PM\PMEvaluation;
 use App\Http\Controllers\Controller;
+use App\Models\Account\AccountEmployee;
+use App\Models\ER\ERLeader;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 
 class PMEvaluationController extends Controller
@@ -11,9 +14,115 @@ class PMEvaluationController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request)
     {
-        //
+        $locationId = $request->query('location_id');
+
+        // 1. Initialize the base query with your conditions and eager loaded relationships
+        $query = PMEvaluation::whereIn('recommendation', [
+            'Mid-Probationary',
+            'Regular',
+            'Probationary',
+            'Extended Probationary',
+            'End of Contract'
+        ])->with(['supervisor', 'user', 'employee', 'applicant', 'evaluation_form']);
+
+        // 2. Apply the location filter dynamically if location_id is present
+        if ($locationId) {
+            // Assuming the location_id belongs to the related 'employee' record. 
+            // If it belongs to 'user' instead, change 'employee' to 'user' below.
+            $query->whereHas('employee', function ($q) use ($locationId) {
+                $q->where('location_id', $locationId);
+            });
+        }
+
+        // 3. Execute with pagination
+        $evaluations = $query->paginate();
+
+        return response()->json($evaluations, 200);
+    }
+
+    public function get_probationary_evaluation()
+    {
+        $threeMonthStart = Carbon::now()->subMonths(3)->toDateString();
+        $threeMonthEnd   = Carbon::now()->addDays(7)->subMonths(3)->toDateString();
+        $fiveMonthStart  = Carbon::now()->subMonths(5)->toDateString();
+        $fiveMonthEnd    = Carbon::now()->addDays(7)->subMonths(5)->toDateString();
+
+        $employees = AccountEmployee::where(function ($query) use (
+            $threeMonthStart,
+            $threeMonthEnd,
+            $fiveMonthStart,
+            $fiveMonthEnd
+        ) {
+            $query->whereRaw(
+                "STR_TO_DATE(started_at, '%M %d, %Y') BETWEEN ? AND ?",
+                [$threeMonthStart, $threeMonthEnd]
+            )->orWhereRaw(
+                "STR_TO_DATE(started_at, '%M %d, %Y') BETWEEN ? AND ?",
+                [$fiveMonthStart, $fiveMonthEnd]
+            );
+        })->with([
+            'personal_information',
+            'department_manager.user.account_employee',
+            'department_manager.user.personal_information',
+            'er_leader.user.account_employee',
+            'er_leader.user.personal_information',
+        ])->get();
+
+        $employees->each(function ($employee) use ($threeMonthStart, $threeMonthEnd) {
+            $startDate = Carbon::parse($employee->started_at)->toDateString();
+            $employee->evaluation_period = ($startDate >= $threeMonthStart && $startDate <= $threeMonthEnd)
+                ? '3 Months'
+                : '5 Months';
+
+            // Employee full name
+            $firstName = data_get($employee, 'personal_information.first_name', '');
+            $lastName  = data_get($employee, 'personal_information.last_name', '');
+            $fullName  = trim("{$firstName} {$lastName}");
+
+            // Supervisor details
+            $leaderUser = data_get($employee, 'er_leader.user');
+            $supFirst   = data_get($leaderUser, 'personal_information.first_name', '');
+            $supLast    = data_get($leaderUser, 'personal_information.last_name', '');
+            $supName    = trim("{$supFirst} {$supLast}");
+
+            // Manager details
+            $managerUser = data_get($employee, 'department_manager.user');
+            $mgrFirst    = data_get($managerUser, 'personal_information.first_name', '');
+            $mgrLast     = data_get($managerUser, 'personal_information.last_name', '');
+            $mgrName     = trim("{$mgrFirst} {$mgrLast}");
+
+            PMEvaluation::updateOrCreate(
+                [
+                    'employee_id'     => $employee->employee_id,
+                    'evaluation_type' => $employee->evaluation_period,
+                ],
+                [
+                    'name'               => $fullName ?? null,
+                    'position' => $employee?->position ?? null,
+                    'started_at'         => $startDate,
+                    'supervisor_id'      => data_get($leaderUser, 'account_employee.employee_id'),
+                    'supervisor_user_id' => data_get($leaderUser, 'id'),
+                    'supervisor_name'    => $supName ?? null,
+                    'supervisor_email'   => data_get($leaderUser, 'email'),
+                    'manager_id'         => data_get($managerUser, 'account_employee.employee_id'),
+                    'manager_user_id'    => data_get($managerUser, 'id'),
+                    'manager_name'       => $mgrName ?? null,
+                    'manager_email'      => data_get($managerUser, 'email'),
+                    'hr_id'              => '26011207',
+                    'hr_user_id'         => '58',
+                    'hr_first_name'      => 'Anthony',
+                    'hr_last_name'       => 'Aragon',
+                    'hr_email'           => 'anthony@empireonegroup.com',
+                ]
+            );
+        });
+
+        return response()->json([
+            'users'  => $employees,
+            'status' => 'success',
+        ], 200);
     }
 
     /**
