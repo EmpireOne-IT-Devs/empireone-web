@@ -47,47 +47,49 @@ class PMEvaluationController extends Controller
         $threeMonthEnd   = Carbon::now()->addDays(7)->subMonths(3)->toDateString();
         $fiveMonthStart  = Carbon::now()->subMonths(5)->toDateString();
         $fiveMonthEnd    = Carbon::now()->addDays(7)->subMonths(5)->toDateString();
-        $employees = AccountEmployee::whereRaw(
-            "STR_TO_DATE(started_at, '%M %d, %Y') BETWEEN ? AND ?",
-            [$threeMonthStart, $threeMonthEnd]
-        )->orWhereRaw(
-            "STR_TO_DATE(started_at, '%M %d, %Y') BETWEEN ? AND ?",
-            [$fiveMonthStart, $fiveMonthEnd]
-        )->with(['personal_information'])->get();
 
-        // Loop through the results and append the evaluation status
-        $employees->map(function ($employee) use ($threeMonthStart, $threeMonthEnd) {
+        $employees = AccountEmployee::where(function ($query) use (
+            $threeMonthStart,
+            $threeMonthEnd,
+            $fiveMonthStart,
+            $fiveMonthEnd
+        ) {
+            $query->whereRaw(
+                "STR_TO_DATE(started_at, '%M %d, %Y') BETWEEN ? AND ?",
+                [$threeMonthStart, $threeMonthEnd]
+            )->orWhereRaw(
+                "STR_TO_DATE(started_at, '%M %d, %Y') BETWEEN ? AND ?",
+                [$fiveMonthStart, $fiveMonthEnd]
+            );
+        })->with(['personal_information'])->get();
+
+        $employees->each(function ($employee) use ($threeMonthStart, $threeMonthEnd) {
             $startDate = Carbon::parse($employee->started_at)->toDateString();
-            if ($startDate >= $threeMonthStart && $startDate <= $threeMonthEnd) {
-                $employee->evaluation_period = '3 Months';
-            } else {
-                $employee->evaluation_period = '5 Months';
-            }
+            $employee->evaluation_period = ($startDate >= $threeMonthStart && $startDate <= $threeMonthEnd)
+                ? '3 Months'
+                : '5 Months';
 
-            return $employee;
-        });
-
-        foreach ($employees as $value) {
-            $firstName = $value['personal_information']['first_name'] ?? '';
-            $lastName  = $value['personal_information']['last_name'] ?? '';
+            $firstName = data_get($employee, 'personal_information.first_name', '');
+            $lastName  = data_get($employee, 'personal_information.last_name', '');
             $fullName  = trim("{$firstName} {$lastName}");
 
             PMEvaluation::updateOrCreate(
                 [
-                    'employee_id'     => $value->employee_id,
-                    'evaluation_type' => $value->evaluation_period, // matches your $fillable
+                    'employee_id'     => $employee->employee_id,
+                    'evaluation_type' => $employee->evaluation_period,
                 ],
                 [
-                    'name' => $fullName ?: null,
-                    'started_at'=>$value->started_at
+                    'name'       => $fullName ?: null,
+                    // Use $startDate if p_m_evaluations.started_at is a DATE column,
+                    // or $employee->started_at if it is a VARCHAR/string column.
+                    'started_at' => $employee->started_at,
                 ]
             );
-        }
-
+        });
 
         return response()->json([
             'users'  => $employees,
-            'status' => 'success'
+            'status' => 'success',
         ], 200);
     }
 
