@@ -68,8 +68,8 @@ class PMEvaluationController extends Controller
         });
 
         foreach ($employees as $value) {
-            $firstName = $value->personal_information?->first_name ?? '';
-            $lastName  = $value->personal_information?->last_name ?? '';
+            $firstName = $value['personal_information']['first_name'] ?? '';
+            $lastName  = $value['personal_information']['last_name'] ?? '';
             $fullName  = trim("{$firstName} {$lastName}");
 
             PMEvaluation::updateOrCreate(
