@@ -544,8 +544,8 @@ export default function CreateCorrectiveActionSection({ props_data }) {
                     </div>
 
                     {/* ==================== 2. INFRACTION DETAILS ==================== */}
-                    <section className="bg-white p-6 rounded-xl border border-slate-200/80 shadow-sm space-y-6">
-                        <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                    <section className="bg-white p-6 rounded-xl border border-slate-200/80 shadow-sm space-y-6 hover:shadow-md transition-all duration-200">
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                             <div className="flex items-center gap-3 text-indigo-600">
                                 <div className="p-2.5 bg-indigo-50 rounded-lg">
                                     <FiAlertTriangle className="w-5 h-5 text-indigo-600" />
@@ -555,30 +555,53 @@ export default function CreateCorrectiveActionSection({ props_data }) {
                                 </h3>
                             </div>
 
-                            <button
-                                type="button"
-                                onClick={handleRunAiAnalysis}
-                                disabled={isDetectingCocd}
-                                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-600 hover:bg-indigo-100 border border-indigo-200 transition-colors disabled:opacity-50 cursor-pointer"
-                            >
-                                <FiCpu className={`w-3.5 h-3.5 ${isDetectingCocd ? 'animate-spin' : ''}`} />
-                                {isDetectingCocd ? 'Analyzing Infraction...' : 'AI Detect Policy'}
-                            </button>
+                            <div className="flex flex-col sm:items-end gap-1">
+                                <button
+                                    type="button"
+                                    onClick={handleRunAiAnalysis}
+                                    disabled={isDetectingCocd}
+                                    className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-600 hover:bg-indigo-100 border border-indigo-200 transition-colors disabled:opacity-50"
+                                >
+                                    <FiCpu
+                                        className={`w-3.5 h-3.5 ${isDetectingCocd ? "animate-spin" : ""}`}
+                                    />
+                                    {isDetectingCocd
+                                        ? "Analyzing Infraction..."
+                                        : "AI Detect Policy"}
+                                </button>
+                                {detectedOffensesList.length === 0 && (
+                                    <span className="text-xs font-semibold text-red-600">
+                                        * Note: Please click &quot;AI Detect Policy&quot; first after entering the description.
+                                    </span>
+                                )}
+                            </div>
                         </div>
 
                         <div>
                             <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">
-                                DETAILED DESCRIPTION OF INFRACTION <span className="text-red-500">*</span>
+                                DETAILED DESCRIPTION OF INFRACTION{" "}
+                                <span className="text-red-500">*</span>
                             </label>
                             <textarea
-                                {...register('description_of_infraction', { required: 'Description is required' })}
+                                {...register("description_of_infraction", {
+                                    required: "Description is required",
+                                })}
                                 rows={4}
                                 placeholder="Provide a detailed description of the incident. Include dates, times, and context. Click 'AI Detect Policy' above to auto-assign the discipline section."
                                 className="w-full p-3 bg-white border border-slate-200 rounded-lg text-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all hover:border-slate-300 resize-y"
                             />
+                            {detectedOffensesList.length === 0 && (
+                                <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                                    <FiAlertTriangle className="w-3.5 h-3.5 shrink-0 text-red-600" />
+                                    <span>
+                                        <strong>Important:</strong> Enter the infraction details above and click{" "}
+                                        <strong>&ldquo;AI Detect Policy&rdquo;</strong> first before submitting.
+                                    </span>
+                                </p>
+                            )}
                         </div>
 
-                        {/* AI Detected Offenses Checklist */}
+                        {/* AI Multi-Select Offenses Section */}
                         {detectedOffensesList.length > 0 && (
                             <div className="p-5 rounded-xl bg-gradient-to-br from-indigo-50/70 to-slate-50 border border-indigo-200 shadow-xs space-y-5">
                                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-100 pb-3">
@@ -588,10 +611,15 @@ export default function CreateCorrectiveActionSection({ props_data }) {
                                         </span>
                                         <div>
                                             <h4 className="text-sm font-bold text-slate-800">
-                                                Identified Code of Discipline Infractions
+                                                Identified Code of Discipline
+                                                Infractions
                                             </h4>
                                             <p className="text-xs text-slate-500">
-                                                Check all applicable offenses that will be included in the Notice to Explain ({activeSelectedOffenses.length} selected):
+                                                Check all applicable offenses
+                                                that will be included in the
+                                                Notice to Explain (
+                                                {activeSelectedOffenses.length}{" "}
+                                                selected):
                                             </p>
                                         </div>
                                     </div>
@@ -601,92 +629,148 @@ export default function CreateCorrectiveActionSection({ props_data }) {
                                             <button
                                                 type="button"
                                                 onClick={handleSelectAll}
-                                                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 underline mr-2 cursor-pointer"
+                                                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 underline mr-2"
                                             >
                                                 Select All
                                             </button>
                                         )}
                                         {highestRecommendedPenalty && (
                                             <span className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-3 py-1 rounded-full">
-                                                Highest Applicable Penalty: {highestRecommendedPenalty}
+                                                Highest Applicable Penalty:{" "}
+                                                {highestRecommendedPenalty}
                                             </span>
                                         )}
                                     </div>
                                 </div>
 
+                                {/* Multi-Offense Checkbox Cards */}
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    {detectedOffensesList.map((offense, index) => {
-                                        const isSelected = selectedOffenseIndices.includes(index)
-                                        return (
-                                            <div
-                                                key={offense.section_number || index}
-                                                onClick={() => handleToggleOffense(index)}
-                                                className={`relative flex items-start gap-3 p-3.5 rounded-xl border transition-all cursor-pointer ${isSelected
-                                                        ? 'bg-white border-indigo-600 ring-2 ring-indigo-500/20 shadow-sm'
-                                                        : 'bg-white/60 border-slate-200 opacity-60 hover:opacity-100 hover:bg-white'
-                                                    }`}
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    checked={isSelected}
-                                                    onChange={() => handleToggleOffense(index)}
-                                                    className="mt-1 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-0 cursor-pointer"
-                                                />
-                                                <div className="flex-1 space-y-1">
-                                                    <div className="flex items-center justify-between gap-1">
-                                                        <span className="text-xs font-bold text-indigo-900 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded">
-                                                            Sec. {offense.section_number}
-                                                        </span>
-                                                        <span className="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
-                                                            {offense.recommended_penalty || 'Warning'}
+                                    {detectedOffensesList.map(
+                                        (offense, index) => {
+                                            const isSelected =
+                                                selectedOffenseIndices.includes(
+                                                    index,
+                                                );
+                                            return (
+                                                <div
+                                                    key={
+                                                        offense.section_number ||
+                                                        index
+                                                    }
+                                                    onClick={() =>
+                                                        handleToggleOffense(
+                                                            index,
+                                                        )
+                                                    }
+                                                    className={`relative flex items-start gap-3 p-3.5 rounded-xl border transition-all cursor-pointer ${isSelected
+                                                        ? "bg-white border-indigo-600 ring-2 ring-indigo-500/20 shadow-sm"
+                                                        : "bg-white/60 border-slate-200 opacity-60 hover:opacity-100 hover:bg-white"
+                                                        }`}
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={isSelected}
+                                                        onChange={() =>
+                                                            handleToggleOffense(
+                                                                index,
+                                                            )
+                                                        }
+                                                        className="mt-1 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-0 cursor-pointer"
+                                                    />
+                                                    <div className="flex-1 space-y-1">
+                                                        <div className="flex items-center justify-between gap-1">
+                                                            <span className="text-xs font-bold text-indigo-900 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded">
+                                                                Sec.{" "}
+                                                                {
+                                                                    offense.section_number
+                                                                }
+                                                            </span>
+                                                            <span className="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
+                                                                {offense.recommended_penalty ||
+                                                                    "Warning"}
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-xs font-semibold text-slate-800 line-clamp-2">
+                                                            {offense.code_of_discipline_section ||
+                                                                offense.title}
+                                                        </p>
+                                                        <span className="block text-[10px] text-slate-500 font-medium truncate">
+                                                            {
+                                                                offense.classification_group
+                                                            }
                                                         </span>
                                                     </div>
-                                                    <p className="text-xs font-semibold text-slate-800 line-clamp-2">
-                                                        {offense.code_of_discipline_section || offense.title}
-                                                    </p>
-                                                    <span className="block text-[10px] text-slate-500 font-medium truncate">
-                                                        {offense.classification_group}
-                                                    </span>
                                                 </div>
-                                            </div>
-                                        )
-                                    })}
+                                            );
+                                        },
+                                    )}
                                 </div>
 
+                                {/* Summary of All Selected Violations */}
                                 {activeSelectedOffenses.length > 0 && (
                                     <div className="bg-white rounded-xl border border-indigo-100 p-4 space-y-3 shadow-2xs">
                                         <h5 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-100 pb-2">
-                                            <FiList className="w-3.5 h-3.5 text-indigo-600" /> Selected Offenses Detail ({activeSelectedOffenses.length})
+                                            <FiList className="w-3.5 h-3.5 text-indigo-600" />{" "}
+                                            Selected Offenses Detail (
+                                            {activeSelectedOffenses.length})
                                         </h5>
                                         <div className="space-y-2">
-                                            {activeSelectedOffenses.map((off, idx) => (
-                                                <div key={idx} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70 text-xs space-y-1">
-                                                    <div className="flex items-center justify-between">
-                                                        <span className="font-bold text-slate-900">
-                                                            Section {off.section_number}: {off.code_of_discipline_section}
-                                                        </span>
-                                                        <span className="font-semibold text-amber-700 text-[11px]">
-                                                            Penalty: {off.recommended_penalty} | Clearing: {off.clearing_period || 'None'}
-                                                        </span>
+                                            {activeSelectedOffenses.map(
+                                                (off, idx) => (
+                                                    <div
+                                                        key={idx}
+                                                        className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70 text-xs space-y-1"
+                                                    >
+                                                        <div className="flex items-center justify-between">
+                                                            <span className="font-bold text-slate-900">
+                                                                Section{" "}
+                                                                {
+                                                                    off.section_number
+                                                                }
+                                                                :{" "}
+                                                                {
+                                                                    off.code_of_discipline_section
+                                                                }
+                                                            </span>
+                                                            <span className="font-semibold text-amber-700 text-[11px]">
+                                                                Penalty:{" "}
+                                                                {
+                                                                    off.recommended_penalty
+                                                                }{" "}
+                                                                | Clearing:{" "}
+                                                                {off.clearing_period ||
+                                                                    "None"}
+                                                            </span>
+                                                        </div>
+                                                        {off.specific_violation_explanation && (
+                                                            <p className="text-slate-600 text-[11px] italic">
+                                                                {
+                                                                    off.specific_violation_explanation
+                                                                }
+                                                            </p>
+                                                        )}
                                                     </div>
-                                                    {off.specific_violation_explanation && (
-                                                        <p className="text-slate-600 text-[11px] italic">
-                                                            {off.specific_violation_explanation}
-                                                        </p>
-                                                    )}
-                                                </div>
-                                            ))}
+                                                ),
+                                            )}
                                         </div>
                                     </div>
                                 )}
 
+                                {/* Due Process Alert Box */}
                                 <div className="p-3 bg-amber-50/70 rounded-lg border border-amber-200/80 text-xs text-amber-900 leading-relaxed">
-                                    <strong className="block font-semibold mb-0.5 text-amber-950">Disciplinary Rule on Multiple Offenses:</strong>
-                                    When a single act or incident constitutes two or more infractions, the highest applicable penalty shall be imposed. The employee must be given five (5) calendar days from receipt of the notice to submit a written explanation.
+                                    <strong className="block font-semibold mb-0.5 text-amber-950">
+                                        Disciplinary Rule on Multiple Offenses:
+                                    </strong>
+                                    When a single act or incident constitutes
+                                    two or more infractions, the highest
+                                    applicable penalty shall be imposed. The employee must be given five (5)
+                                    calendar days from receipt of the notice to
+                                    submit a written explanation.
                                 </div>
                             </div>
                         )}
                     </section>
+
 
                     {/* ==================== 3. SUPPORTING DOCUMENTS ==================== */}
                     <section className="bg-white p-6 rounded-xl border border-slate-200/80 shadow-sm space-y-6">
@@ -709,7 +793,7 @@ export default function CreateCorrectiveActionSection({ props_data }) {
                                 </span>
                                 <input
                                     type="url"
-                                    {...register('evidence_drive_url', { required: 'Evidence link is required' })}
+                                    {...register('evidence_drive_url')}
                                     placeholder="https://drive.google.com/..."
                                     className="w-full pl-14 pr-3 h-11 bg-white border border-slate-200 rounded-lg text-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all hover:border-slate-300"
                                 />
