@@ -9,9 +9,7 @@ import {
     FiUser as User,
     FiCalendar as Calendar,
 } from "react-icons/fi";
-import {
-    FaUserCircle as UserCircle,
-} from "react-icons/fa";
+import { FaUserCircle as UserCircle } from "react-icons/fa";
 import moment from "moment";
 import React, { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -70,6 +68,8 @@ export default function FormSection() {
                 status: data?.user?.account_employee?.status,
                 skills: data?.user?.skills,
                 experiences: data?.user?.working_experience,
+                department_manager_id: data?.user?.account_employee?.department_manager_id,
+                location_id: data?.user?.account_employee?.location_id,
             });
         }
     }, [
@@ -78,11 +78,14 @@ export default function FormSection() {
         data?.user?.working_experience,
         reset,
     ]);
+    console.log('datadata',)
 
     const onSubmit = async (formData) => {
         const finalData = {
             ...formData,
             started_at: moment(formData.started_at).format("LL"),
+            department_manager_id: formData.department_manager_id,
+            location_id: formData.location_id,
             // Since your Select components set the value to 'region_name' etc.,
             // formData.region is already the name. You can just pass it directly.
             region: formData.region,
