@@ -4,7 +4,7 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInitafd3fc52f7c949bc78de317b0f194440
+class ComposerStaticInitd1dce90e4255f45e9f68a852ea8f2a05
 {
     public static $files = array (
         '6e3fae29631ef280660b3cdad06f25a8' => __DIR__ . '/..' . '/symfony/deprecation-contracts/function.php',
@@ -790,6 +790,7 @@ class ComposerStaticInitafd3fc52f7c949bc78de317b0f194440
         'App\\Http\\Controllers\\API\\AssetInventory\\AssetPartController' => __DIR__ . '/../..' . '/app/Http/Controllers/API/AssetInventory/AssetPartController.php',
         'App\\Http\\Controllers\\API\\AssetInventory\\AssetPeripheralController' => __DIR__ . '/../..' . '/app/Http/Controllers/API/AssetInventory/AssetPeripheralController.php',
         'App\\Http\\Controllers\\API\\AssetInventory\\AssetPurchaseRequestController' => __DIR__ . '/../..' . '/app/Http/Controllers/API/AssetInventory/AssetPurchaseRequestController.php',
+        'App\\Http\\Controllers\\API\\AssetInventory\\AssetReturnController' => __DIR__ . '/../..' . '/app/Http/Controllers/API/AssetInventory/AssetReturnController.php',
         'App\\Http\\Controllers\\API\\AssetInventory\\AssetSystemUnitController' => __DIR__ . '/../..' . '/app/Http/Controllers/API/AssetInventory/AssetSystemUnitController.php',
         'App\\Http\\Controllers\\API\\COERequestController' => __DIR__ . '/../..' . '/app/Http/Controllers/API/COERequestController.php',
         'App\\Http\\Controllers\\API\\ER\\EREmployeeAttritionController' => __DIR__ . '/../..' . '/app/Http/Controllers/API/ER/EREmployeeAttritionController.php',
@@ -884,6 +885,7 @@ class ComposerStaticInitafd3fc52f7c949bc78de317b0f194440
         'App\\Http\\Requests\\AssetInventory\\DecideAssetPurchaseRequest' => __DIR__ . '/../..' . '/app/Http/Requests/AssetInventory/DecideAssetPurchaseRequest.php',
         'App\\Http\\Requests\\AssetInventory\\FilterAssetDashboardRequest' => __DIR__ . '/../..' . '/app/Http/Requests/AssetInventory/FilterAssetDashboardRequest.php',
         'App\\Http\\Requests\\AssetInventory\\ImportAssetDevicesRequest' => __DIR__ . '/../..' . '/app/Http/Requests/AssetInventory/ImportAssetDevicesRequest.php',
+        'App\\Http\\Requests\\AssetInventory\\InspectAssetReturnRequest' => __DIR__ . '/../..' . '/app/Http/Requests/AssetInventory/InspectAssetReturnRequest.php',
         'App\\Http\\Requests\\AssetInventory\\ResendAssetLiabilityForm' => __DIR__ . '/../..' . '/app/Http/Requests/AssetInventory/ResendAssetLiabilityForm.php',
         'App\\Http\\Requests\\AssetInventory\\SearchAssetInventoryRequest' => __DIR__ . '/../..' . '/app/Http/Requests/AssetInventory/SearchAssetInventoryRequest.php',
         'App\\Http\\Requests\\AssetInventory\\StoreAssetDeviceRequest' => __DIR__ . '/../..' . '/app/Http/Requests/AssetInventory/StoreAssetDeviceRequest.php',
@@ -893,6 +895,7 @@ class ComposerStaticInitafd3fc52f7c949bc78de317b0f194440
         'App\\Http\\Requests\\AssetInventory\\StoreAssetPartRequest' => __DIR__ . '/../..' . '/app/Http/Requests/AssetInventory/StoreAssetPartRequest.php',
         'App\\Http\\Requests\\AssetInventory\\StoreAssetPeripheralRequest' => __DIR__ . '/../..' . '/app/Http/Requests/AssetInventory/StoreAssetPeripheralRequest.php',
         'App\\Http\\Requests\\AssetInventory\\StoreAssetPurchaseRequest' => __DIR__ . '/../..' . '/app/Http/Requests/AssetInventory/StoreAssetPurchaseRequest.php',
+        'App\\Http\\Requests\\AssetInventory\\StoreAssetReturnRequest' => __DIR__ . '/../..' . '/app/Http/Requests/AssetInventory/StoreAssetReturnRequest.php',
         'App\\Http\\Requests\\AssetInventory\\StoreAssetSystemUnitRequest' => __DIR__ . '/../..' . '/app/Http/Requests/AssetInventory/StoreAssetSystemUnitRequest.php',
         'App\\Http\\Requests\\AssetInventory\\StorePaperLiabilityForm' => __DIR__ . '/../..' . '/app/Http/Requests/AssetInventory/StorePaperLiabilityForm.php',
         'App\\Http\\Requests\\AssetInventory\\VoidAssetLiabilityForm' => __DIR__ . '/../..' . '/app/Http/Requests/AssetInventory/VoidAssetLiabilityForm.php',
@@ -933,6 +936,8 @@ class ComposerStaticInitafd3fc52f7c949bc78de317b0f194440
         'App\\Http\\Resources\\AssetInventory\\AssetPeripheralResource' => __DIR__ . '/../..' . '/app/Http/Resources/AssetInventory/AssetPeripheralResource.php',
         'App\\Http\\Resources\\AssetInventory\\AssetPurchaseQuotationResource' => __DIR__ . '/../..' . '/app/Http/Resources/AssetInventory/AssetPurchaseQuotationResource.php',
         'App\\Http\\Resources\\AssetInventory\\AssetPurchaseRequestResource' => __DIR__ . '/../..' . '/app/Http/Resources/AssetInventory/AssetPurchaseRequestResource.php',
+        'App\\Http\\Resources\\AssetInventory\\AssetReturnIssuedResource' => __DIR__ . '/../..' . '/app/Http/Resources/AssetInventory/AssetReturnIssuedResource.php',
+        'App\\Http\\Resources\\AssetInventory\\AssetReturnResource' => __DIR__ . '/../..' . '/app/Http/Resources/AssetInventory/AssetReturnResource.php',
         'App\\Http\\Resources\\AssetInventory\\AssetSystemUnitResource' => __DIR__ . '/../..' . '/app/Http/Resources/AssetInventory/AssetSystemUnitResource.php',
         'App\\Http\\Resources\\AssetInventory\\PaperLiabilityEmployeeResource' => __DIR__ . '/../..' . '/app/Http/Resources/AssetInventory/PaperLiabilityEmployeeResource.php',
         'App\\Http\\Resources\\COERequestResource' => __DIR__ . '/../..' . '/app/Http/Resources/COERequestResource.php',
@@ -997,12 +1002,14 @@ class ComposerStaticInitafd3fc52f7c949bc78de317b0f194440
         'App\\Models\\AssetInventory\\AssetItemRequest' => __DIR__ . '/../..' . '/app/Models/AssetInventory/AssetItemRequest.php',
         'App\\Models\\AssetInventory\\AssetItemRequestStep' => __DIR__ . '/../..' . '/app/Models/AssetInventory/AssetItemRequestStep.php',
         'App\\Models\\AssetInventory\\AssetLiabilityForm' => __DIR__ . '/../..' . '/app/Models/AssetInventory/AssetLiabilityForm.php',
+        'App\\Models\\AssetInventory\\AssetLiabilityFormAsset' => __DIR__ . '/../..' . '/app/Models/AssetInventory/AssetLiabilityFormAsset.php',
         'App\\Models\\AssetInventory\\AssetMonitor' => __DIR__ . '/../..' . '/app/Models/AssetInventory/AssetMonitor.php',
         'App\\Models\\AssetInventory\\AssetOtherAsset' => __DIR__ . '/../..' . '/app/Models/AssetInventory/AssetOtherAsset.php',
         'App\\Models\\AssetInventory\\AssetPart' => __DIR__ . '/../..' . '/app/Models/AssetInventory/AssetPart.php',
         'App\\Models\\AssetInventory\\AssetPeripheral' => __DIR__ . '/../..' . '/app/Models/AssetInventory/AssetPeripheral.php',
         'App\\Models\\AssetInventory\\AssetPurchaseRequest' => __DIR__ . '/../..' . '/app/Models/AssetInventory/AssetPurchaseRequest.php',
         'App\\Models\\AssetInventory\\AssetPurchaseRequestStep' => __DIR__ . '/../..' . '/app/Models/AssetInventory/AssetPurchaseRequestStep.php',
+        'App\\Models\\AssetInventory\\AssetReturn' => __DIR__ . '/../..' . '/app/Models/AssetInventory/AssetReturn.php',
         'App\\Models\\AssetInventory\\AssetSystemUnit' => __DIR__ . '/../..' . '/app/Models/AssetInventory/AssetSystemUnit.php',
         'App\\Models\\AssetInventory\\Concerns\\HasAssetSite' => __DIR__ . '/../..' . '/app/Models/AssetInventory/Concerns/HasAssetSite.php',
         'App\\Models\\COERequest' => __DIR__ . '/../..' . '/app/Models/COERequest.php',
@@ -1084,6 +1091,7 @@ class ComposerStaticInitafd3fc52f7c949bc78de317b0f194440
         'App\\Policies\\AssetPartPolicy' => __DIR__ . '/../..' . '/app/Policies/AssetPartPolicy.php',
         'App\\Policies\\AssetPeripheralPolicy' => __DIR__ . '/../..' . '/app/Policies/AssetPeripheralPolicy.php',
         'App\\Policies\\AssetPurchaseRequestPolicy' => __DIR__ . '/../..' . '/app/Policies/AssetPurchaseRequestPolicy.php',
+        'App\\Policies\\AssetReturnPolicy' => __DIR__ . '/../..' . '/app/Policies/AssetReturnPolicy.php',
         'App\\Policies\\AssetSystemUnitPolicy' => __DIR__ . '/../..' . '/app/Policies/AssetSystemUnitPolicy.php',
         'App\\Policies\\COERequestPolicy' => __DIR__ . '/../..' . '/app/Policies/COERequestPolicy.php',
         'App\\Policies\\ChallengeSurveyPolicy' => __DIR__ . '/../..' . '/app/Policies/ChallengeSurveyPolicy.php',
@@ -1104,6 +1112,7 @@ class ComposerStaticInitafd3fc52f7c949bc78de317b0f194440
         'App\\Services\\AssetItemRequestService' => __DIR__ . '/../..' . '/app/Services/AssetItemRequestService.php',
         'App\\Services\\AssetLiabilityFormService' => __DIR__ . '/../..' . '/app/Services/AssetLiabilityFormService.php',
         'App\\Services\\AssetPurchaseRequestService' => __DIR__ . '/../..' . '/app/Services/AssetPurchaseRequestService.php',
+        'App\\Services\\AssetReturnService' => __DIR__ . '/../..' . '/app/Services/AssetReturnService.php',
         'App\\Services\\AssetSiteService' => __DIR__ . '/../..' . '/app/Services/AssetSiteService.php',
         'App\\Services\\AssetUsageGuard' => __DIR__ . '/../..' . '/app/Services/AssetUsageGuard.php',
         'App\\Services\\COERequestService' => __DIR__ . '/../..' . '/app/Services/COERequestService.php',
@@ -17533,7 +17542,6 @@ class ComposerStaticInitafd3fc52f7c949bc78de317b0f194440
         'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1TestAutoLabelingRuleResponse' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1TestAutoLabelingRuleResponse.php',
         'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1TestCorrelationConfigMetadata' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1TestCorrelationConfigMetadata.php',
         'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1TestCorrelationConfigMetadataFullConversationCorrelationStats' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1TestCorrelationConfigMetadataFullConversationCorrelationStats.php',
-        'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1TestCorrelationConfigMetadataFullConversationCorrelationStatsConversationCorrelationError' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1TestCorrelationConfigMetadataFullConversationCorrelationStatsConversationCorrelationError.php',
         'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1TestCorrelationConfigRequest' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1TestCorrelationConfigRequest.php',
         'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1TestCorrelationConfigRequestConversations' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1TestCorrelationConfigRequestConversations.php',
         'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1TestCorrelationConfigResponse' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1TestCorrelationConfigResponse.php',
@@ -17743,7 +17751,6 @@ class ComposerStaticInitafd3fc52f7c949bc78de317b0f194440
         'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1alpha1SummarySuggestionSummarySection' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1alpha1SummarySuggestionSummarySection.php',
         'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1alpha1TestCorrelationConfigMetadata' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1alpha1TestCorrelationConfigMetadata.php',
         'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1alpha1TestCorrelationConfigMetadataFullConversationCorrelationStats' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1alpha1TestCorrelationConfigMetadataFullConversationCorrelationStats.php',
-        'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1alpha1TestCorrelationConfigMetadataFullConversationCorrelationStatsConversationCorrelationError' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1alpha1TestCorrelationConfigMetadataFullConversationCorrelationStatsConversationCorrelationError.php',
         'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1alpha1TestCorrelationConfigResponse' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1alpha1TestCorrelationConfigResponse.php',
         'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1alpha1TestCorrelationConfigResponseDetailedCorrelationResults' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1alpha1TestCorrelationConfigResponseDetailedCorrelationResults.php',
         'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1alpha1ToolCall' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1alpha1ToolCall.php',
@@ -17931,7 +17938,6 @@ class ComposerStaticInitafd3fc52f7c949bc78de317b0f194440
         'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1mainSpeechConfig' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1mainSpeechConfig.php',
         'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1mainTestCorrelationConfigMetadata' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1mainTestCorrelationConfigMetadata.php',
         'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1mainTestCorrelationConfigMetadataFullConversationCorrelationStats' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1mainTestCorrelationConfigMetadataFullConversationCorrelationStats.php',
-        'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1mainTestCorrelationConfigMetadataFullConversationCorrelationStatsConversationCorrelationError' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1mainTestCorrelationConfigMetadataFullConversationCorrelationStatsConversationCorrelationError.php',
         'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1mainTestCorrelationConfigResponse' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1mainTestCorrelationConfigResponse.php',
         'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1mainTestCorrelationConfigResponseDetailedCorrelationResults' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1mainTestCorrelationConfigResponseDetailedCorrelationResults.php',
         'Google\\Service\\Contactcenterinsights\\GoogleCloudContactcenterinsightsV1mainToolCall' => __DIR__ . '/..' . '/google/apiclient-services/src/Contactcenterinsights/GoogleCloudContactcenterinsightsV1mainToolCall.php',
@@ -22945,9 +22951,6 @@ class ComposerStaticInitafd3fc52f7c949bc78de317b0f194440
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1AnswerQueryRequestSearchSpecSearchResultListSearchResultChunkInfo' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1AnswerQueryRequestSearchSpecSearchResultListSearchResultChunkInfo.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1AnswerQueryRequestSearchSpecSearchResultListSearchResultChunkInfoDocumentMetadata' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1AnswerQueryRequestSearchSpecSearchResultListSearchResultChunkInfoDocumentMetadata.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1AnswerQueryRequestSearchSpecSearchResultListSearchResultUnstructuredDocumentInfo' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1AnswerQueryRequestSearchSpecSearchResultListSearchResultUnstructuredDocumentInfo.php',
-        'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1AnswerQueryRequestSearchSpecSearchResultListSearchResultUnstructuredDocumentInfoDocumentContext' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1AnswerQueryRequestSearchSpecSearchResultListSearchResultUnstructuredDocumentInfoDocumentContext.php',
-        'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1AnswerQueryRequestSearchSpecSearchResultListSearchResultUnstructuredDocumentInfoExtractiveAnswer' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1AnswerQueryRequestSearchSpecSearchResultListSearchResultUnstructuredDocumentInfoExtractiveAnswer.php',
-        'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1AnswerQueryRequestSearchSpecSearchResultListSearchResultUnstructuredDocumentInfoExtractiveSegment' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1AnswerQueryRequestSearchSpecSearchResultListSearchResultUnstructuredDocumentInfoExtractiveSegment.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1AnswerQueryResponse' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1AnswerQueryResponse.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1AnswerQueryUnderstandingInfo' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1AnswerQueryUnderstandingInfo.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1AnswerQueryUnderstandingInfoQueryClassificationInfo' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1AnswerQueryUnderstandingInfoQueryClassificationInfo.php',
@@ -23208,7 +23211,6 @@ class ComposerStaticInitafd3fc52f7c949bc78de317b0f194440
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1ProjectCustomerProvidedConfig' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1ProjectCustomerProvidedConfig.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1ProjectCustomerProvidedConfigNotebooklmConfig' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1ProjectCustomerProvidedConfigNotebooklmConfig.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1ProjectCustomerProvidedConfigNotebooklmConfigDataProtectionPolicy' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1ProjectCustomerProvidedConfigNotebooklmConfigDataProtectionPolicy.php',
-        'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1ProjectCustomerProvidedConfigNotebooklmConfigDataProtectionPolicySensitiveDataProtectionPolicy' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1ProjectCustomerProvidedConfigNotebooklmConfigDataProtectionPolicySensitiveDataProtectionPolicy.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1ProjectCustomerProvidedConfigNotebooklmConfigModelArmorConfig' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1ProjectCustomerProvidedConfigNotebooklmConfigModelArmorConfig.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1ProjectServiceTerms' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1ProjectServiceTerms.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1ProvisionProjectMetadata' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1ProvisionProjectMetadata.php',
@@ -23275,10 +23277,7 @@ class ComposerStaticInitafd3fc52f7c949bc78de317b0f194440
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1SearchResponseNaturalLanguageQueryUnderstandingInfoStructuredExtractedFilter' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1SearchResponseNaturalLanguageQueryUnderstandingInfoStructuredExtractedFilter.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1SearchResponseNaturalLanguageQueryUnderstandingInfoStructuredExtractedFilterAndExpression' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1SearchResponseNaturalLanguageQueryUnderstandingInfoStructuredExtractedFilterAndExpression.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1SearchResponseNaturalLanguageQueryUnderstandingInfoStructuredExtractedFilterExpression' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1SearchResponseNaturalLanguageQueryUnderstandingInfoStructuredExtractedFilterExpression.php',
-        'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1SearchResponseNaturalLanguageQueryUnderstandingInfoStructuredExtractedFilterGeolocationConstraint' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1SearchResponseNaturalLanguageQueryUnderstandingInfoStructuredExtractedFilterGeolocationConstraint.php',
-        'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1SearchResponseNaturalLanguageQueryUnderstandingInfoStructuredExtractedFilterNumberConstraint' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1SearchResponseNaturalLanguageQueryUnderstandingInfoStructuredExtractedFilterNumberConstraint.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1SearchResponseNaturalLanguageQueryUnderstandingInfoStructuredExtractedFilterOrExpression' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1SearchResponseNaturalLanguageQueryUnderstandingInfoStructuredExtractedFilterOrExpression.php',
-        'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1SearchResponseNaturalLanguageQueryUnderstandingInfoStructuredExtractedFilterStringConstraint' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1SearchResponseNaturalLanguageQueryUnderstandingInfoStructuredExtractedFilterStringConstraint.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1SearchResponseQueryExpansionInfo' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1SearchResponseQueryExpansionInfo.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1SearchResponseSearchResult' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1SearchResponseSearchResult.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1SearchResponseSearchResultRankSignals' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1SearchResponseSearchResultRankSignals.php',
@@ -23554,7 +23553,6 @@ class ComposerStaticInitafd3fc52f7c949bc78de317b0f194440
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1alphaProjectCustomerProvidedConfig' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1alphaProjectCustomerProvidedConfig.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1alphaProjectCustomerProvidedConfigNotebooklmConfig' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1alphaProjectCustomerProvidedConfigNotebooklmConfig.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1alphaProjectCustomerProvidedConfigNotebooklmConfigDataProtectionPolicy' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1alphaProjectCustomerProvidedConfigNotebooklmConfigDataProtectionPolicy.php',
-        'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1alphaProjectCustomerProvidedConfigNotebooklmConfigDataProtectionPolicySensitiveDataProtectionPolicy' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1alphaProjectCustomerProvidedConfigNotebooklmConfigDataProtectionPolicySensitiveDataProtectionPolicy.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1alphaProjectCustomerProvidedConfigNotebooklmConfigModelArmorConfig' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1alphaProjectCustomerProvidedConfigNotebooklmConfigModelArmorConfig.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1alphaProjectServiceTerms' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1alphaProjectServiceTerms.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1alphaProvisionProjectMetadata' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1alphaProvisionProjectMetadata.php',
@@ -23668,9 +23666,6 @@ class ComposerStaticInitafd3fc52f7c949bc78de317b0f194440
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1betaAnswerQueryRequestSearchSpecSearchResultListSearchResult' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1betaAnswerQueryRequestSearchSpecSearchResultListSearchResult.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1betaAnswerQueryRequestSearchSpecSearchResultListSearchResultChunkInfo' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1betaAnswerQueryRequestSearchSpecSearchResultListSearchResultChunkInfo.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1betaAnswerQueryRequestSearchSpecSearchResultListSearchResultUnstructuredDocumentInfo' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1betaAnswerQueryRequestSearchSpecSearchResultListSearchResultUnstructuredDocumentInfo.php',
-        'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1betaAnswerQueryRequestSearchSpecSearchResultListSearchResultUnstructuredDocumentInfoDocumentContext' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1betaAnswerQueryRequestSearchSpecSearchResultListSearchResultUnstructuredDocumentInfoDocumentContext.php',
-        'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1betaAnswerQueryRequestSearchSpecSearchResultListSearchResultUnstructuredDocumentInfoExtractiveAnswer' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1betaAnswerQueryRequestSearchSpecSearchResultListSearchResultUnstructuredDocumentInfoExtractiveAnswer.php',
-        'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1betaAnswerQueryRequestSearchSpecSearchResultListSearchResultUnstructuredDocumentInfoExtractiveSegment' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1betaAnswerQueryRequestSearchSpecSearchResultListSearchResultUnstructuredDocumentInfoExtractiveSegment.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1betaAnswerQueryResponse' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1betaAnswerQueryResponse.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1betaAnswerQueryUnderstandingInfo' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1betaAnswerQueryUnderstandingInfo.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1betaAnswerQueryUnderstandingInfoQueryClassificationInfo' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1betaAnswerQueryUnderstandingInfoQueryClassificationInfo.php',
@@ -23843,7 +23838,6 @@ class ComposerStaticInitafd3fc52f7c949bc78de317b0f194440
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1betaProjectCustomerProvidedConfig' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1betaProjectCustomerProvidedConfig.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1betaProjectCustomerProvidedConfigNotebooklmConfig' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1betaProjectCustomerProvidedConfigNotebooklmConfig.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1betaProjectCustomerProvidedConfigNotebooklmConfigDataProtectionPolicy' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1betaProjectCustomerProvidedConfigNotebooklmConfigDataProtectionPolicy.php',
-        'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1betaProjectCustomerProvidedConfigNotebooklmConfigDataProtectionPolicySensitiveDataProtectionPolicy' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1betaProjectCustomerProvidedConfigNotebooklmConfigDataProtectionPolicySensitiveDataProtectionPolicy.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1betaProjectCustomerProvidedConfigNotebooklmConfigModelArmorConfig' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1betaProjectCustomerProvidedConfigNotebooklmConfigModelArmorConfig.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1betaProjectServiceTerms' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1betaProjectServiceTerms.php',
         'Google\\Service\\DiscoveryEngine\\GoogleCloudDiscoveryengineV1betaProvisionProjectMetadata' => __DIR__ . '/..' . '/google/apiclient-services/src/DiscoveryEngine/GoogleCloudDiscoveryengineV1betaProvisionProjectMetadata.php',
@@ -32734,9 +32728,7 @@ class ComposerStaticInitafd3fc52f7c949bc78de317b0f194440
         'Google\\Service\\SA360\\GoogleAdsSearchads360V23ResourcesCustomerSkAdNetworkConversionValueSchemaSkAdNetworkConversionValueSchema' => __DIR__ . '/..' . '/google/apiclient-services/src/SA360/GoogleAdsSearchads360V23ResourcesCustomerSkAdNetworkConversionValueSchemaSkAdNetworkConversionValueSchema.php',
         'Google\\Service\\SA360\\GoogleAdsSearchads360V23ResourcesCustomerSkAdNetworkConversionValueSchemaSkAdNetworkConversionValueSchemaConversionValueMapping' => __DIR__ . '/..' . '/google/apiclient-services/src/SA360/GoogleAdsSearchads360V23ResourcesCustomerSkAdNetworkConversionValueSchemaSkAdNetworkConversionValueSchemaConversionValueMapping.php',
         'Google\\Service\\SA360\\GoogleAdsSearchads360V23ResourcesCustomerSkAdNetworkConversionValueSchemaSkAdNetworkConversionValueSchemaEvent' => __DIR__ . '/..' . '/google/apiclient-services/src/SA360/GoogleAdsSearchads360V23ResourcesCustomerSkAdNetworkConversionValueSchemaSkAdNetworkConversionValueSchemaEvent.php',
-        'Google\\Service\\SA360\\GoogleAdsSearchads360V23ResourcesCustomerSkAdNetworkConversionValueSchemaSkAdNetworkConversionValueSchemaEventEventOccurrenceRange' => __DIR__ . '/..' . '/google/apiclient-services/src/SA360/GoogleAdsSearchads360V23ResourcesCustomerSkAdNetworkConversionValueSchemaSkAdNetworkConversionValueSchemaEventEventOccurrenceRange.php',
         'Google\\Service\\SA360\\GoogleAdsSearchads360V23ResourcesCustomerSkAdNetworkConversionValueSchemaSkAdNetworkConversionValueSchemaEventRevenueRange' => __DIR__ . '/..' . '/google/apiclient-services/src/SA360/GoogleAdsSearchads360V23ResourcesCustomerSkAdNetworkConversionValueSchemaSkAdNetworkConversionValueSchemaEventRevenueRange.php',
-        'Google\\Service\\SA360\\GoogleAdsSearchads360V23ResourcesCustomerSkAdNetworkConversionValueSchemaSkAdNetworkConversionValueSchemaFineGrainedConversionValueMappings' => __DIR__ . '/..' . '/google/apiclient-services/src/SA360/GoogleAdsSearchads360V23ResourcesCustomerSkAdNetworkConversionValueSchemaSkAdNetworkConversionValueSchemaFineGrainedConversionValueMappings.php',
         'Google\\Service\\SA360\\GoogleAdsSearchads360V23ResourcesCustomerSkAdNetworkConversionValueSchemaSkAdNetworkConversionValueSchemaPostbackMapping' => __DIR__ . '/..' . '/google/apiclient-services/src/SA360/GoogleAdsSearchads360V23ResourcesCustomerSkAdNetworkConversionValueSchemaSkAdNetworkConversionValueSchemaPostbackMapping.php',
         'Google\\Service\\SA360\\GoogleAdsSearchads360V23ResourcesCustomerUserAccess' => __DIR__ . '/..' . '/google/apiclient-services/src/SA360/GoogleAdsSearchads360V23ResourcesCustomerUserAccess.php',
         'Google\\Service\\SA360\\GoogleAdsSearchads360V23ResourcesCustomerUserAccessInvitation' => __DIR__ . '/..' . '/google/apiclient-services/src/SA360/GoogleAdsSearchads360V23ResourcesCustomerUserAccessInvitation.php',
@@ -46317,10 +46309,10 @@ class ComposerStaticInitafd3fc52f7c949bc78de317b0f194440
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInitafd3fc52f7c949bc78de317b0f194440::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInitafd3fc52f7c949bc78de317b0f194440::$prefixDirsPsr4;
-            $loader->prefixesPsr0 = ComposerStaticInitafd3fc52f7c949bc78de317b0f194440::$prefixesPsr0;
-            $loader->classMap = ComposerStaticInitafd3fc52f7c949bc78de317b0f194440::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInitd1dce90e4255f45e9f68a852ea8f2a05::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInitd1dce90e4255f45e9f68a852ea8f2a05::$prefixDirsPsr4;
+            $loader->prefixesPsr0 = ComposerStaticInitd1dce90e4255f45e9f68a852ea8f2a05::$prefixesPsr0;
+            $loader->classMap = ComposerStaticInitd1dce90e4255f45e9f68a852ea8f2a05::$classMap;
 
         }, null, ClassLoader::class);
     }

@@ -38,7 +38,7 @@ return new class extends Migration
             // BPO-Specific Context
             $table->string('site_location', 100)->nullable();   
             $table->string('workstation_no', 50)->nullable();   
-            $table->bigInteger('account_id', 100)->nullable(); 
+            $table->unsignedBigInteger('account_id')->nullable();
 
             // Consolidated JSON Columns
             $table->json('comments')->nullable();

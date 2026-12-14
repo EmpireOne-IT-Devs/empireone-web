@@ -6,6 +6,7 @@ import {
     FiBriefcase as Briefcase,
     FiHome as Building2,
     FiMail as Mail,
+    FiMapPin as MapPin,
 } from "react-icons/fi";
 
 import Button from "@/app/_components/button";
@@ -31,8 +32,12 @@ export default function EmployeeInformationForm({ props_data, open, setOpen }) {
         handleSubmit,
         reset,
         control,
+        watch,
+        setValue,
         formState: { errors, isSubmitting },
     } = useForm({ defaultValues: {} });
+
+    const selectedLocationId = watch("location_id");
 
     const leaderOptions = useMemo(
         () =>
@@ -72,6 +77,30 @@ export default function EmployeeInformationForm({ props_data, open, setOpen }) {
         [data?.departments],
     );
 
+    const locationOptions = useMemo(
+        () =>
+            data?.locations?.map((item) => ({
+                label: item.name,
+                value: item.id,
+            })) || [],
+        [data?.locations],
+    );
+
+    const siteOptions = useMemo(() => {
+        const sites = Array.isArray(data?.sites) ? data.sites : [];
+        const filtered = selectedLocationId
+            ? sites.filter(
+                  (site) =>
+                      String(site.location_id) === String(selectedLocationId),
+              )
+            : sites;
+
+        return filtered.map((item) => ({
+            label: item.address ? `${item.name} - ${item.address}` : item.name,
+            value: item.id,
+        }));
+    }, [data?.sites, selectedLocationId]);
+
     useEffect(() => {
         if ((open ?? true) && props_data) {
             const employeeData = props_data?.account_employee || props_data;
@@ -79,10 +108,19 @@ export default function EmployeeInformationForm({ props_data, open, setOpen }) {
             reset({
                 ...employeeData,
                 ...props_data,
+                email: props_data?.user?.email,
                 account_id:
                     props_data?.account_id ??
                     props_data?.account?.id ??
                     props_data?.account_employee?.account_id ??
+                    "",
+                location_id:
+                    props_data?.location_id ??
+                    props_data?.account_employee?.location_id ??
+                    "",
+                site_id:
+                    props_data?.site_id ??
+                    props_data?.account_employee?.site_id ??
                     "",
                 started_at: employeeData?.started_at
                     ? moment(employeeData.started_at).format("YYYY-MM-DD")
@@ -98,6 +136,8 @@ export default function EmployeeInformationForm({ props_data, open, setOpen }) {
             await update_employee_information_service({
                 ...formData,
                 account_id: formData.account_id || null,
+                location_id: formData.location_id || null,
+                site_id: formData.site_id || null,
             });
             await store.dispatch(get_my_team_thunk());
 
@@ -193,6 +233,62 @@ export default function EmployeeInformationForm({ props_data, open, setOpen }) {
                             iconLeft={<Building2 size={14} />}
                         />
                     )}
+                />
+
+                <Controller
+                    name="location_id"
+                    control={control}
+                    rules={{ required: "Location is required" }}
+                    render={({ field }) => (
+                        <Select
+                            label="Location"
+                            required
+                            options={locationOptions}
+                            value={field.value}
+                            onChange={(val) => {
+                                field.onChange(val);
+                                setValue("site_id", "");
+                            }}
+                            error={errors.location_id?.message}
+                            iconLeft={<MapPin size={14} />}
+                            className="w-full"
+                        />
+                    )}
+                />
+
+                <Controller
+                    name="site_id"
+                    control={control}
+                    rules={{ required: "Site is required" }}
+                    render={({ field }) => (
+                        <Select
+                            label="Site"
+                            required
+                            options={siteOptions}
+                            value={field.value}
+                            onChange={(val) => field.onChange(val)}
+                            error={errors.site_id?.message}
+                            iconLeft={<MapPin size={14} />}
+                            className="w-full"
+                        />
+                    )}
+                />
+
+                <Input
+                    label="Personal Email"
+                    disabled
+                    name="email"
+                    placeholder="yourname@gmail.com"
+                    type="email"
+                    {...register("email", {
+                        required: "Email is required",
+                        pattern: {
+                            value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
+                            message: "Invalid email address",
+                        },
+                    })}
+                    iconLeft={<Mail size={14} />}
+                    error={errors.email}
                 />
 
                 <Input

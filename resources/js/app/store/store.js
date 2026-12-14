@@ -29,6 +29,7 @@ import assetItemRequestsSlice from "../redux/asset-item-request-slice";
 import assetLiabilityFormsSlice from "../redux/asset-liability-form-slice";
 import assetSystemUnitsSlice from "../redux/asset-system-unit-slice";
 import assetDashboardSlice from "../redux/asset-dashboard-slice";
+import assetDeviceReturnsSlice from "../redux/device-return-slice";
 
 const store = configureStore({
     reducer: {
@@ -62,6 +63,7 @@ const store = configureStore({
         asset_liability_forms: assetLiabilityFormsSlice,
         asset_system_units: assetSystemUnitsSlice,
         asset_dashboard: assetDashboardSlice,
+        asset_device_returns: assetDeviceReturnsSlice,
     },
 });
 

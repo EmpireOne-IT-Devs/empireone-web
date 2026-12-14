@@ -7,6 +7,10 @@ export async function list_liability_forms_service(params, signal) {
     return (await axios.get(BASE, { params, signal })).data;
 }
 
+export async function list_my_liability_forms_service(_params, signal) {
+    return (await axios.get(`${BASE}/mine`, { signal })).data;
+}
+
 export async function get_liability_form_service(uuid, signal) {
     return (await axios.get(formPath(uuid), { signal })).data;
 }

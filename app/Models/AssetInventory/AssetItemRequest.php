@@ -46,7 +46,8 @@ class AssetItemRequest extends Model
 
         return match ($type) {
             'devices', 'monitors' => $query->where('availability', 'Available'),
-            'other_assets' => $query->where(fn (Builder $asset) => $asset->whereNull('assigned_to')->orWhere('assigned_to', '')),
+            'other_assets' => $query->where('status', 'Available')
+                ->where(fn (Builder $asset) => $asset->whereNull('assigned_to')->orWhere('assigned_to', '')),
             'parts', 'peripherals' => $query->where('quantity', '>=', 1),
         };
     }

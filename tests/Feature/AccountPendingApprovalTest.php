@@ -103,14 +103,13 @@ class AccountPendingApprovalTest extends TestCase
         $response = $this->actingAs($admin, 'sanctum')->postJson(
             "/api/accounts/account-pendings/{$pending->uuid}/approve",
         );
-
         $response
             ->assertOk()
             ->assertJsonPath('data.status', 'approved')
             ->assertJsonPath('email_sent', true);
         $this->assertIsInt($response->json('data.user_id'));
 
-        $user = User::query()->where('email', 'taylor@example.com')->firstOrFail();
+        $user = User::query()->where('email', 'employee@example.com')->firstOrFail();
         $this->assertSame(User::ROLE_EMPLOYEE, $user->role);
         $this->assertTrue(
             Hash::check(config('accounts.pending_employee_initial_password'), $user->password),

@@ -39,11 +39,22 @@ const TERMINATION_REASONS = [
     "End of Contract (Fixed Term)",
 ];
 
+function formatLeaderName(leader) {
+    if (!leader) return "N/A";
+
+    const pi =
+        leader?.personal_information ||
+        leader?.employee?.personal_information ||
+        leader?.user?.personal_information;
+
+    const fullName = `${pi?.first_name || ""} ${pi?.last_name || ""}`.trim();
+    return fullName || leader?.user?.name || leader?.name || "N/A";
+}
+
 export default function AddAttritionSection({ props_data, onAction }) {
     const [open, setOpen] = useState(false);
     const dispatch = useDispatch();
     const { data } = useSelector((store) => store.app);
-    const { leaders } = useSelector((store) => store.human_resources);
 
     const {
         register,
@@ -76,17 +87,20 @@ export default function AddAttritionSection({ props_data, onAction }) {
     const watchedClearanceDepts = watch("clearance_departments");
     const isLiquidated = watch("is_liquidated");
 
-    // Leader options for upper modal form controls
-    const leaderOptions = useMemo(() => {
-        return (
-            leaders?.map((res) => ({
-                label:
-                    `${res?.employee?.personal_information?.first_name || ""} ${res?.employee?.personal_information?.last_name || ""}`.trim() ||
-                    res?.user?.name,
-                value: res.id,
-            })) || []
-        );
-    }, [leaders]);
+    // Extract Immediate Supervisor & Department Manager objects and IDs
+    const supervisorObj =
+        props_data?.reporting_to?.leader || props_data?.er_leader || null;
+    const supervisorId =
+        props_data?.e_r_leader_id ??
+        props_data?.reporting_to?.er_leader_id ??
+        supervisorObj?.id ??
+        "";
+    const supervisorName = formatLeaderName(supervisorObj);
+
+    const departmentManagerObj = props_data?.department_manager || null;
+    const departmentManagerId =
+        props_data?.department_manager_id ?? departmentManagerObj?.id ?? "";
+    const departmentManagerName = formatLeaderName(departmentManagerObj);
 
     // Filter out departments that are already added to the clearance table
     const availableDepartmentOptions = useMemo(() => {
@@ -121,13 +135,10 @@ export default function AddAttritionSection({ props_data, onAction }) {
 
     useEffect(() => {
         if (open && props_data) {
-            setValue("supervisor_id", props_data?.e_r_leader_id || "");
-            setValue(
-                "department_manager_id",
-                props_data?.department_manager_id || "",
-            );
+            setValue("supervisor_id", supervisorId || "");
+            setValue("department_manager_id", departmentManagerId || "");
         }
-    }, [open, props_data, setValue]);
+    }, [open, props_data, supervisorId, departmentManagerId, setValue]);
 
     const handleAddDepartment = () => {
         append({ department_id: "", assigned_leader_id: "" });
@@ -147,15 +158,19 @@ export default function AddAttritionSection({ props_data, onAction }) {
                 );
 
                 const leaderPersonalInfo =
+                    matchedLeader?.personal_information ||
                     matchedLeader?.employee?.personal_information;
                 const leaderName = leaderPersonalInfo
                     ? `${leaderPersonalInfo.first_name || ""} ${leaderPersonalInfo.last_name || ""}`.trim()
-                    : matchedLeader?.employee?.user?.name ||
+                    : matchedLeader?.user?.name ||
+                      matchedLeader?.employee?.user?.name ||
                       `Leader #${item.assigned_leader_id}`;
 
                 return {
                     department_id: item.department_id,
-                    assigned_email: matchedLeader?.employee?.eogs_email,
+                    assigned_email:
+                        matchedLeader?.eogs_email ||
+                        matchedLeader?.employee?.eogs_email,
                     department_name: matchedDept?.name || "",
                     assigned_leader_id: item.assigned_leader_id,
                     assigned_leader_name: leaderName,
@@ -172,6 +187,9 @@ export default function AddAttritionSection({ props_data, onAction }) {
             await add_attrition_service({
                 ...props_data,
                 ...formData,
+                supervisor_id: formData.supervisor_id || supervisorId,
+                department_manager_id:
+                    formData.department_manager_id || departmentManagerId,
                 is_send_email: Boolean(formData.is_send_email),
                 clearance_departments: enrichedClearanceDepartments,
                 department_leaders: enrichedClearanceDepartments,
@@ -229,7 +247,7 @@ export default function AddAttritionSection({ props_data, onAction }) {
                     size={20}
                     className="shrink-0 transition-transform duration-200 ease-out group-hover:scale-110"
                 />
-                ADD TO ATTRITION
+                <span>ADD TO ATTRITION</span>
             </button>
 
             <Modal
@@ -344,91 +362,33 @@ export default function AddAttritionSection({ props_data, onAction }) {
                                     </td>
                                 </tr>
 
-                                {/* Row 4 */}
+                                {/* Row 4 (Read-Only Immediate Supervisor & Department Manager) */}
                                 <tr className="border-b border-gray-900">
                                     <td className="w-1/2 p-2.5 border-r border-gray-900 align-top">
-                                        <span className="font-bold text-gray-800 block mb-0.5">
+                                        <span className="font-bold text-gray-800 block">
                                             Immediate Supervisor:
                                         </span>
-                                        <Controller
-                                            name="supervisor_id"
-                                            control={control}
-                                            rules={{
-                                                required: "Supervisor required",
-                                            }}
-                                            render={({ field }) => (
-                                                <select
-                                                    {...field}
-                                                    disabled={isSubmitting}
-                                                    className="w-full bg-transparent border-0 outline-none p-0 focus:ring-0 text-xs text-gray-900 cursor-pointer font-medium"
-                                                >
-                                                    <option value="">
-                                                        Select Supervisor...
-                                                    </option>
-                                                    {leaderOptions.map(
-                                                        (opt) => (
-                                                            <option
-                                                                key={opt.value}
-                                                                value={
-                                                                    opt.value
-                                                                }
-                                                            >
-                                                                {opt.label}
-                                                            </option>
-                                                        ),
-                                                    )}
-                                                </select>
-                                            )}
+                                        <span className="text-gray-900 font-medium">
+                                            {supervisorName}
+                                        </span>
+                                        <input
+                                            type="hidden"
+                                            {...register("supervisor_id")}
                                         />
-                                        {errors.supervisor_id && (
-                                            <span className="text-xs text-red-500 block mt-1">
-                                                {errors.supervisor_id.message}
-                                            </span>
-                                        )}
                                     </td>
                                     <td className="w-1/2 p-2.5 align-top">
-                                        <span className="font-bold text-gray-800 block mb-0.5">
+                                        <span className="font-bold text-gray-800 block">
                                             Department Manager:
                                         </span>
-                                        <Controller
-                                            name="department_manager_id"
-                                            control={control}
-                                            rules={{
-                                                required: "Manager required",
-                                            }}
-                                            render={({ field }) => (
-                                                <select
-                                                    {...field}
-                                                    disabled={isSubmitting}
-                                                    className="w-full bg-transparent border-0 outline-none p-0 focus:ring-0 text-xs text-gray-900 cursor-pointer font-medium"
-                                                >
-                                                    <option value="">
-                                                        Select Department
-                                                        Manager...
-                                                    </option>
-                                                    {leaderOptions.map(
-                                                        (opt) => (
-                                                            <option
-                                                                key={opt.value}
-                                                                value={
-                                                                    opt.value
-                                                                }
-                                                            >
-                                                                {opt.label}
-                                                            </option>
-                                                        ),
-                                                    )}
-                                                </select>
+                                        <span className="text-gray-900 font-medium">
+                                            {departmentManagerName}
+                                        </span>
+                                        <input
+                                            type="hidden"
+                                            {...register(
+                                                "department_manager_id",
                                             )}
                                         />
-                                        {errors.department_manager_id && (
-                                            <span className="text-xs text-red-500 block mt-1">
-                                                {
-                                                    errors.department_manager_id
-                                                        .message
-                                                }
-                                            </span>
-                                        )}
                                     </td>
                                 </tr>
 
@@ -694,12 +654,15 @@ export default function AddAttritionSection({ props_data, onAction }) {
                                             selectedDept?.department_leaders?.map(
                                                 (leader) => {
                                                     const personalInfo =
+                                                        leader?.personal_information ||
                                                         leader?.employee
                                                             ?.personal_information;
                                                     const fullName =
                                                         personalInfo
                                                             ? `${personalInfo.first_name || ""} ${personalInfo.last_name || ""}`.trim()
-                                                            : leader?.employee
+                                                            : leader?.user
+                                                                  ?.name ||
+                                                              leader?.employee
                                                                   ?.user
                                                                   ?.name ||
                                                               `Leader #${leader.id}`;
@@ -731,60 +694,93 @@ export default function AddAttritionSection({ props_data, onAction }) {
                                                                 }}
                                                                 render={({
                                                                     field,
-                                                                }) => (
-                                                                    <select
-                                                                        {...field}
-                                                                        disabled={
-                                                                            isSubmitting
-                                                                        }
-                                                                        onChange={(
-                                                                            e,
-                                                                        ) => {
-                                                                            field.onChange(
-                                                                                e,
+                                                                }) => {
+                                                                    const otherSelectedIds =
+                                                                        (
+                                                                            watchedClearanceDepts ||
+                                                                            []
+                                                                        )
+                                                                            .map(
+                                                                                (
+                                                                                    dept,
+                                                                                    i,
+                                                                                ) =>
+                                                                                    i !==
+                                                                                    index
+                                                                                        ? String(
+                                                                                              dept.department_id,
+                                                                                          )
+                                                                                        : null,
+                                                                            )
+                                                                            .filter(
+                                                                                Boolean,
                                                                             );
-                                                                            setValue(
-                                                                                `clearance_departments.${index}.assigned_leader_id`,
-                                                                                "",
-                                                                            );
-                                                                        }}
-                                                                        className="w-full py-1 px-1.5 bg-transparent border border-gray-300 rounded focus:border-purple-600 focus:outline-none text-xs font-semibold cursor-pointer"
-                                                                    >
-                                                                        <option value="">
-                                                                            Select
-                                                                            Department...
-                                                                        </option>
-                                                                        {selectedDept && (
-                                                                            <option
-                                                                                value={
-                                                                                    selectedDept.id
-                                                                                }
-                                                                            >
-                                                                                {
-                                                                                    selectedDept.name
-                                                                                }
-                                                                            </option>
-                                                                        )}
-                                                                        {availableDepartmentOptions.map(
+
+                                                                    const rowDepartmentOptions =
+                                                                        (
+                                                                            data?.departments ||
+                                                                            []
+                                                                        ).filter(
                                                                             (
                                                                                 dept,
-                                                                            ) => (
-                                                                                <option
-                                                                                    key={
-                                                                                        dept.id
-                                                                                    }
-                                                                                    value={
-                                                                                        dept.id
-                                                                                    }
-                                                                                >
-                                                                                    {
-                                                                                        dept.name
-                                                                                    }
-                                                                                </option>
-                                                                            ),
-                                                                        )}
-                                                                    </select>
-                                                                )}
+                                                                            ) =>
+                                                                                String(
+                                                                                    dept.id,
+                                                                                ) ===
+                                                                                    String(
+                                                                                        field.value,
+                                                                                    ) ||
+                                                                                !otherSelectedIds.includes(
+                                                                                    String(
+                                                                                        dept.id,
+                                                                                    ),
+                                                                                ),
+                                                                        );
+
+                                                                    return (
+                                                                        <select
+                                                                            {...field}
+                                                                            disabled={
+                                                                                isSubmitting
+                                                                            }
+                                                                            onChange={(
+                                                                                e,
+                                                                            ) => {
+                                                                                field.onChange(
+                                                                                    e,
+                                                                                );
+                                                                                setValue(
+                                                                                    `clearance_departments.${index}.assigned_leader_id`,
+                                                                                    "",
+                                                                                );
+                                                                            }}
+                                                                            className="w-full py-1 px-1.5 bg-transparent border border-gray-300 rounded focus:border-purple-600 focus:outline-none text-xs font-semibold cursor-pointer"
+                                                                        >
+                                                                            <option value="">
+                                                                                Select
+                                                                                Department...
+                                                                            </option>
+                                                                            {rowDepartmentOptions.map(
+                                                                                (
+                                                                                    dept,
+                                                                                ) => (
+                                                                                    <option
+                                                                                        key={
+                                                                                            dept.id
+                                                                                        }
+                                                                                        value={
+                                                                                            dept.id
+                                                                                        }
+                                                                                    >
+                                                                                        {
+                                                                                            dept.name
+                                                                                        }
+                                                                                    </option>
+                                                                                ),
+                                                                            )}
+                                                                        </select>
+                                                                    );
+                                                                }}
                                                             />
                                                             {errors
                                                                 ?.clearance_departments?.[

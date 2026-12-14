@@ -92,7 +92,7 @@ export default function CardSection() {
             activeRing: "border-amber-500 ring-2 ring-amber-500/20 shadow-md",
             barColor: "bg-amber-500",
             iconBg: "bg-amber-50 text-amber-600",
-            link: "/accounts/administrator/performance_management/my_team?status=3rd_review",
+            link: "/accounts/administrator/performance_management/my_team?status=3 Months",
         },
         {
             id: "probationary_5th",
@@ -106,7 +106,7 @@ export default function CardSection() {
             activeRing: "border-orange-500 ring-2 ring-orange-500/20 shadow-md",
             barColor: "bg-orange-500",
             iconBg: "bg-orange-50 text-orange-600",
-            link: "/accounts/administrator/performance_management/my_team?status=5th_review",
+            link: "/accounts/administrator/performance_management/my_team?status=5 Months",
         },
     ];
 

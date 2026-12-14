@@ -3,6 +3,7 @@ import { useSelector } from "react-redux";
 import { router } from "@inertiajs/react";
 import Table from "@/app/_components/table";
 import MenuSection from "./menu-section";
+import ResendCoachingSection from "./resend-coaching-section";
 
 export default function TableSection({ isloading }) {
     const { reaches } = useSelector((store) => store.human_resources);
@@ -326,7 +327,12 @@ export default function TableSection({ isloading }) {
                         {item?.status || "PENDING"}
                     </span>
                 ),
-                action: <MenuSection props_data={item} />,
+                action: (
+                    <div className="flex gap-3">
+                        <ResendCoachingSection props_data={item} />
+                        <MenuSection props_data={item} />
+                    </div>
+                ),
             };
         });
 

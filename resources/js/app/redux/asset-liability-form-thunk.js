@@ -4,6 +4,7 @@ import {
     get_liability_form_service,
     get_paper_scan_service,
     list_liability_forms_service,
+    list_my_liability_forms_service,
     record_paper_liability_service,
     search_paper_employees_service,
 } from "@/app/services/asset-liability-form-service";
@@ -26,6 +27,7 @@ function liabilityThunk(name, service, fallback) {
 }
 
 export const list_liability_forms_thunk = liabilityThunk("list", list_liability_forms_service, "Unable to load forms.");
+export const list_my_liability_forms_thunk = liabilityThunk("mine", list_my_liability_forms_service, "Unable to load your liability forms.");
 export const get_liability_form_thunk = liabilityThunk("detail", get_liability_form_service, "Unable to load this form.");
 export const act_on_liability_form_thunk = liabilityThunk("action", act_on_liability_form_service, "Unable to complete this action.");
 export const search_paper_employees_thunk = liabilityThunk("paperEmployees", search_paper_employees_service, "Unable to search employees.");

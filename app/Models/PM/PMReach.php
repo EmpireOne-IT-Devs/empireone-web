@@ -54,6 +54,7 @@ class PMReach extends Model
         'next_follow_up_date' => 'date',
     ];
 
+
     public function account(): BelongsTo
     {
         return $this->belongsTo(Account::class);
@@ -62,6 +63,11 @@ class PMReach extends Model
     public function employee(): HasOne
     {
         return $this->hasOne(AccountEmployee::class, 'employee_id', 'employee_id');
+    }
+
+      public function user(): HasOne
+    {
+        return $this->hasOne(User::class, 'id', 'user_id');
     }
 
     public function supervisor(): HasOne

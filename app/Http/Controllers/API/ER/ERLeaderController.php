@@ -17,6 +17,16 @@ class ERLeaderController extends Controller
      * Display a listing of the resource.
      */
 
+    public function get_all_leader()
+    {
+        $leaders = ERLeader::with([
+            'user:id,name,email',
+            'employee.personal_information:id,user_id,first_name,last_name',
+            'location:id,name',
+        ])->get();
+
+        return response()->json($leaders, 200);
+    }
     public function get_my_team(Request $request)
     {
         $userId = Auth::id();
@@ -35,16 +45,14 @@ class ERLeaderController extends Controller
         $query = AccountEmployee::query();
 
         // 1. Secure Base Authorization: Must belong to the leader/manager
-
+        $query->where(function ($q) use ($ids) {
+            $q->whereIn('e_r_leader_id', $ids)
+                ->orWhereIn('department_manager_id', $ids);
+        });
 
         // 2. Optional Immediate Supervisor Filter (matches ERLeader id)
         if ($request->filled('supervisor_id')) {
             $query->where('e_r_leader_id', $request->input('supervisor_id'));
-        } else {
-            $query->where(function ($q) use ($ids) {
-                $q->whereIn('e_r_leader_id', $ids)
-                    ->orWhereIn('department_manager_id', $ids);
-            });
         }
 
         // 3. Optional Account Filter
@@ -52,21 +60,13 @@ class ERLeaderController extends Controller
             $query->where('account_id', $request->input('account_id'));
         }
 
-        // 4. Status Filter
-        if ($request->status == '5th_review') {
-            $query->whereBetween('started_at', [
-                now()->subMonths(6)->startOfDay(),
-                now()->subMonths(5)->endOfDay()
-            ]);
-        } else if ($request->status == '3rd_review') {
-            $query->whereBetween('started_at', [
-                now()->subMonths(4)->startOfDay(),
-                now()->subMonths(3)->endOfDay()
-            ]);
-        } else {
-            if ($request->filled('status')) {
-                $query->where('status', $request->status);
-            }
+        // 4. Status / Probationary Evaluation Filter
+        if ($request->status === '5 Months') {
+            $query->whereHas('evaluation5th');
+        } elseif ($request->status === '3 Months') {
+            $query->whereHas('evaluation3th');
+        } elseif ($request->filled('status')) {
+            $query->where('status', $request->status);
         }
 
         // 5. Search Filter (Employee ID, Email, Employee Name, & Immediate Supervisor Name)
@@ -91,6 +91,9 @@ class ERLeaderController extends Controller
         $teams = $query->with([
             'personal_information',
             'account',
+            'user',
+            'evaluation3th',
+            'evaluation5th',
             'er_leader.employee.personal_information',
             'department_manager.personal_information',
             'reaches' => function ($q) use ($month, $year) {
@@ -103,29 +106,58 @@ class ERLeaderController extends Controller
     }
     public function index(Request $request)
     {
-        // 1. Get location_id filter from query parameters (?location_id=1)
         $locationId = $request->query('location_id');
+        $isAll = $locationId === 'all';
+        $filterByLocation = $locationId && !$isAll;
 
-        // 2. Build base query for ERLeaders
+        // 1. Fetch leaders for the selected location (or all)
         $leadersQuery = ERLeader::with([
             'user',
             'employee',
             'subordinates_completion',
-        ])->withCount('subordinates');
+        ]);
 
-        // 3. Build base query for Users
-        $usersQuery = User::whereIn('role', [1, 2])
-            ->with(['personal_information']);
-
-        // 4. Apply location_id filtering if provided
-        if ($locationId) {
-            // Direct column check on e_r_leaders table
+        if ($filterByLocation) {
             $leadersQuery->where('location_id', $locationId);
         }
 
-        // 5. Execute queries
         $leaders = $leadersQuery->orderBy('id', 'desc')->get();
-        $users = $usersQuery->get();
+
+        if ($isAll) {
+            $leaders = $leaders->unique('user_id')->values();
+        }
+
+        // 2. Get ALL ERLeader IDs across ALL locations for these users (ignores location_id)
+        $userIds = $leaders->pluck('user_id')->unique()->all();
+
+        $allLeaderRecords = ERLeader::select('id', 'user_id')
+            ->whereIn('user_id', $userIds)
+            ->get();
+
+        $leaderIdsByUser = $allLeaderRecords->groupBy('user_id')->map->pluck('id');
+        $allLeaderIds = $allLeaderRecords->pluck('id')->all();
+
+        // 3. Fetch all subordinates across ALL locations matching any of those ERLeader IDs
+        $subordinateLinks = AccountEmployee::select('id', 'e_r_leader_id', 'department_manager_id')
+            ->where(function ($q) use ($allLeaderIds) {
+                $q->whereIn('e_r_leader_id', $allLeaderIds)
+                    ->orWhereIn('department_manager_id', $allLeaderIds);
+            })
+            ->get();
+
+        // 4. Count total unique handled members per leader regardless of location
+        $leaders->each(function ($leader) use ($leaderIdsByUser, $subordinateLinks) {
+            $ids = ($leaderIdsByUser[$leader->user_id] ?? collect([$leader->id]))->all();
+
+            $leader->subordinates_count = $subordinateLinks
+                ->filter(fn($emp) => in_array($emp->e_r_leader_id, $ids) || in_array($emp->department_manager_id, $ids))
+                ->unique('id')
+                ->count();
+        });
+
+        $users = User::whereIn('role', [1, 2])
+            ->with(['personal_information'])
+            ->get();
 
         return response()->json([
             'data' => $leaders,
@@ -244,8 +276,15 @@ class ERLeaderController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(ERLeader $eRLeader)
+    public function destroy($id)
     {
-        //
+        $eRLeader = ERLeader::findOrFail($id);
+        if ($eRLeader) {
+            $eRLeader->delete();
+        }
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Leader deleted successfully.',
+        ], 200);
     }
 }

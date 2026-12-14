@@ -128,10 +128,13 @@ class AppController extends Controller
         // 2. Build and execute the query using dot notation
         $location = $request->location_id ?? $emp->location_id;
 
-        $leaders = ERLeader::when($location, function ($query, $location) {
+        $leaders = ERLeader::when($location && $location !== 'all', function ($query) use ($location) {
             $query->where('location_id', $location);
         })
-            ->with('user', 'location')
+            ->with([
+                'user:id,name,email',
+                'location:id,name',
+            ])
             ->get();
 
         $correctiveActionCount = PMCorrectiveAction::where(function ($q) {

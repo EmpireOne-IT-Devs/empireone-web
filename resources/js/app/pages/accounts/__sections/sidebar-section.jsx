@@ -178,7 +178,7 @@ export default function SidebarSection() {
     const humanResourcesChildren = [
         {
             name: "Employees",
-            href: `/accounts/${account_role}/human_resources/employees?location_id=${locationId}`,
+            href: `/accounts/${account_role}/human_resources/employees?location_id=all`,
         },
         {
             name: "Leaders",

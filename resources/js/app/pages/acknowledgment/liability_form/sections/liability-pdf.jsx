@@ -66,7 +66,13 @@ export function LiabilityPdf({ form, logo }) {
                 <Image src={logo} style={styles.logo} />
                 <Text style={styles.title}>{document.title}</Text>
                 <Text style={styles.reference}>{form.id} | {form.status}</Text>
-                {form.source === "paper" && <Text style={styles.reference}>Paper Record - Transcription, not the signed original</Text>}
+                {form.source === "paper" && (
+                    <Text style={styles.reference}>
+                        {form.signature
+                            ? "Paper Record - Transcription, not the signed original; the employee's saved profile signature represents the original acknowledgment"
+                            : "Paper Record - Transcription, not the signed original"}
+                    </Text>
+                )}
                 <View style={styles.fields}>
                     {document.fields.map((field, index) => (
                         <Text key={field} style={styles.field}>{field} {document.values[index] ?? "—"}</Text>
@@ -96,8 +102,7 @@ export function LiabilityPdf({ form, logo }) {
                             <View style={styles.signBlock}>
                                 {form.signature && <Image src={form.signature} style={styles.signature} />}
                                 <Text>
-                                    {form.source === "paper" ? "See signed original"
-                                        : form.acknowledgedOnBehalf ? `Acknowledged on behalf of ${form.employeeName} by ${form.printedName}`
+                                    {form.acknowledgedOnBehalf ? `Acknowledged on behalf of ${form.employeeName} by ${form.printedName}`
                                         : (form.printedName ?? " ")}
                                 </Text>
                                 <Text style={styles.signLabel}>{document.signatureLabel}</Text>

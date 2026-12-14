@@ -28,7 +28,9 @@ function SigningForm({ id }) {
             <AcknowledgmentControls form={form} run={run} busy={busy} actionError={actionError} reload={reload} />
             {form.status === "Acknowledged" && (
                 <p role="status" className="text-sm text-green-700">
-                    {form.acknowledgedOnBehalf
+                    {form.source === "paper"
+                        ? "This liability form records your acknowledgment of the signed paper original."
+                        : form.acknowledgedOnBehalf
                         ? `This form was acknowledged on your behalf by ${form.printedName}.`
                         : "Your acknowledgment has been saved."}
                 </p>

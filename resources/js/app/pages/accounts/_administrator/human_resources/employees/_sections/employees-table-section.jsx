@@ -10,6 +10,8 @@ const getCompletionDetails = (res) => {
     const fieldChecks = [
         { label: "Employee ID", value: res?.employee_id },
         { label: "Department", value: res?.department_id },
+        { label: "Site", value: res?.site_id },
+        { label: "Location", value: res?.location_id },
         { label: "Account", value: res?.account_id },
         { label: "Position", value: res?.position },
         { label: "EOGS Email", value: res?.eogs_email },

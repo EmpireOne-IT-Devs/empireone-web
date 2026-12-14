@@ -48,6 +48,8 @@ class EnsureAccountEmployeeComplete
         // 3. List of required database columns
         $requiredFields2 = [
             'employee_id',
+            'site_id',
+            'location_id',
             'started_at',
             'position_level',
             'e_r_leader_id',

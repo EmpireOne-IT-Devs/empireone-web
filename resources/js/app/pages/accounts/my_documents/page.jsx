@@ -8,11 +8,13 @@ import store from "@/app/store/store";
 import { get_documents_by_user_thunk } from "@/app/redux/applicant-thunk";
 import MyDocumentsLayout from "./layout";
 import { get_hr_director_thunk } from "@/app/redux/app-thunk";
+import { list_my_liability_forms_thunk } from "@/app/redux/asset-liability-form-thunk";
 
 export default function Page() {
     useEffect(() => {
         store.dispatch(get_documents_by_user_thunk());
         store.dispatch(get_hr_director_thunk());
+        store.dispatch(list_my_liability_forms_thunk());
     }, []);
     return (
         <Layout>

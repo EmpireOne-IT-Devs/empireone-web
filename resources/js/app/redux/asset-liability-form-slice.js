@@ -3,12 +3,14 @@ import {
     act_on_liability_form_thunk,
     get_liability_form_thunk,
     list_liability_forms_thunk,
+    list_my_liability_forms_thunk,
 } from "./asset-liability-form-thunk";
 
 const liabilityForms = createSlice({
     name: "assetLiabilityForms",
     initialState: {
         list: { items: [], meta: null, loading: true, error: null },
+        mine: { items: [], loading: false, error: null },
         detail: { uuid: null, form: null, loading: true, error: null },
     },
     reducers: {
@@ -18,6 +20,16 @@ const liabilityForms = createSlice({
     },
     extraReducers: (builder) => {
         builder
+            .addCase(list_my_liability_forms_thunk.pending, (state) => {
+                Object.assign(state.mine, { loading: true, error: null });
+            })
+            .addCase(list_my_liability_forms_thunk.fulfilled, (state, { payload }) => {
+                Object.assign(state.mine, { items: payload.data, loading: false, error: null });
+            })
+            .addCase(list_my_liability_forms_thunk.rejected, (state, { payload, meta }) => {
+                if (meta.aborted) return;
+                Object.assign(state.mine, { loading: false, error: payload });
+            })
             .addCase(list_liability_forms_thunk.pending, (state, { meta }) => {
                 Object.assign(state.list, { requestId: meta.requestId, loading: true, error: null });
             })

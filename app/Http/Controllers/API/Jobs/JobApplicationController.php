@@ -284,7 +284,7 @@ class JobApplicationController extends Controller
                     $q->where('location_id', $locationId);
                 });
             })
-            ->orderBy('id','desc')
+            ->orderBy('id', 'desc')
             ->paginate(10);
 
         return response()->json($applications, 200);
@@ -1122,17 +1122,22 @@ class JobApplicationController extends Controller
     }
     public function applicants(Request $request)
     {
-        $locationId = $request->location_id ?? Auth::user()->account_employee->location_id;
+        $hasSearch  = $request->filled('search');
+        $locationId = $hasSearch
+            ? null
+            : ($request->location_id ?? Auth::user()?->account_employee?->location_id);
+
         $searchDate = $request->search_date;
 
         // 1. Start the query on JobApplication
         $baseQuery = JobApplication::query();
 
-        // 2. Filter by location via the relationship
+        // 2. Filter by location via the relationship (skipped when searching)
         $baseQuery->whereHas('job_posting.job_requisition', function ($query) use ($locationId) {
-            if ($locationId != '0') {
-                $query->where('location_id', $locationId);
-            }
+            $query->when($locationId, function ($q) use ($locationId) {
+                $q->where('location_id', $locationId);
+            });
+
             $query->whereNull('removed_by');
         });
         // 3. CORRECTED: Filter by application date directly on the base table

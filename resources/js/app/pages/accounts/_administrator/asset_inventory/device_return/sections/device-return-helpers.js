@@ -29,14 +29,12 @@ export const RETURN_CONDITION_VARIANTS = {
 
 export const RETURN_STATUSES = [
     "Pending Inspection",
-    "Inspected",
     "Restocked",
     "For Disposal",
 ];
 
 export const RETURN_STATUS_VARIANTS = {
     "Pending Inspection": "warning",
-    Inspected: "info",
     Restocked: "success",
     "For Disposal": "danger",
 };

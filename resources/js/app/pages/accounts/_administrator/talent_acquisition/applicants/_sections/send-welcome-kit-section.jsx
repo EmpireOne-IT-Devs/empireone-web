@@ -3,6 +3,8 @@ import { FiCheckSquare as ClipboardCheckIcon } from "react-icons/fi";
 import React, { useState } from "react";
 import { send_all_welcome_kit_service } from "@/app/services/human-resources-service";
 import Button from "@/app/_components/button";
+import store from "@/app/store/store";
+import { get_applicants_thunk } from "@/app/redux/job-posting-thunk";
 
 const buildRecipientName = (data) => {
     const first = data?.personal_information?.first_name?.trim() || "";
@@ -23,8 +25,7 @@ const resolveRecipientEmail = (data) =>
     data?.applicant?.email?.trim() ||
     "";
 
-const resolveEmployeeId = (data) =>
-    data?.employee_id || data?.user?.employee_id || "";
+const resolveEmployeeId = (data) => data?.employee_id;
 
 const resolveAccountName = (data) =>
     data?.job_posting?.job_requisition?.account?.name;
@@ -78,7 +79,6 @@ export default function SendWelcomeKitSection({ props_data }) {
     const accountName = resolveAccountName(props_data) || "—";
     const designation = resolveDesignation(props_data) || "—";
     const hireDate = resolveHireDate(props_data) || "—";
-    
 
     const handleClose = () => {
         if (loading) return;
@@ -109,13 +109,16 @@ export default function SendWelcomeKitSection({ props_data }) {
                 email: recipientEmail,
                 recipient_name: recipientName,
                 location_id: props_data?.user?.account_employee?.location_id,
-                employee_id: employeeId,
+                employee_id: resolveEmployeeId(
+                    props_data?.user?.account_employee,
+                ),
                 account_name: resolveAccountName(props_data),
                 designation: resolveDesignation(props_data),
                 hire_date: resolveHireDate(props_data),
             };
 
             const res = await send_all_welcome_kit_service(payload);
+            await store.dispatch(get_applicants_thunk());
             setSuccessMsg(
                 res?.message ||
                     `Welcome kit dispatched (${res?.sent_count ?? "all"} emails) to ${payload.email}.`,
@@ -206,7 +209,9 @@ export default function SendWelcomeKitSection({ props_data }) {
                                     Employee ID
                                 </span>
                                 <span className="font-medium text-gray-900">
-                                    {employeeId}
+                                    {resolveEmployeeId(
+                                        props_data?.user?.account_employee,
+                                    )}
                                 </span>
                             </div>
 

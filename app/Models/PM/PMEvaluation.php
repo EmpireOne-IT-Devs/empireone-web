@@ -34,7 +34,10 @@ class PMEvaluation extends Model
         'is_supervisor_approved',
         'is_manager_approved',
         'is_hr_approved',
+        'evaluation_period',
+        'started_at',
     ];
+
 
     protected $casts = [
         'scores' => 'array',
@@ -42,5 +45,6 @@ class PMEvaluation extends Model
         'is_supervisor_approved' => 'boolean',
         'is_manager_approved' => 'boolean',
         'is_hr_approved' => 'boolean',
+        'started_at' => 'date',
     ];
 }
