@@ -44,12 +44,10 @@ class SendAssetItemRequestEmail implements ShouldQueue
                 $email = trim((string) config('item_request.steps.'.$step->key.'.email'));
                 $recipient = $email === '' ? null : User::with('account_employee')->whereRaw('LOWER(email) = ?', [strtolower($email)])->first();
             }
-            $eogs = trim((string) $recipient?->account_employee?->eogs_email);
-            $allowed = $recipient && $recipient->hasVerifiedEmail()
+            $allowed = $recipient
                 && Gate::forUser($recipient)->allows('decide', [AssetItemRequest::class, $step->key, $request])
-                && (! $assigned
-                    ? strcasecmp(trim((string) config('item_request.steps.'.$step->key.'.email')), (string) $recipient->email) === 0
-                    : filter_var($eogs, FILTER_VALIDATE_EMAIL) !== false);
+                && ($assigned || ($recipient->hasVerifiedEmail()
+                    && strcasecmp(trim((string) config('item_request.steps.'.$step->key.'.email')), (string) $recipient->email) === 0));
             $subject = "{$reference} needs your approval";
             $body = "{$reference} is waiting for your review at the {$step->label} step.";
         } else {
@@ -62,7 +60,7 @@ class SendAssetItemRequestEmail implements ShouldQueue
                 : "{$reference} was rejected. Sign in to review the request.";
         }
         if (! $allowed) {
-            Log::warning('Item request email skipped: no eligible verified recipient.', [
+            Log::warning('Item request email skipped: no eligible recipient.', [
                 'request_uuid' => $this->requestUuid,
                 'step' => $this->stepKey,
                 'status' => $this->expectedStatus,

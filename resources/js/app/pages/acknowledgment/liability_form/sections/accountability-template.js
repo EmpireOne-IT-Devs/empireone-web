@@ -70,14 +70,17 @@ export function getAccountabilityDocument(form) {
 
     const { accountProgram, hireDate, location, items } = form.document;
     const values = [form.employeeName, accountProgram, form.employeeNumber, form.issueDate, hireDate, location];
-    const formatItem = (item) => [
+    // ID and access-badge rows are not inventory items, so they are identified by the employee number.
+    const formatItem = (item) => (item.standardIssue ? [
+        item.assetType, "N/A", form.employeeNumber, "N/A", "N/A", "Standard issue",
+    ] : [
         item.assetType, item.brandModel, item.serialNumber, item.conditionAtIssuance,
         item.purchaseValue == null ? null : currency.format(item.purchaseValue), item.remarks,
-    ];
-    const rows = template.categories.flatMap((category) => {
-        const matches = items.filter((item) => item.assetType === category);
-        return matches.length ? matches.map(formatItem) : [[category, null, null, null, null, null]];
-    });
+    ]);
+    // Only asset types the employee actually holds are listed, in the template's order.
+    const rows = template.categories.flatMap((category) => (
+        items.filter((item) => item.assetType === category).map(formatItem)
+    ));
 
     return { ...template, values, rows };
 }

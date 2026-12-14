@@ -31,6 +31,7 @@ class AssetImportController extends Controller
      */
     public function analyze(Request $request, AssetImportClassifier $classifier, AssetImportAiAdvisor $ai)
     {
+        $this->extendExecutionTime();
         Gate::authorize('import', AssetDevice::class);
 
         $request->validate([
@@ -39,13 +40,14 @@ class AssetImportController extends Controller
 
         $rows = $request->input('rows');
         $results = [];
-        $unknown = [];
+        $advisoryCandidates = [];
+        $aiUsed = false;
 
         foreach ($rows as $index => $row) {
             $module = $classifier->route($row);
 
             if ($module === null) {
-                $unknown[$index] = $row;
+                $advisoryCandidates[$index] = $row;
                 $results[$index] = [
                     'module' => null,
                     'status' => 'unknown',
@@ -63,17 +65,23 @@ class AssetImportController extends Controller
                 'warnings' => $errors,
                 'payload' => $payload,
             ];
+
+            if ($classifier->needsAiAdvisory($row, $module, $errors)) {
+                $advisoryCandidates[$index] = $row;
+            }
         }
 
-        // AI fallback for rows the rules couldn't route.
-        if (!empty($unknown)) {
-            $advice = $ai->advise($unknown);
-            foreach ($unknown as $index => $row) {
+        // AI advisory for unresolved or ambiguous rows.
+        if (!empty($advisoryCandidates)) {
+            $advice = $ai->advise($advisoryCandidates);
+            $aiUsed = !empty($advice);
+            foreach ($advisoryCandidates as $index => $row) {
                 $suggestion = $advice[$index] ?? null;
                 $module = $suggestion['module'] ?? null;
                 $warning = $suggestion['warning'] ?? null;
+                $currentModule = $results[$index]['module'] ?? null;
 
-                if ($module && isset(self::MODULE_MODELS[$module])) {
+                if ($currentModule === null && $module && isset(self::MODULE_MODELS[$module])) {
                     [$payload, $errors] = $classifier->normalize($module, $row);
                     $warnings = array_merge($errors, $warning ? [$warning] : []);
                     $results[$index] = [
@@ -83,9 +91,26 @@ class AssetImportController extends Controller
                         'payload' => $payload,
                         'ai' => true,
                     ];
-                } else {
-                    $results[$index]['warnings'][] = $warning ?? 'AI could not classify this row';
+                    continue;
                 }
+
+                if (!$suggestion) {
+                    if ($currentModule === null) {
+                        $results[$index]['warnings'][] = 'AI could not classify this row';
+                    }
+                    continue;
+                }
+
+                if ($warning) {
+                    $results[$index]['warnings'][] = $warning;
+                }
+
+                if ($currentModule !== null && $module && $module !== $currentModule && isset(self::MODULE_MODELS[$module])) {
+                    $results[$index]['warnings'][] = 'AI suggested '.$module.', keeping deterministic '.$currentModule.'.';
+                }
+
+                $results[$index]['warnings'] = array_values(array_unique(array_filter($results[$index]['warnings'])));
+                $results[$index]['ai'] = true;
             }
         }
 
@@ -99,7 +124,7 @@ class AssetImportController extends Controller
         return response()->json([
             'rows' => array_values($results),
             'grouped' => $grouped,
-            'ai_used' => !empty($unknown) && $ai->enabled(),
+            'ai_used' => $aiUsed,
         ]);
     }
 
@@ -108,6 +133,7 @@ class AssetImportController extends Controller
      */
     public function commit(Request $request, AssetImportService $service)
     {
+        $this->extendExecutionTime();
         Gate::authorize('import', AssetDevice::class);
 
         $request->validate([
@@ -128,5 +154,12 @@ class AssetImportController extends Controller
         }
 
         return response()->json(['modules' => $summary]);
+    }
+
+    private function extendExecutionTime(): void
+    {
+        if (function_exists('set_time_limit')) {
+            set_time_limit(120);
+        }
     }
 }

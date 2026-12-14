@@ -329,23 +329,66 @@ class AssetPurchaseRequestTest extends TestCase
         $this->postJson($second.'/approve', ['step' => 'finance'])->assertConflict();
     }
 
-    public function test_selected_approvers_must_be_verified_admins_with_usable_eogs_email(): void
+    public function test_selected_approvers_must_be_admins_but_do_not_need_verified_emails_or_eogs_addresses(): void
     {
         $owner = $this->account('owner');
-        $eligible = $this->account('eligible');
-        DB::table('account_employees')->insert(['user_id' => $eligible->id, 'eogs_email' => 'eligible.eogs@example.test']);
         $employee = $this->account('employee', User::ROLE_EMPLOYEE);
         $unverified = $this->account('unverified');
         $unverified->forceFill(['email_verified_at' => null])->save();
-        DB::table('account_employees')->insert(['user_id' => $unverified->id, 'eogs_email' => 'unverified.eogs@example.test']);
         $missingEogs = $this->account('missing-eogs');
+        $outsider = $this->account('outsider');
 
         $this->actingAs($owner, 'sanctum');
-        foreach ([$employee, $unverified, $missingEogs] as $ineligible) {
-            $this->postJson(self::API, [...$this->values(), 'approverIds' => [$eligible->id, $ineligible->id, $eligible->id]])
-                ->assertUnprocessable()->assertJsonValidationErrors('approverIds');
+        $values = [...$this->values(), 'approverIds' => [$unverified->id, $missingEogs->id, $missingEogs->id]];
+        $uuid = $this->postJson(self::API, $values)->assertCreated()->json('data.uuid');
+        $firstNotice = Mail::mailer()->getSymfonyTransport()->messages()->first()->getOriginalMessage();
+        $this->assertSame($unverified->email, $firstNotice->getTo()[0]->getAddress());
+
+        $this->actingAs($outsider, 'sanctum');
+        $this->getJson(self::API)->assertOk()->assertJsonPath('meta.total', 0);
+        $this->getJson(self::API.'/'.$uuid)->assertForbidden();
+        $this->getJson(self::API.'/'.$uuid.'/quotation')->assertForbidden();
+
+        $this->actingAs($unverified, 'sanctum');
+        $this->getJson(self::API)->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.uuid', $uuid);
+        $this->getJson(self::API.'/'.$uuid)->assertOk()->assertJsonPath('data.canAct', true);
+        $this->postJson(self::API.'/'.$uuid.'/approve', ['step' => 'department_head'])->assertOk();
+
+        $this->actingAs($missingEogs, 'sanctum');
+        $this->postJson(self::API.'/'.$uuid.'/approve', ['step' => 'finance'])->assertOk();
+        $this->postJson(self::API.'/'.$uuid.'/approve', ['step' => 'general_manager'])->assertOk();
+
+        $this->actingAs($owner, 'sanctum');
+        $this->postJson(self::API, [...$this->values(), 'approverIds' => [$unverified->id, $employee->id, $missingEogs->id]])
+            ->assertUnprocessable()->assertJsonValidationErrors('approverIds');
+        $this->assertDatabaseCount('asset_purchase_requests', 1);
+    }
+
+    public function test_approver_lookups_include_all_admins_and_search_by_name_or_eogs_email(): void
+    {
+        $unverified = $this->account('tawasil');
+        $unverified->forceFill(['name' => 'Maria Lourdes Guadalupe Tawasil', 'email_verified_at' => null])->save();
+        $adminWithoutEogs = $this->account('missing-eogs');
+        $adminWithEogs = $this->account('search-by-eogs');
+        DB::table('account_employees')->insert(['user_id' => $adminWithEogs->id, 'eogs_email' => 'budget.approver@example.test']);
+        $employee = $this->account('approver-employee', User::ROLE_EMPLOYEE);
+        for ($index = 0; $index < 50; $index++) {
+            $this->account(sprintf('admin-%02d', $index));
         }
-        $this->assertDatabaseCount('asset_purchase_requests', 0);
+
+        $this->actingAs($this->account('lookup-owner'), 'sanctum');
+        $this->getJson(self::API.'/approvers')->assertOk()
+            ->assertJsonFragment(['id' => $unverified->id, 'name' => 'Maria Lourdes Guadalupe Tawasil'])
+            ->assertJsonFragment(['id' => $adminWithoutEogs->id, 'name' => 'Missing-eogs'])
+            ->assertJsonMissing(['id' => $employee->id, 'name' => 'Approver-employee']);
+        $this->getJson(self::API.'/approvers?search=Tawasil')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $unverified->id);
+        $this->getJson(self::API.'/approvers?search=budget.approver')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $adminWithEogs->id);
     }
 
     public function test_the_same_approver_can_hold_every_step_and_must_still_approve_in_order(): void

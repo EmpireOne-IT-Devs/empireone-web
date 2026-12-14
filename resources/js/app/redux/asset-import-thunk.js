@@ -9,7 +9,7 @@ const toError = (error, fallback) => ({
     errors: error.response?.data?.errors || {},
 });
 
-const CHUNK_SIZE = 200;
+const CHUNK_SIZE = 100;
 
 export const analyze_import_thunk = createAsyncThunk(
     "assetImport/analyze",

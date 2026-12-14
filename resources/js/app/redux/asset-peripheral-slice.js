@@ -9,6 +9,7 @@ import {
 const initialState = {
     items: [],
     meta: null,
+    stats: null,
     loading: false,
     saving: false,
     errors: {},
@@ -34,6 +35,7 @@ const assetPeripheralsSlice = createSlice({
                 state.loading = false;
                 state.items = action.payload.data ?? [];
                 state.meta = action.payload.meta ?? null;
+                state.stats = action.payload.stats ?? null;
             })
             .addCase(get_asset_peripherals_thunk.rejected, (state, action) => {
                 state.loading = false;

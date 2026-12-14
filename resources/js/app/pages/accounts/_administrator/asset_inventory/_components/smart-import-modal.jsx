@@ -156,6 +156,11 @@ export default function SmartImportModal({
         return analysis.rows.filter((r) => r.status === "ready").length;
     }, [analysis]);
 
+    const aiCount = useMemo(() => {
+        if (!analysis) return 0;
+        return analysis.rows.filter((r) => Boolean(r.ai)).length;
+    }, [analysis]);
+
     const runImport = async () => {
         if (!analysis) return;
         if (!siteId) {
@@ -335,7 +340,7 @@ export default function SmartImportModal({
                             ))}
                             <Badge label={`${readyCount} ready`} variant="success" />
                             {analysis.ai_used && (
-                                <Badge outlined label="AI assisted" variant="purple" />
+                                <Badge outlined label={`AI assisted (${aiCount})`} variant="purple" />
                             )}
                         </div>
 
@@ -373,7 +378,7 @@ export default function SmartImportModal({
                                                 </div>
                                                 <Badge
                                                     outlined
-                                                    label={row.status}
+                                                    label={row.ai ? `${row.status} · AI` : row.status}
                                                     variant={ROW_STATUS_VARIANTS[row.status] ?? "secondary"}
                                                 />
                                             </div>

@@ -11,7 +11,7 @@ const CARDS = [
         icon: FiPackage,
         surface: "border-blue-100 bg-blue-50/70",
         iconTile: "bg-blue-100 text-blue-600",
-        value: (items) => items.length,
+        value: (items, stats) => stats?.total ?? items.length,
     },
     {
         key: "in_stock",
@@ -19,8 +19,8 @@ const CARDS = [
         icon: FiCheckCircle,
         surface: "border-green-100 bg-green-50/70",
         iconTile: "bg-green-100 text-green-600",
-        value: (items) =>
-            items.filter((i) => getStockStatus(i.quantity, i.lowStockThreshold) === "In Stock").length,
+        value: (items, stats) =>
+            stats?.in_stock ?? items.filter((i) => getStockStatus(i.quantity, i.lowStockThreshold) === "In Stock").length,
     },
     {
         key: "low",
@@ -28,8 +28,8 @@ const CARDS = [
         icon: FiAlertCircle,
         surface: "border-amber-100 bg-amber-50/70",
         iconTile: "bg-amber-100 text-amber-600",
-        value: (items) =>
-            items.filter((i) => getStockStatus(i.quantity, i.lowStockThreshold) === "Low Stock").length,
+        value: (items, stats) =>
+            stats?.low ?? items.filter((i) => getStockStatus(i.quantity, i.lowStockThreshold) === "Low Stock").length,
     },
     {
         key: "out",
@@ -37,12 +37,12 @@ const CARDS = [
         icon: FiXCircle,
         surface: "border-red-100 bg-red-50/70",
         iconTile: "bg-red-100 text-red-600",
-        value: (items) =>
-            items.filter((i) => getStockStatus(i.quantity, i.lowStockThreshold) === "Out of Stock").length,
+        value: (items, stats) =>
+            stats?.out ?? items.filter((i) => getStockStatus(i.quantity, i.lowStockThreshold) === "Out of Stock").length,
     },
 ];
 
-export default function StatsSection({ items = [] }) {
+export default function StatsSection({ items = [], stats = null }) {
     return (
         <motion.div
             variants={staggerContainer}
@@ -61,7 +61,7 @@ export default function StatsSection({ items = [] }) {
                         <div>
                             <p className="text-xs font-medium text-gray-600">{card.label}</p>
                             <p className="mt-1 text-2xl font-bold text-gray-900">
-                                {card.value(items)}
+                                {card.value(items, stats)}
                             </p>
                         </div>
                         <span

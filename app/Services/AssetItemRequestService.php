@@ -25,16 +25,17 @@ class AssetItemRequestService
 {
     public function approvers(string $search = ''): array
     {
-        $query = User::query()->where('role', User::ROLE_ADMIN)->whereNotNull('email_verified_at')
-            ->whereHas('account_employee', function (Builder $employee) use ($search) {
-                $employee->whereNotNull('eogs_email')->where('eogs_email', '<>', '');
-                if ($search !== '') {
-                    $employee->where('eogs_email', 'like', '%'.$search.'%');
-                }
-            })->with('account_employee:user_id,eogs_email')->orderBy('name')->limit(50);
+        $query = User::query()->where('role', User::ROLE_ADMIN)
+            ->with('account_employee:user_id,eogs_email')->orderBy('name');
+        if ($search !== '') {
+            $term = '%'.$search.'%';
+            $query->where(fn (Builder $users) => $users->whereLike('name', $term)
+                ->orWhereHas('account_employee', fn (Builder $employee) => $employee->whereLike('eogs_email', $term)));
+        }
+
         return $query->get()->map(fn (User $user) => [
             'id' => $user->getKey(),
-            'label' => trim($user->name ?: $user->email).' — '.trim($user->account_employee->eogs_email),
+            'name' => $user->name ?: $user->email,
         ])->all();
     }
 
@@ -43,13 +44,8 @@ class AssetItemRequestService
         // The same person may be assigned to more than one step, so repeats are kept.
         $ids = array_values(array_map('intval', $ids));
         $users = User::query()->whereIn('id', $ids)->where('role', User::ROLE_ADMIN)
-            ->whereNotNull('email_verified_at')->with('account_employee:user_id,eogs_email')
             ->get()->keyBy(fn (User $user) => $user->getKey());
-        return collect($ids)->map(function (int $id) use ($users) {
-            $user = $users->get($id);
-            $eogs = trim((string) $user?->account_employee?->eogs_email);
-            return $user && filter_var($eogs, FILTER_VALIDATE_EMAIL) !== false ? $user : null;
-        })->filter()->values();
+        return collect($ids)->map(fn (int $id) => $users->get($id))->filter()->values();
     }
 
     public function __construct(private AssetLiabilityFormService $liabilityForms) {}
@@ -58,7 +54,7 @@ class AssetItemRequestService
     {
         $approvers = $this->eligibleApprovers($values['approverIds']);
         if (count($approvers) !== 3) {
-            throw ValidationException::withMessages(['approverIds' => 'Select three eligible administrators with usable EOGS emails.']);
+            throw ValidationException::withMessages(['approverIds' => 'Select three administrators as approvers.']);
         }
         return retry(3, fn () => DB::transaction(function () use ($actor, $values, $approvers) {
             $type = $values['assetType'];

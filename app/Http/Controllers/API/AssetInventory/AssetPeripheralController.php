@@ -32,8 +32,23 @@ class AssetPeripheralController extends Controller
             }
         }
 
+        $statsQuery = clone $query;
+        $stats = [
+            'total' => (clone $statsQuery)->count(),
+            'in_stock' => (clone $statsQuery)
+                ->where('quantity', '>', 0)
+                ->whereRaw('quantity >= COALESCE(low_stock_threshold, 0)')
+                ->count(),
+            'low' => (clone $statsQuery)
+                ->where('quantity', '>', 0)
+                ->whereRaw('quantity < COALESCE(low_stock_threshold, 0)')
+                ->count(),
+            'out' => (clone $statsQuery)->where('quantity', 0)->count(),
+        ];
+
         $perPage = min((int) $request->query('per_page', 10), 100);
-        return AssetPeripheralResource::collection($query->paginate($perPage)->appends($request->query()));
+        return AssetPeripheralResource::collection($query->paginate($perPage)->appends($request->query()))
+            ->additional(['stats' => $stats]);
     }
 
     public function create_device(StoreAssetPeripheralRequest $request, AssetSiteService $sites)

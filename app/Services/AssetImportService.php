@@ -19,6 +19,19 @@ class AssetImportService
     public function import(string $modelClass, array $rows, ?int $siteId = null): array
     {
         $assignment = $siteId === null ? [] : $this->sites->attributes(['siteId' => $siteId]);
+        $rows = array_map(function (array $row): array {
+            $serial = isset($row['serial_number']) ? trim((string) $row['serial_number']) : '';
+            $tag = trim((string) ($row['asset_tag'] ?? ''));
+            if ($tag === '' && $serial !== '') {
+                $tag = $this->generatedTagFromSerial($serial);
+            }
+
+            $row['serial_number'] = $serial !== '' ? $serial : null;
+            $row['asset_tag'] = $tag;
+
+            return $row;
+        }, $rows);
+
         $assetTags = collect($rows)->pluck('asset_tag')->filter()->unique()->values();
         $serials = collect($rows)->pluck('serial_number')->filter()->unique()->values();
 
@@ -77,5 +90,16 @@ class AssetImportService
         });
 
         return ['imported' => count($toInsert), 'skipped' => $skipped];
+    }
+
+    private function generatedTagFromSerial(string $serial): string
+    {
+        $slug = strtoupper((string) preg_replace('/[^A-Za-z0-9]+/', '-', $serial));
+        $slug = trim($slug, '-');
+        if ($slug === '') {
+            $slug = strtoupper(substr(sha1($serial), 0, 12));
+        }
+
+        return substr('AUTO-'.$slug, 0, 100);
     }
 }

@@ -8,6 +8,7 @@ use App\Models\Account\AccountEmployee;
 use App\Models\AssetInventory\AssetItemRequest;
 use App\Models\AssetInventory\AssetLiabilityForm;
 use App\Models\AssetInventory\AssetLiabilityFormAsset;
+use App\Models\ER\ERLeader;
 use App\Models\Location;
 use App\Models\User;
 use Aws\Exception\AwsException;
@@ -46,7 +47,8 @@ class AssetLiabilityFormService
                 'accountProgram' => $employee->account_id === null ? null : Account::whereKey($employee->account_id)->value('name'),
                 'hireDate' => $employee->started_at,
                 'location' => $employee->location_id === null ? $asset->location : Location::whereKey($employee->location_id)->value('name'),
-                'items' => [$this->assetSnapshot($asset, $request->asset_name)],
+                // The inventory asset stays first: acknowledgment compares that entry with the live asset.
+                'items' => $this->withStandardItems($request->assignee_id, [$this->assetSnapshot($asset, $request->asset_name)]),
             ],
         ]);
         DB::afterCommit(function () use ($form) {
@@ -220,6 +222,24 @@ class AssetLiabilityFormService
             'purchaseValue' => $asset->price,
             'remarks' => $type === 'Other Equipment' ? $rawType : null,
         ];
+    }
+
+    public function withStandardItems(int $userId, array $items): array
+    {
+        // Every employee holds an ID and lanyard; leaders also hold an access badge.
+        $types = ['ID & Lanyard'];
+        if (ERLeader::where('user_id', $userId)->exists()) {
+            $types[] = 'Access Badge/RFID';
+        }
+
+        foreach (array_diff($types, array_column($items, 'assetType')) as $type) {
+            $items[] = [
+                'assetTag' => null, 'assetType' => $type, 'brandModel' => null, 'serialNumber' => null,
+                'conditionAtIssuance' => null, 'purchaseValue' => null, 'remarks' => null, 'standardIssue' => true,
+            ];
+        }
+
+        return $items;
     }
 
     public function isPngSignature(?string $signature): bool

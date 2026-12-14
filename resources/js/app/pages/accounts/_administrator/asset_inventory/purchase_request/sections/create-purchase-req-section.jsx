@@ -38,7 +38,7 @@ export default function CreatePurchaseReqSection({
     submitting = false,
 }) {
     const dispatch = useDispatch();
-    const approvers = useSelector((state) => state.asset_purchase_requests.approvers);
+    const { approvers, approversLoading, approversError } = useSelector((state) => state.asset_purchase_requests);
     useEffect(() => {
         if (isOpen) dispatch(search_asset_purchase_approvers_thunk(""));
     }, [dispatch, isOpen]);
@@ -92,7 +92,12 @@ export default function CreatePurchaseReqSection({
             handleClose();
         } catch (error) {
             for (const [field, messages] of Object.entries(error?.errors ?? {})) {
-                setError(field, { message: messages[0] });
+                const message = Array.isArray(messages) ? messages[0] : messages;
+                if (field === "approverIds") {
+                    [0, 1, 2].forEach((index) => setError(`approverIds.${index}`, { message }));
+                } else {
+                    setError(field, { message });
+                }
             }
             setError("root", { message: error?.message ?? "Could not save your request." });
         }
@@ -266,32 +271,53 @@ export default function CreatePurchaseReqSection({
                     {...register("supplierName")}
                 />
 
-                <fieldset disabled={busy} className="space-y-3">
-                    <legend className="text-sm font-semibold text-gray-900">Approval sequence</legend>
-                    <p className="text-xs text-gray-500">The selected approvers must act in this exact order.</p>
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        {[0, 1, 2].map((index) => (
-                            <Controller
-                                key={index}
-                                name={`approverIds.${index}`}
-                                control={control}
-                                rules={{ required: "Select an approver." }}
-                                render={({ field }) => (
-                                    <Select
-                                        label={`Approver ${index + 1}`}
-                                        name={`approverIds.${index}`}
-                                        required
-                                        options={approvers.map((option) => ({ value: String(option.id), label: option.label }))}
-                                        value={field.value}
-                                        onChange={field.onChange}
-                                        onSelect={(option) => field.onChange(option.value)}
-                                        error={errors.approverIds?.[index]}
-                                    />
-                                )}
-                            />
-                        ))}
-                    </div>
-                </fieldset>
+                <div className="px-1 sm:px-3">
+                    <h3 className="mb-4 text-sm font-semibold text-gray-700">Approvers</h3>
+                    <fieldset disabled={busy} className="space-y-4">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                            {[0, 1, 2].map((index) => (
+                                <Controller
+                                    key={index}
+                                    name={`approverIds.${index}`}
+                                    control={control}
+                                    rules={{ required: "Select an approver." }}
+                                    render={({ field }) => (
+                                        <Select
+                                            label={`Approver ${index + 1} `}
+                                            name={`approverIds.${index}`}
+                                            required
+                                            options={approvers.map((option) => ({ value: option.id, label: option.name }))}
+                                            value={field.value}
+                                            onChange={field.onChange}
+                                            error={errors.approverIds?.[index]}
+                                        />
+                                    )}
+                                />
+                            ))}
+                        </div>
+                        {approversLoading ? (
+                            <p role="status" className="text-xs text-gray-500">Loading approvers…</p>
+                        ) : approversError ? (
+                            <div role="alert" className="text-sm text-red-700">
+                                {approversError.message}
+                                <Button
+                                    type="button"
+                                    variant="light"
+                                    size="sm"
+                                    onClick={() => dispatch(search_asset_purchase_approvers_thunk(""))}
+                                >
+                                    Retry search
+                                </Button>
+                            </div>
+                        ) : null}
+                        <div className="rounded-lg border border-blue-200 bg-blue-50 p-3">
+                            <p className="text-sm text-gray-600">
+                                <span className="font-medium">Note:</span>{" "}
+                                The request is approved by the Department Head, Finance, and Admin / General Manager, in that order.
+                            </p>
+                        </div>
+                    </fieldset>
+                </div>
 
                 <div className="space-y-2">
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

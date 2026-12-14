@@ -154,7 +154,6 @@ export default function CreateItemReqSection({ isOpen, onClose, onSubmit, submit
     const lookups = useSelector((state) => state.asset_item_requests.lookups);
     const [assetQuery, setAssetQuery] = useState("");
     const [employeeQuery, setEmployeeQuery] = useState("");
-    const [approverQueries, setApproverQueries] = useState(["", "", ""]);
     const [selectedAsset, setSelectedAsset] = useState(null);
     const [selectedEmployee, setSelectedEmployee] = useState(null);
     const [formError, setFormError] = useState("");
@@ -173,6 +172,11 @@ export default function CreateItemReqSection({ isOpen, onClose, onSubmit, submit
 
     const retryAssetSearch = useLookupSearch(isOpen, assetQuery, "assetSearch", dispatch);
     const retryEmployeeSearch = useLookupSearch(isOpen, employeeQuery, "employeeSearch", dispatch);
+    const approverOptions = (lookups.approvers ?? []).map((approver) => ({
+        ...approver,
+        label: approver.name,
+        value: approver.id,
+    }));
 
     useEffect(() => {
         if (isOpen) {
@@ -182,7 +186,6 @@ export default function CreateItemReqSection({ isOpen, onClose, onSubmit, submit
             setSelectedEmployee(null);
             setAssetQuery("");
             setEmployeeQuery("");
-            setApproverQueries(["", "", ""]);
             setFormError("");
         }
     }, [isOpen, reset]);
@@ -192,7 +195,6 @@ export default function CreateItemReqSection({ isOpen, onClose, onSubmit, submit
         reset(DEFAULT_VALUES);
         setSelectedAsset(null);
         setSelectedEmployee(null);
-        setApproverQueries(["", "", ""]);
         setFormError("");
         onClose?.();
     };
@@ -217,10 +219,23 @@ export default function CreateItemReqSection({ isOpen, onClose, onSubmit, submit
             await onSubmit?.(payload);
             handleClose();
         } catch (failure) {
-                const serverErrors = failure?.errors ?? {};
-                Object.keys(DEFAULT_VALUES).forEach((field) => {
-                    if (serverErrors[field]) setError(field, { type: "server", message: messageFor(serverErrors[field]) });
+            const serverErrors = failure?.errors ?? {};
+            Object.keys(DEFAULT_VALUES).forEach((field) => {
+                if (field !== "approverIds" && serverErrors[field]) {
+                    setError(field, { type: "server", message: messageFor(serverErrors[field]) });
+                }
             });
+            if (serverErrors.approverIds) {
+                DEFAULT_VALUES.approverIds.forEach((_, index) => {
+                    setError(`approverIds.${index}`, {
+                        type: "server",
+                        message: messageFor(serverErrors.approverIds),
+                    });
+                });
+            }
+            Object.keys(serverErrors)
+                .filter((field) => field.startsWith("approverIds."))
+                .forEach((field) => setError(field, { type: "server", message: messageFor(serverErrors[field]) }));
             setFormError(failure?.message || "Unable to submit your request. Please try again.");
         }
     };
@@ -241,7 +256,7 @@ export default function CreateItemReqSection({ isOpen, onClose, onSubmit, submit
             width="max-w-2xl"
             title="Create Item Request"
         >
-            <form onSubmit={handleSubmit(submit)} className="mt-4 flex flex-col gap-4 p-2" noValidate>
+            <form onSubmit={handleSubmit(submit)} className="flex flex-col gap-4 p-2" noValidate>
                 <p className="text-sm text-gray-500">Choose an inventory item and the employee who will receive it.</p>
                 {formError && (
                     <div className="flex gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
@@ -407,51 +422,57 @@ export default function CreateItemReqSection({ isOpen, onClose, onSubmit, submit
                 />
                 <TextArea label="Purpose (Optional)" name="purpose" rows={3} error={errors.purpose?.message} {...register("purpose")} />
 
-                <fieldset disabled={busy} className="space-y-3">
-                    <legend className="text-sm font-semibold text-gray-900">Approval sequence</legend>
-                    <p className="text-xs text-gray-500">The selected approvers must act in this exact order.</p>
-                    <div className="grid grid-cols-1 gap-4">
-                        {APPROVAL_STEPS.map((step, index) => (
-                            <Controller
-                                key={step.key}
-                                name={`approverIds.${index}`}
-                                control={control}
-                                rules={{ required: `Select the ${step.label}.` }}
-                                render={({ field }) => (
-                                    <LookupField
-                                        name={`approverIds.${index}`}
-                                        label={`Approver ${index + 1} — ${step.label}`}
-                                        hint={step.description}
-                                        query={approverQueries[index]}
-                                        setQuery={(value) => {
-                                            setApproverQueries((queries) => queries.map((query, queryIndex) => (
-                                                queryIndex === index ? value : query
-                                            )));
-                                            if (errors.approverIds?.[index]) clearErrors(`approverIds.${index}`);
-                                            if (field.value) field.onChange("");
-                                        }}
-                                        selected={lookups.approvers?.find((option) => String(option.id) === String(field.value)) ? {
-                                            label: lookups.approvers.find((option) => String(option.id) === String(field.value)).label,
-                                        } : null}
-                                        options={(lookups.approvers ?? [])
-                                            .filter((option) => option.label.toLowerCase().includes(approverQueries[index].trim().toLowerCase()))
-                                            .map((option) => ({ id: option.id, uuid: String(option.id), label: option.label }))}
-                                        loading={lookups.approverLoading}
-                                        error={lookups.approverError}
-                                        onRetry={() => dispatch(search_asset_item_request_lookups_thunk({ approverSearch: "" }))}
-                                        fieldError={errors.approverIds?.[index]}
-                                        onSelect={(option) => {
-                                            field.onChange(option?.id ?? "");
-                                            setApproverQueries((queries) => queries.map((query, queryIndex) => (
-                                                queryIndex === index ? "" : query
-                                            )));
-                                        }}
-                                    />
-                                )}
-                            />
-                        ))}
-                    </div>
-                </fieldset>
+                <div className="px-1 sm:px-3">
+                    <h3 className="text-sm font-semibold text-gray-700 mb-4">
+                        Approvers
+                    </h3>
+
+                    <fieldset disabled={busy} className="space-y-4">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            {APPROVAL_STEPS.map((step, index) => (
+                                <Controller
+                                    key={step.key}
+                                    name={`approverIds.${index}`}
+                                    control={control}
+                                    rules={{ required: `Select the ${step.label}.` }}
+                                    render={({ field, fieldState }) => (
+                                        <Select
+                                            label={`Approver ${index + 1} `}
+                                            required
+                                            name={`approverIds.${index}`}
+                                            options={approverOptions}
+                                            value={field.value}
+                                            onChange={field.onChange}
+                                            error={fieldState.error?.message}
+                                        />
+                                    )}
+                                />
+                            ))}
+                        </div>
+                        {lookups.approverLoading ? (
+                            <p role="status" className="text-xs text-gray-500">Loading approvers…</p>
+                        ) : lookups.approverError ? (
+                            <div role="alert" className="text-sm text-red-700">
+                                {lookups.approverError.message}
+                                <Button
+                                    type="button"
+                                    variant="light"
+                                    size="sm"
+                                    onClick={() => dispatch(search_asset_item_request_lookups_thunk({ approverSearch: "" }))}
+                                >
+                                    Retry search
+                                </Button>
+                            </div>
+                        ) : null}
+
+                        <div className="bg-blue-50 rounded-lg p-3 border border-blue-200">
+                            <p className="text-sm text-gray-600">
+                                <span className="font-medium">Note:</span>{" "}
+                                The request is approved by the Department Head, Site Director, and Site IT Manager, in that order.
+                            </p>
+                        </div>
+                    </fieldset>
+                </div>
 
                 <div className="mt-2 flex flex-col justify-end gap-2 border-t border-gray-100 pt-4 sm:flex-row">
                     <Button type="button" variant="secondary" outlined onClick={handleClose} disabled={busy} className="w-full sm:w-auto">

@@ -20,9 +20,13 @@ class AssetPurchaseRequestPolicy
 
     public function reviewAny(User $user): bool
     {
+        if (! $this->viewAny($user)) {
+            return false;
+        }
+
         if (AssetPurchaseRequestStep::query()->where('assigned_user_id', $user->getKey())
             ->where('status', 'pending')->exists()) {
-            return $this->viewAny($user) && $user->hasVerifiedEmail() && $this->usableEogsEmail($user);
+            return true;
         }
         foreach (array_keys(config('purchase_request.steps')) as $step) {
             if ($this->decide($user, $step)) {
@@ -36,7 +40,10 @@ class AssetPurchaseRequestPolicy
     public function view(User $user, AssetPurchaseRequest $request): bool
     {
         return $this->viewAny($user)
-            && ((string) $request->requester_id === (string) $user->getKey() || $this->reviewAny($user));
+            && ((string) $request->requester_id === (string) $user->getKey()
+                || $request->steps()->where('assigned_user_id', $user->getKey())->exists()
+                || collect(array_keys(config('purchase_request.steps')))
+                    ->contains(fn (string $step) => $this->decide($user, $step, $request)));
     }
 
     public function decide(User $user, string $step, ?AssetPurchaseRequest $request = null): bool
@@ -49,9 +56,7 @@ class AssetPurchaseRequestPolicy
             }
         }
         if ($assigned !== null) {
-            return $this->viewAny($user) && $user->hasVerifiedEmail()
-                && (string) $assigned === (string) $user->getKey()
-                && $this->usableEogsEmail($user);
+            return $this->viewAny($user) && (string) $assigned === (string) $user->getKey();
         }
         $email = config('purchase_request.steps.'.$step.'.email');
 
@@ -60,9 +65,4 @@ class AssetPurchaseRequestPolicy
             && strcasecmp(trim($email), (string) $user->email) === 0;
     }
 
-    private function usableEogsEmail(User $user): bool
-    {
-        $email = trim((string) $user->account_employee?->eogs_email);
-        return filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
-    }
 }

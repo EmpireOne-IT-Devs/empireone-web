@@ -38,7 +38,7 @@ export default function SearchSection({
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:flex lg:items-center">
                     <div className="sm:col-span-2 lg:w-72">
                         <Input
-                            label="Search peripherals by type, brand, model, description…"
+                            label="Search peripherals..."
                             name="peripheral_search"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}

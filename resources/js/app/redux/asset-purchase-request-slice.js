@@ -12,6 +12,9 @@ const assetPurchaseRequestsSlice = createSlice({
         list: { items: [], meta: null, loading: true, error: null },
         detail: { uuid: null, request: null, loading: true, error: null },
         approvers: [],
+        approversLoading: false,
+        approversError: null,
+        approversRequestId: null,
     },
     reducers: {},
     extraReducers: (builder) => {
@@ -41,8 +44,21 @@ const assetPurchaseRequestsSlice = createSlice({
             .addCase(decide_asset_purchase_request_thunk.fulfilled, (state, { meta, payload }) => {
                 if (state.detail.uuid === meta.arg.uuid) state.detail.request = payload.data;
             })
-            .addCase(search_asset_purchase_approvers_thunk.fulfilled, (state, { payload }) => {
+            .addCase(search_asset_purchase_approvers_thunk.pending, (state, { meta }) => {
+                state.approversRequestId = meta.requestId;
+                state.approversLoading = true;
+                state.approversError = null;
+            })
+            .addCase(search_asset_purchase_approvers_thunk.fulfilled, (state, { meta, payload }) => {
+                if (state.approversRequestId !== meta.requestId) return;
                 state.approvers = payload.data ?? [];
+                state.approversLoading = false;
+                state.approversError = null;
+            })
+            .addCase(search_asset_purchase_approvers_thunk.rejected, (state, { meta, payload }) => {
+                if (state.approversRequestId !== meta.requestId || meta.aborted) return;
+                state.approversLoading = false;
+                state.approversError = payload ?? { message: "Unable to load approvers." };
             });
     },
 });

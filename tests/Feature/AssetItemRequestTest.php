@@ -17,6 +17,8 @@ use App\Models\AssetInventory\AssetReturn;
 use App\Models\AssetInventory\AssetSystemUnit;
 use App\Models\User;
 use App\Services\AssetItemRequestService;
+use App\Services\AssetImportAiAdvisor;
+use App\Services\AssetImportService;
 use App\Services\AssetUsageGuard;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -41,6 +43,10 @@ class AssetItemRequestTest extends TestCase
     private const SEARCH_API = '/api/asset_inventory/inventory-search';
 
     private const RETURN_API = '/api/asset_inventory/device_returns';
+
+    private const IMPORT_API = '/api/asset_inventory/import';
+
+    private const PERIPHERAL_API = '/api/asset_inventory/peripherals';
 
     private const SIGNATURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZsAAAAASUVORK5CYII=';
 
@@ -70,9 +76,11 @@ class AssetItemRequestTest extends TestCase
             $table->unsignedTinyInteger('role');
             $table->timestamps();
         });
-        foreach (['e_r_leaders', 'sites'] as $tableName) {
-            Schema::create($tableName, fn (Blueprint $table) => $table->id());
-        }
+        Schema::create('e_r_leaders', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('user_id')->nullable();
+        });
+        Schema::create('sites', fn (Blueprint $table) => $table->id());
         foreach (['locations', 'accounts'] as $tableName) {
             Schema::create($tableName, function (Blueprint $table) {
                 $table->id();
@@ -260,6 +268,124 @@ class AssetItemRequestTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors(['category', 'per_page', 'page', 'search']);
     }
 
+    public function test_peripheral_list_returns_live_stats_for_the_filtered_result_set(): void
+    {
+        $this->actingAs($this->user('inventory-admin'), 'sanctum');
+        AssetPeripheral::create([
+            'asset_tag' => 'PER-S-01', 'peripheral_type' => 'Headset', 'brand' => 'Jabra',
+            'status' => 'Active', 'quantity' => 5, 'low_stock_threshold' => 2,
+        ]);
+        AssetPeripheral::create([
+            'asset_tag' => 'PER-S-02', 'peripheral_type' => 'Headset', 'brand' => 'Jabra',
+            'status' => 'Active', 'quantity' => 1, 'low_stock_threshold' => 2,
+        ]);
+        AssetPeripheral::create([
+            'asset_tag' => 'PER-S-03', 'peripheral_type' => 'Headset', 'brand' => 'Jabra',
+            'status' => 'Active', 'quantity' => 0, 'low_stock_threshold' => 1,
+        ]);
+        AssetPeripheral::create([
+            'asset_tag' => 'PER-INACTIVE', 'peripheral_type' => 'Headset', 'brand' => 'Jabra',
+            'status' => 'Inactive', 'quantity' => 9, 'low_stock_threshold' => 1,
+        ]);
+
+        $this->getJson(self::PERIPHERAL_API.'?status=Active&search=PER-S')
+            ->assertOk()
+            ->assertJsonPath('stats.total', 3)
+            ->assertJsonPath('stats.in_stock', 1)
+            ->assertJsonPath('stats.low', 1)
+            ->assertJsonPath('stats.out', 1);
+    }
+
+    public function test_import_analyze_routes_peripherals_from_item_column_aliases(): void
+    {
+        $this->actingAs($this->user('inventory-admin'), 'sanctum');
+
+        $response = $this->postJson(self::IMPORT_API.'/analyze', [
+            'rows' => [
+                ['item' => 'Web Cam', 'asset_tag' => 'PER-WEBCAM-01', 'brand' => 'Logitech', 'status' => 'Working'],
+                ['item' => 'Head Set', 'asset_tag' => 'PER-HEADSET-01', 'brand' => 'Jabra', 'status' => 'Working'],
+            ],
+        ])->assertOk();
+
+        $response->assertJsonPath('grouped.peripherals', 2)
+            ->assertJsonPath('rows.0.module', 'peripherals')
+            ->assertJsonPath('rows.0.status', 'ready')
+            ->assertJsonPath('rows.0.payload.peripheral_type', 'Web Cam')
+            ->assertJsonPath('rows.1.module', 'peripherals')
+            ->assertJsonPath('rows.1.status', 'ready')
+            ->assertJsonPath('rows.1.payload.peripheral_type', 'Headset');
+    }
+
+    public function test_import_analyze_runs_ai_advisory_for_ambiguous_but_routable_rows(): void
+    {
+        $this->actingAs($this->user('inventory-admin'), 'sanctum');
+        $this->app->instance(AssetImportAiAdvisor::class, new class extends AssetImportAiAdvisor {
+            public function enabled(): bool
+            {
+                return true;
+            }
+
+            public function advise(array $candidateRows): array
+            {
+                return [
+                    0 => [
+                        'module' => 'peripherals',
+                        'warning' => 'AI review: verify this webcam is marked Assigned with the right account.',
+                    ],
+                ];
+            }
+        });
+
+        $response = $this->postJson(self::IMPORT_API.'/analyze', [
+            'rows' => [
+                [
+                    'item' => 'Web Cam',
+                    'asset_tag' => 'PER-WEBCAM-02',
+                    'brand' => 'Logitech',
+                    'status' => 'Assigned',
+                    'account' => 'Stock',
+                ],
+            ],
+        ])->assertOk();
+
+        $response->assertJsonPath('rows.0.module', 'peripherals')
+            ->assertJsonPath('rows.0.status', 'ready')
+            ->assertJsonPath('rows.0.ai', true)
+            ->assertJsonPath('rows.0.payload.peripheral_type', 'Web Cam')
+            ->assertJsonPath('ai_used', true);
+        $this->assertStringContainsString('AI review', $response->json('rows.0.warnings.0'));
+    }
+
+    public function test_import_allows_missing_asset_tag_when_serial_number_exists(): void
+    {
+        $this->actingAs($this->user('inventory-admin'), 'sanctum');
+
+        $analyze = $this->postJson(self::IMPORT_API.'/analyze', [
+            'rows' => [[
+                'item' => 'Headset',
+                'asset_tag' => '',
+                'sn' => 'J4EH97',
+                'brand' => 'Plantronics',
+                'status' => 'Working',
+            ]],
+        ])->assertOk();
+
+        $analyze->assertJsonPath('rows.0.module', 'peripherals')
+            ->assertJsonPath('rows.0.status', 'ready')
+            ->assertJsonPath('rows.0.payload.asset_tag', '')
+            ->assertJsonPath('rows.0.payload.serial_number', 'J4EH97');
+
+        $service = app(AssetImportService::class);
+        $result = $service->import(AssetPeripheral::class, [$analyze->json('rows.0.payload')], null);
+        $this->assertSame(1, $result['imported']);
+
+        $this->assertDatabaseHas('asset_peripherals', [
+            'asset_tag' => 'AUTO-J4EH97',
+            'serial_number' => 'J4EH97',
+            'peripheral_type' => 'Headset',
+        ]);
+    }
+
     public function test_ordered_approvals_send_notices_after_response_without_a_worker(): void
     {
         $creator = $this->user('creator');
@@ -338,24 +464,51 @@ class AssetItemRequestTest extends TestCase
             ->assertJsonValidationErrors('assetUuid');
     }
 
-    public function test_selected_item_approvers_must_be_verified_admins_with_usable_eogs_email(): void
+    public function test_selected_item_approvers_must_be_admins_but_do_not_need_verified_emails_or_eogs_addresses(): void
     {
         $employee = $this->employee();
         $asset = $this->asset();
-        $eligible = $this->user('eligible');
-        DB::table('account_employees')->insert(['user_id' => $eligible->id, 'eogs_email' => 'eligible.eogs@example.test']);
         $employeeRole = $this->user('item-employee', User::ROLE_EMPLOYEE);
         $unverified = $this->user('item-unverified');
         $unverified->forceFill(['email_verified_at' => null])->save();
-        DB::table('account_employees')->insert(['user_id' => $unverified->id, 'eogs_email' => 'unverified.eogs@example.test']);
         $missingEogs = $this->user('item-missing-eogs');
 
         $this->actingAs($this->user('item-owner'), 'sanctum');
-        foreach ([$employeeRole, $unverified, $missingEogs] as $ineligible) {
-            $this->postJson(self::API, [...$this->values($employee, $asset), 'approverIds' => [$eligible->id, $ineligible->id, $eligible->id]])
-                ->assertUnprocessable()->assertJsonValidationErrors('approverIds');
-        }
-        $this->assertDatabaseCount('asset_item_requests', 0);
+        $values = [...$this->values($employee, $asset), 'approverIds' => [$unverified->id, $missingEogs->id, $missingEogs->id]];
+        $uuid = $this->postJson(self::API, $values)->assertCreated()->json('data.uuid');
+
+        $this->actingAs($unverified, 'sanctum');
+        $this->postJson(self::API.'/'.$uuid.'/approve', ['step' => 'department_head'])->assertOk();
+
+        $this->actingAs($this->user('item-owner'), 'sanctum');
+        $this->postJson(self::API, [...$this->values($employee, $this->asset('LT-002')), 'approverIds' => [
+            $unverified->id, $employeeRole->id, $missingEogs->id,
+        ]])->assertUnprocessable()->assertJsonValidationErrors('approverIds');
+    }
+
+    public function test_approver_lookups_return_all_admins_and_search_by_name_or_eogs_email(): void
+    {
+        $unverifiedAdmin = $this->user('tawasil-lookup');
+        $unverifiedAdmin->forceFill(['name' => 'Maria Lourdes Guadalupe Tawasil', 'email_verified_at' => null])->save();
+        DB::table('account_employees')->insert([
+            'user_id' => $unverifiedAdmin->id,
+            'eogs_email' => 'maria.tawasil@example.test',
+        ]);
+        $adminWithoutEogs = $this->user('admin-without-eogs');
+        $employee = $this->user('lookup-employee', User::ROLE_EMPLOYEE);
+        $this->actingAs($this->user('item-lookup-owner'), 'sanctum');
+
+        $this->getJson(self::API.'/lookups')->assertOk()
+            ->assertJsonFragment(['id' => $unverifiedAdmin->id, 'name' => 'Maria Lourdes Guadalupe Tawasil'])
+            ->assertJsonFragment(['id' => $adminWithoutEogs->id, 'name' => 'Admin-without-eogs'])
+            ->assertJsonMissing(['id' => $employee->id, 'name' => 'Lookup-employee']);
+        $this->getJson(self::API.'/lookups?approverSearch=Tawasil')->assertOk()
+            ->assertJsonCount(1, 'data.approvers')
+            ->assertJsonPath('data.approvers.0.id', $unverifiedAdmin->id)
+            ->assertJsonPath('data.approvers.0.name', 'Maria Lourdes Guadalupe Tawasil');
+        $this->getJson(self::API.'/lookups?approverSearch=maria.tawasil')->assertOk()
+            ->assertJsonCount(1, 'data.approvers')
+            ->assertJsonPath('data.approvers.0.id', $unverifiedAdmin->id);
     }
 
     public function test_the_same_item_approver_can_hold_every_step_and_must_still_approve_in_order(): void
@@ -450,7 +603,7 @@ class AssetItemRequestTest extends TestCase
         Queue::assertNothingPushed();
     }
 
-    public function test_non_admins_cannot_access_api_or_self_approve_and_unverified_approvers_cannot_decide(): void
+    public function test_non_admins_cannot_access_api_or_approve_but_unverified_assigned_admins_can_decide(): void
     {
         $this->getJson(self::API)->assertUnauthorized();
         $employee = $this->employee();
@@ -465,9 +618,9 @@ class AssetItemRequestTest extends TestCase
         $this->postJson(self::API, array_replace($this->values($employee, $asset), ['untilDate' => '2026-12-01']))
             ->assertUnprocessable()->assertJsonValidationErrors('fromDate');
         $uuid = $this->postJson(self::API, $this->values($employee, $asset))->assertCreated()->json('data.uuid');
-        // An approver who is no longer verified cannot decide their own step.
+        // Assigned administrators remain eligible even if their account is no longer verified.
         $reviewer->forceFill(['email_verified_at' => null])->save();
-        $this->postJson(self::API.'/'.$uuid.'/approve', ['step' => 'department_head'])->assertForbidden();
+        $this->postJson(self::API.'/'.$uuid.'/approve', ['step' => 'department_head'])->assertOk();
         $this->actingAs($employee, 'sanctum');
         $this->getJson(self::API.'/'.$uuid)->assertForbidden();
         $this->postJson(self::API.'/'.$uuid.'/approve', ['step' => 'department_head'])->assertForbidden();
@@ -538,6 +691,66 @@ class AssetItemRequestTest extends TestCase
             ->assertJsonPath('meta.total', 1)->assertJsonMissingPath('data.0.signature');
         $this->postJson($url.'/void', ['reason' => 'Too late'])->assertConflict();
         $this->postJson($url.'/resend')->assertConflict();
+    }
+
+    public function test_liability_forms_list_an_id_for_every_employee_and_an_access_badge_for_leaders(): void
+    {
+        $employee = $this->employee();
+        $reviewer = $this->user('reviewer');
+        $this->approveItem($reviewer, $this->values($employee, $this->asset()));
+        $this->assertSame(
+            ['Laptop', 'ID & Lanyard'],
+            array_column(AssetLiabilityForm::sole()->document['items'], 'assetType'),
+        );
+
+        DB::table('e_r_leaders')->insert(['user_id' => $employee->id]);
+        $this->approveItem($reviewer, $this->values($employee, $this->asset('LT-002')));
+        $form = AssetLiabilityForm::latest('id')->firstOrFail();
+        $this->assertSame(
+            ['Laptop', 'ID & Lanyard', 'Access Badge/RFID'],
+            array_column($form->document['items'], 'assetType'),
+        );
+
+        // The extra rows must not block acknowledgment of the issued asset.
+        DB::table('account_employees')->where('user_id', $employee->id)->update(['signature' => self::SIGNATURE]);
+        $this->actingAs($employee, 'sanctum')
+            ->postJson(self::LIABILITY_API.'/'.$form->uuid.'/acknowledge', [
+                'accepted' => true, 'templateVersion' => $form->template_version,
+            ])->assertOk()->assertJsonPath('data.status', AssetLiabilityForm::ACKNOWLEDGED);
+    }
+
+    public function test_standard_issue_backfill_adds_missing_rows_once_and_removes_only_its_own_rows(): void
+    {
+        $employee = $this->employee();
+        $reviewer = $this->user('reviewer');
+        $this->approveItem($reviewer, $this->values($employee, $this->asset()));
+        $legacy = AssetLiabilityForm::sole();
+        $laptop = $legacy->document['items'][0];
+        // A form saved before the rows became automatic.
+        $legacy->update(['document' => [...$legacy->document, 'items' => [$laptop]]]);
+        $this->approveItem($reviewer, $this->values($employee, $this->asset('LT-002')));
+        $current = AssetLiabilityForm::latest('id')->firstOrFail();
+        DB::table('e_r_leaders')->insert(['user_id' => $employee->id]);
+
+        $migration = require database_path('migrations/2026_12_15_000000_add_standard_issue_items_to_asset_liability_forms.php');
+        $migration->up();
+        $migration->up();
+
+        $items = $legacy->refresh()->document['items'];
+        $this->assertSame($laptop, $items[0]);
+        $this->assertSame(['Laptop', 'ID & Lanyard', 'Access Badge/RFID'], array_column($items, 'assetType'));
+        $this->assertSame(
+            ['Laptop', 'ID & Lanyard', 'Access Badge/RFID'],
+            array_column($current->refresh()->document['items'], 'assetType'),
+        );
+
+        $migration->down();
+
+        $this->assertSame([$laptop], $legacy->refresh()->document['items']);
+        $this->assertSame(
+            ['Laptop', 'ID & Lanyard'],
+            array_column($current->refresh()->document['items'], 'assetType'),
+        );
     }
 
     public function test_item_request_exposes_pending_acknowledgment_only_to_users_who_may_acknowledge(): void
@@ -1353,7 +1566,7 @@ class AssetItemRequestTest extends TestCase
             ->assertJsonPath('data.printedName', $employee->name)
             ->assertJsonPath('data.acknowledgedAt', null)
             ->assertJsonPath('data.hasPaperScan', false)
-            ->assertJsonCount(3, 'data.document.items')
+            ->assertJsonCount(4, 'data.document.items')
             ->assertJsonPath('data.document.items.0.assetCategory', 'devices')
             ->assertJsonPath('data.document.items.0.assetUuid', $asset->uuid)
             ->assertJsonPath('data.document.items.0.assetType', 'Laptop')
@@ -1363,6 +1576,8 @@ class AssetItemRequestTest extends TestCase
             ->assertJsonPath('data.document.items.1.assetUuid', $unit->uuid)
             ->assertJsonPath('data.document.items.1.brandModel', 'Workstation')
             ->assertJsonPath('data.document.items.1.purchaseValue', null)
+            ->assertJsonPath('data.document.items.3.assetType', 'ID & Lanyard')
+            ->assertJsonPath('data.document.items.3.standardIssue', true)
             ->json('data');
         $this->assertDatabaseHas('asset_liability_forms', [
             'uuid' => $form['uuid'], 'recorded_by' => $admin->id, 'item_request_id' => null, 'acknowledged_by' => null,

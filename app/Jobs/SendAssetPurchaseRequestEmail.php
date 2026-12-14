@@ -46,12 +46,10 @@ class SendAssetPurchaseRequestEmail implements ShouldQueue
                 $email = trim((string) config('purchase_request.steps.'.$step->key.'.email'));
                 $recipient = $email === '' ? null : User::with('account_employee')->whereRaw('LOWER(email) = ?', [strtolower($email)])->first();
             }
-            $eogs = trim((string) $recipient?->account_employee?->eogs_email);
-            $allowed = $recipient && $recipient->hasVerifiedEmail()
+            $allowed = $recipient
                 && Gate::forUser($recipient)->allows('decide', [AssetPurchaseRequest::class, $step->key, $request])
-                && (! $assigned
-                    ? strcasecmp(trim((string) config('purchase_request.steps.'.$step->key.'.email')), (string) $recipient->email) === 0
-                    : filter_var($eogs, FILTER_VALIDATE_EMAIL) !== false);
+                && ($assigned || ($recipient->hasVerifiedEmail()
+                    && strcasecmp(trim((string) config('purchase_request.steps.'.$step->key.'.email')), (string) $recipient->email) === 0));
             if (! $allowed) {
                 $this->logMissingRecipient();
                 return false;
@@ -132,7 +130,7 @@ class SendAssetPurchaseRequestEmail implements ShouldQueue
 
     private function logMissingRecipient(): void
     {
-        Log::warning('Purchase request email skipped: no eligible verified recipient.', [
+        Log::warning('Purchase request email skipped: no eligible recipient.', [
             'request_uuid' => $this->requestUuid,
             'step' => $this->stepKey,
             'status' => $this->expectedStatus,

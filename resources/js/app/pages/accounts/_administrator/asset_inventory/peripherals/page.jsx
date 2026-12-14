@@ -41,7 +41,7 @@ export default function Page() {
     const [editRecord, setEditRecord] = useState(null);
     const [viewRow, setViewRow] = useState(null);
     const [formError, setFormError] = useState(null);
-    const { items, meta, loading, saving, errors } = useSelector((state) => state.asset_peripherals);
+    const { items, meta, stats, loading, saving, errors } = useSelector((state) => state.asset_peripherals);
 
     // Debounced server-side fetch on any filter/page change.
     // The peripherals API only supports search/status/condition — type, stock, and location remain client-side UI state.
@@ -90,6 +90,15 @@ export default function Page() {
     const handleImportDone = (summary) => {
         const total = Object.values(summary ?? {}).reduce((sum, m) => sum + (m.imported ?? 0), 0);
         dispatch(setAlert({ open: true, type: "success", title: "Import complete", message: ` ${total} assets imported. ` }));
+        setIsImportOpen(false);
+        dispatch(
+            get_asset_peripherals_thunk({
+                page: 1,
+                per_page: 10,
+                search: searchQuery.trim() || undefined,
+            }),
+        );
+        setPage(1);
     };
     const closeForm = () => {
         setIsCreateOpen(false);
@@ -143,7 +152,13 @@ export default function Page() {
                 message: `${values.brand} ${values.model} was added to stock.`,
             }),
         );
-        dispatch(get_asset_peripherals_thunk({ page: 1, per_page: 10 }));
+        dispatch(
+            get_asset_peripherals_thunk({
+                page: 1,
+                per_page: 10,
+                search: searchQuery.trim() || undefined,
+            }),
+        );
         setPage(1);
     };
 
@@ -196,8 +211,7 @@ export default function Page() {
                 <div className="space-y-4">
                     <HeaderSection onCreateClick={openCreate} onImportClick={() => setIsImportOpen(true)} />
 
-                    {/* Stats reflect the current page until the API exposes a stats block. */}
-                    <StatsSection items={items} />
+                    <StatsSection items={items} stats={stats} />
 
                     <CurrencyStrip currency={currency} setCurrency={setCurrency} />
 

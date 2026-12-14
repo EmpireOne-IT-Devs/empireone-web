@@ -21,6 +21,19 @@ class AssetImportClassifier
         'mouse' => 'peripherals',
         'keyboard' => 'peripherals',
         'headset' => 'peripherals',
+        'webcam' => 'peripherals',
+        'web cam' => 'peripherals',
+    ];
+
+    const UNIT_ALIASES = [
+        'head set' => 'headset',
+        'head-phone' => 'headset',
+        'head phone' => 'headset',
+        'headphones' => 'headset',
+        'web-camera' => 'webcam',
+        'web camera' => 'webcam',
+        'webcam camera' => 'webcam',
+        'camera' => 'webcam',
     ];
 
     const STATUS_MAP = [
@@ -51,14 +64,57 @@ class AssetImportClassifier
      */
     public function route(array $row): ?string
     {
-        $unit = strtolower(trim((string) ($row['unit'] ?? $row['device_type'] ?? '')));
+        $unit = $this->unit($row);
         return self::UNIT_ROUTES[$unit] ?? null;
+    }
+
+    public function unit(array $row): string
+    {
+        $raw = $this->text(
+            $row['unit']
+                ?? $row['device_type']
+                ?? $row['item']
+                ?? $row['asset_type']
+                ?? $row['type']
+                ?? ''
+        );
+        if ($raw === '') {
+            return '';
+        }
+
+        $normalized = strtolower(trim(preg_replace('/\s+/', ' ', str_replace(['_', '-'], ' ', $raw))));
+
+        return self::UNIT_ALIASES[$normalized] ?? $normalized;
+    }
+
+    public function needsAiAdvisory(array $row, ?string $module, array $errors = []): bool
+    {
+        if ($module === null || !empty($errors)) {
+            return true;
+        }
+
+        $primaryUnit = $this->text($row['unit'] ?? $row['device_type'] ?? '');
+        if ($primaryUnit === '') {
+            foreach (['item', 'asset_type', 'type'] as $field) {
+                if ($this->text($row[$field] ?? '') !== '') {
+                    return true;
+                }
+            }
+        }
+
+        $statusKey = $this->statusKey($row['status'] ?? null);
+        return $statusKey !== '' && !isset(self::STATUS_MAP[$statusKey]);
     }
 
     public function status(?string $value): string
     {
-        $key = strtolower(trim((string) $value));
+        $key = $this->statusKey($value);
         return self::STATUS_MAP[$key] ?? 'Working';
+    }
+
+    public function statusKey(?string $value): string
+    {
+        return strtolower(trim((string) $value));
     }
 
     public function condition(?string $value): ?string
@@ -132,8 +188,8 @@ class AssetImportClassifier
 
         $errors = [];
         // System units without a tag get one generated when they are saved.
-        if ($assetTag === '' && $module !== 'system_units') {
-            $errors[] = 'Asset tag is required';
+        if ($assetTag === '' && $serial === null && $module !== 'system_units') {
+            $errors[] = 'Asset tag or serial number is required';
         }
 
         $base = [
@@ -208,7 +264,7 @@ class AssetImportClassifier
                 ]), $errors];
 
             case 'parts':
-                $unit = strtolower(trim((string) ($row['unit'] ?? '')));
+                $unit = $this->unit($row);
                 $partType = $unit === 'laptop' ? 'Laptop' : 'Cellphone';
                 return [array_merge($base, [
                     'name' => $brand !== '' ? $brand : $partType,
@@ -229,8 +285,11 @@ class AssetImportClassifier
                 ]), $errors];
 
             case 'peripherals':
-                $unit = strtolower(trim((string) ($row['unit'] ?? '')));
-                $type = ucfirst($unit);
+                $unit = $this->unit($row);
+                $type = match ($unit) {
+                    'webcam', 'web cam' => 'Web Cam',
+                    default => ucfirst($unit),
+                };
                 return [array_merge($base, [
                     'peripheral_type' => $type,
                     'brand' => $brand !== '' ? $brand : null,

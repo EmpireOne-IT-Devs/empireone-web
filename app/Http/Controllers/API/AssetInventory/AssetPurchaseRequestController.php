@@ -33,6 +33,15 @@ class AssetPurchaseRequestController extends Controller
         $query = AssetPurchaseRequest::query()->latest('id');
         if (Gate::denies('reviewAny', AssetPurchaseRequest::class)) {
             $query->where('requester_id', $request->user()->getKey());
+        } else {
+            $canReviewLegacyRequests = collect(array_keys(config('purchase_request.steps')))
+                ->contains(fn (string $step) => Gate::allows('decide', [AssetPurchaseRequest::class, $step]));
+            if (! $canReviewLegacyRequests) {
+                $query->where(function ($visible) use ($request) {
+                    $visible->where('requester_id', $request->user()->getKey())
+                        ->orWhereHas('steps', fn ($steps) => $steps->where('assigned_user_id', $request->user()->getKey()));
+                });
+            }
         }
 
         foreach (['status', 'priority', 'category'] as $filter) {

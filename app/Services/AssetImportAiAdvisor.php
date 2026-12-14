@@ -6,13 +6,14 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
- * AI advisor for asset imports. Sends sheet headers + sample rows to OpenAI
- * and returns per-row module suggestions + warnings for rows the deterministic
- * classifier could not route. Falls back silently when no API key is set.
+ * AI advisor for asset imports. Sends sample rows for review and returns
+ * per-row module suggestions + warnings for ambiguous rows. Falls back
+ * silently when no API key is set.
  */
 class AssetImportAiAdvisor
 {
     const MODULES = 'system_units, devices, monitors, parts, other_assets, peripherals';
+    const ALLOWED_MODULES = ['system_units', 'devices', 'monitors', 'parts', 'other_assets', 'peripherals'];
 
     public function enabled(): bool
     {
@@ -20,20 +21,21 @@ class AssetImportAiAdvisor
     }
 
     /**
-     * @param  array<int, array<string, mixed>>  $unknownRows  Rows the rules couldn't route.
+     * @param  array<int, array<string, mixed>>  $candidateRows  Rows selected for AI review.
      * @return array<int, array{module: string|null, warning: string|null}>
      */
-    public function advise(array $unknownRows): array
+    public function advise(array $candidateRows): array
     {
-        if (!$this->enabled() || empty($unknownRows)) {
+        if (!$this->enabled() || empty($candidateRows)) {
             return [];
         }
 
-        $sample = array_slice($unknownRows, 0, 50, true);
+        $sample = array_slice($candidateRows, 0, 40, true);
 
         $prompt = "You are classifying IT asset inventory rows into modules: " . self::MODULES . ".\n" .
-            "Rules: PC/Desktop→system_units, Monitor→monitors, UPS→other_assets, Cellphone/Laptop→parts, Mouse/Keyboard/Headset→peripherals.\n" .
-            "For each row, return the best module and a short warning if the row has a data problem (missing asset tag, unknown brand, ambiguous unit, etc.).\n" .
+            "Rules: PC/Desktop→system_units, Monitor→monitors, UPS→other_assets, Cellphone/Laptop→parts, Mouse/Keyboard/Headset/Web Cam/Webcam→peripherals.\n" .
+            "Rows may use columns like unit, item, device_type, asset_type, type, status, account, remarks.\n" .
+            "For each row, return the best module and a short warning if the row has a data problem (missing asset tag, unknown brand, ambiguous unit, conflicting status/account, etc.).\n" .
             "Respond with ONLY a JSON object keyed by row index: {\"0\":{\"module\":\"devices\",\"warning\":null}, ...}.\n\n" .
             "Rows:\n" . json_encode($sample);
 
@@ -55,7 +57,30 @@ class AssetImportAiAdvisor
             }
 
             $decoded = json_decode(trim($content), true);
-            return is_array($decoded) ? $decoded : [];
+            if (!is_array($decoded)) {
+                if (preg_match('/\{[\s\S]*\}/', $content, $matches)) {
+                    $decoded = json_decode($matches[0], true);
+                }
+            }
+
+            if (!is_array($decoded)) {
+                return [];
+            }
+
+            $result = [];
+            foreach ($decoded as $index => $suggestion) {
+                if (!is_array($suggestion)) {
+                    continue;
+                }
+                $module = strtolower(trim((string) ($suggestion['module'] ?? '')));
+                $warning = trim((string) ($suggestion['warning'] ?? ''));
+                $result[$index] = [
+                    'module' => in_array($module, self::ALLOWED_MODULES, true) ? $module : null,
+                    'warning' => $warning !== '' ? $warning : null,
+                ];
+            }
+
+            return $result;
         } catch (\Throwable $e) {
             Log::warning('AssetImportAiAdvisor failed: ' . $e->getMessage());
             return [];

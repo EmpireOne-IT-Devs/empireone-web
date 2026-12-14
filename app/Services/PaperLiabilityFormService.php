@@ -108,7 +108,7 @@ class PaperLiabilityFormService
                         // Taken from the profile as stored, like digital forms, so the browser cannot alter it.
                         'hireDate' => $profile->started_at,
                         'location' => $values['location'] ?? null,
-                        'items' => $items,
+                        'items' => $this->liabilityForms->withStandardItems($employee->getKey(), $items),
                     ],
                 ]);
                 $form->assets()->createMany($issued);
