@@ -24,7 +24,7 @@ const resolveRecipientEmail = (data) =>
     "";
 
 const resolveEmployeeId = (data) =>
-    data?.employee_id || data?.user?.employee_id || "";
+    data?.employee_id ;
 
 const resolveAccountName = (data) =>
     data?.job_posting?.job_requisition?.account?.name;
@@ -109,7 +109,7 @@ export default function SendWelcomeKitSection({ props_data }) {
                 email: recipientEmail,
                 recipient_name: recipientName,
                 location_id: props_data?.user?.account_employee?.location_id,
-                employee_id: employeeId,
+                employee_id: resolveEmployeeId(props_data?.user?.account_employee),
                 account_name: resolveAccountName(props_data),
                 designation: resolveDesignation(props_data),
                 hire_date: resolveHireDate(props_data),
