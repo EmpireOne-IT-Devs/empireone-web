@@ -16,6 +16,7 @@ import SearchSection from "./sections/search-section";
 import TableSection from "./sections/table-section";
 import ProcessReturnSection from "./sections/process-return-section";
 import InspectReturnSection from "./sections/inspect-return-section";
+import ViewReturnSection from "./sections/view-return-section";
 
 const PER_PAGE = 10;
 
@@ -27,6 +28,7 @@ export default function Page() {
     );
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [returnToInspect, setReturnToInspect] = useState(null);
+    const [returnToView, setReturnToView] = useState(null);
     const [searchQuery, setSearchQuery] = useState("");
     const [debouncedSearch, setDebouncedSearch] = useState("");
     const [reasonFilter, setReasonFilter] = useState("");
@@ -118,20 +120,7 @@ export default function Page() {
     };
 
     const handleView = (row) => {
-        const details = [
-            `${row.employeeName || "Unknown employee"} — ${row.reason} / ${row.condition}.`,
-            `Status: ${row.status}.`,
-            row.notes ? `Return notes: ${row.notes}` : null,
-            row.inspectionNotes ? `Inspection notes: ${row.inspectionNotes}` : null,
-        ].filter(Boolean);
-        dispatch(
-            setAlert({
-                open: true,
-                type: "info",
-                title: row.assetTag || "Asset return",
-                message: details.join(" "),
-            }),
-        );
+        setReturnToView(row);
     };
 
     return (
@@ -196,6 +185,11 @@ export default function Page() {
                         onClose={() => setReturnToInspect(null)}
                         onSubmit={handleInspectSubmit}
                         submitting={inspection.loading}
+                    />
+
+                    <ViewReturnSection
+                        assetReturn={returnToView}
+                        onClose={() => setReturnToView(null)}
                     />
                 </motion.div>
             </AssetInventory>

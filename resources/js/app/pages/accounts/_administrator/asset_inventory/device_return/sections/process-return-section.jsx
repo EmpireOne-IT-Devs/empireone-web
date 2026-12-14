@@ -66,7 +66,8 @@ export default function ProcessReturnSection({
     const lookupRef = useRef(null);
     const selectedIssuance = watch("issuance");
     const normalizedQuery = assetQuery.trim();
-    const showResults = isOpen && isLookupOpen && !selectedIssuance && normalizedQuery.length >= 2;
+    const showResults = isOpen && isLookupOpen && !selectedIssuance;
+    const searchTerm = normalizedQuery.length >= 2 ? normalizedQuery : "";
 
     useEffect(() => {
         if (!isOpen) return;
@@ -80,8 +81,7 @@ export default function ProcessReturnSection({
     }, [isOpen, onClearIssued, reset]);
 
     useEffect(() => {
-        if (!isOpen || selectedIssuance || normalizedQuery.length < 2) {
-            setHasSearched(false);
+        if (!isOpen || !isLookupOpen || selectedIssuance) {
             return undefined;
         }
 
@@ -89,7 +89,11 @@ export default function ProcessReturnSection({
         let request;
         const timer = window.setTimeout(() => {
             setLookupError("");
-            request = onSearchIssued?.({ search: normalizedQuery, page: 1, per_page: 50 });
+            request = onSearchIssued?.({
+                ...(searchTerm ? { search: searchTerm } : {}),
+                page: 1,
+                per_page: 50,
+            });
             if (!request) return;
             request.unwrap()
                 .then(() => {
@@ -107,7 +111,7 @@ export default function ProcessReturnSection({
             window.clearTimeout(timer);
             request?.abort?.();
         };
-    }, [isOpen, normalizedQuery, onSearchIssued, selectedIssuance]);
+    }, [isLookupOpen, isOpen, onSearchIssued, searchTerm, selectedIssuance]);
 
     const clearSelection = (field) => {
         field.onChange(null);
@@ -215,8 +219,9 @@ export default function ProcessReturnSection({
                                     setLookupError("");
                                 }}
                                 onFocus={() => {
-                                    if (!field.value && normalizedQuery.length >= 2) {
+                                    if (!field.value) {
                                         setIsLookupOpen(true);
+                                        setHasSearched(false);
                                     }
                                 }}
                                 onBlur={(event) => {
@@ -230,7 +235,7 @@ export default function ProcessReturnSection({
                             />
                             {!field.value && normalizedQuery.length < 2 && (
                                 <p className="mt-1 text-xs text-gray-500">
-                                    Enter at least 2 characters to search active issuances.
+                                    Showing active issued assets. Type at least 2 characters to refine.
                                 </p>
                             )}
                             {field.value && (
@@ -299,7 +304,14 @@ export default function ProcessReturnSection({
                                     ))}
                                     {!issuedLoading && hasSearched && !lookupError && issuedAssets.length === 0 && (
                                         <p role="status" aria-live="polite" className="px-3 py-3 text-sm text-gray-700">
-                                            No active issued assets match this search.
+                                            {searchTerm
+                                                ? "No active issued assets match this search."
+                                                : "No active issued assets available."}
+                                        </p>
+                                    )}
+                                    {!issuedLoading && !hasSearched && !lookupError && (
+                                        <p role="status" aria-live="polite" className="px-3 py-3 text-sm text-gray-700">
+                                            Loading issued assets…
                                         </p>
                                     )}
                                     {!issuedLoading && issuedAssets.length > 0 && issuedTotal > issuedAssets.length && (

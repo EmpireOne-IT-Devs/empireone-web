@@ -470,7 +470,7 @@ export default function RecordPaperFormSection({ onClose, onRecorded, locationLo
             title="Record paper liability form"
             description="Enter the signed paper form details and link its listed items to registered assets."
         >
-            <form onSubmit={handleSubmit(submit)} className="space-y-5">
+            <form onSubmit={handleSubmit(submit)} className="space-y-5 p-1">
                 <div className="space-y-3">
                     <Controller
                         name="employeeProfileId"
