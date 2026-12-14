@@ -611,12 +611,12 @@ class AccountEmployeeController extends Controller
             ->whereHas('user', function ($query) {
                 $query->whereIn('role', [1, 2]);
             })
-            // Location Filter (skip if empty or 'all')
-            ->when($filterByLocation, function ($q) use ($location_id) {
+            // Location Filter (skip if searching, empty, or 'all')
+            ->when($filterByLocation && !filled($search), function ($q) use ($location_id) {
                 $q->where('location_id', $location_id);
             })
             // Search Filter
-            ->when($search, function ($query, $search) {
+            ->when(filled($search), function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('employee_id', 'like', "%{$search}%")
                         ->orWhereHas('user', function ($userQuery) use ($search) {

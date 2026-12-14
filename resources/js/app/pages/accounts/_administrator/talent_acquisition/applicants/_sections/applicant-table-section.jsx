@@ -1,20 +1,16 @@
-import React, { useMemo } from 'react';
-import { useSelector } from 'react-redux';
-import moment from 'moment';
-import {
-    FcApproval,
-    FcButtingIn,
-    FcVideoCall,
-} from 'react-icons/fc';
+import React, { useMemo } from "react";
+import { useSelector } from "react-redux";
+import moment from "moment";
+import { FcApproval, FcButtingIn, FcVideoCall } from "react-icons/fc";
 
-import Table from '@/app/_components/table';
-import Tooltip from '@/app/_components/tooltip';
-import EditStatusSection from './edit-status-section';
-import ActionListSection from './action-list-section';
+import Table from "@/app/_components/table";
+import Tooltip from "@/app/_components/tooltip";
+import EditStatusSection from "./edit-status-section";
+import ActionListSection from "./action-list-section";
 
 export default function ApplicantTableSection({ loading = false }) {
     const { applicants, search_applicant_status } = useSelector(
-        (store) => store.job_postings
+        (store) => store.job_postings,
     );
 
     // Filter applicants based on active status filters
@@ -29,8 +25,10 @@ export default function ApplicantTableSection({ loading = false }) {
         }
 
         return applicants.data.filter((res) => {
-            if (screening_status && res.screening_status !== screening_status) return false;
-            if (interview_status && res.interview_status !== interview_status) return false;
+            if (screening_status && res.screening_status !== screening_status)
+                return false;
+            if (interview_status && res.interview_status !== interview_status)
+                return false;
             if (final_status && res.final_status !== final_status) return false;
 
             return true;
@@ -38,19 +36,19 @@ export default function ApplicantTableSection({ loading = false }) {
     }, [applicants?.data, search_applicant_status]);
 
     const columns = [
-         {
+        {
             header: "Applicant ID",
             render: (row) => (
                 <span className="font-mono text-xs font-semibold text-gray-600">
-                   {row.id}
+                    {row.id}
                 </span>
             ),
         },
-           {
+        {
             header: "User ID",
             render: (row) => (
                 <span className="font-mono text-xs font-semibold text-gray-600">
-                   {row?.user?.id}
+                    {row?.user?.id}
                 </span>
             ),
         },
@@ -59,8 +57,8 @@ export default function ApplicantTableSection({ loading = false }) {
             render: (row) => (
                 <span className="font-mono text-xs font-semibold text-gray-600">
                     {row?.created_at
-                        ? moment(row.created_at).format('MMM DD, YYYY')
-                        : 'N/A'}
+                        ? moment(row.created_at).format("MMM DD, YYYY")
+                        : "N/A"}
                 </span>
             ),
         },
@@ -68,12 +66,14 @@ export default function ApplicantTableSection({ loading = false }) {
             header: "Full Name",
             render: (row) => {
                 const personalInfo = row?.applicant?.personal_information;
-                const currentEmployeeId = row?.applicant?.account_employee?.employee_id;
+                const currentEmployeeId =
+                    row?.applicant?.account_employee?.employee_id;
                 const previousStatus = personalInfo?.previous_employee_status;
 
-                const firstName = personalInfo?.first_name || '';
-                const lastName = personalInfo?.last_name || '';
-                const fullName = `${firstName} ${lastName}`.trim() || 'Unknown Applicant';
+                const firstName = personalInfo?.first_name || "";
+                const lastName = personalInfo?.last_name || "";
+                const fullName =
+                    `${firstName} ${lastName}`.trim() || "Unknown Applicant";
 
                 return (
                     <div className="flex items-center gap-1.5">
@@ -83,7 +83,9 @@ export default function ApplicantTableSection({ loading = false }) {
                             </Tooltip>
                         )}
                         {previousStatus && (
-                            <Tooltip title={`Former employee in the ${previousStatus}`}>
+                            <Tooltip
+                                title={`Former employee in the ${previousStatus}`}
+                            >
                                 <FcButtingIn className="text-lg shrink-0" />
                             </Tooltip>
                         )}
@@ -95,12 +97,15 @@ export default function ApplicantTableSection({ loading = false }) {
             },
         },
         {
-            header: "Position",
-            render: (row) => row?.job_posting?.job_requisition?.title || 'N/A',
+            header: "Location",
+            render: (row) =>
+                row?.job_posting?.job_requisition?.location?.name || "N/A",
         },
         {
             header: "Account",
-            render: (row) => row?.job_posting?.job_requisition?.account?.name || 'Unassigned',
+            render: (row) =>
+                row?.job_posting?.job_requisition?.account?.name ||
+                "Unassigned",
         },
         {
             header: "Interview Schedule",
@@ -108,9 +113,12 @@ export default function ApplicantTableSection({ loading = false }) {
                 const scheduledDate = row?.schedule?.scheduled_date;
                 const isToday =
                     scheduledDate &&
-                    moment(scheduledDate).isSame(moment(), 'day');
+                    moment(scheduledDate).isSame(moment(), "day");
 
-                if (!row?.schedule?.google_calendar_event_id || !row?.schedule?.meeting_link) {
+                if (
+                    !row?.schedule?.google_calendar_event_id ||
+                    !row?.schedule?.meeting_link
+                ) {
                     return (
                         <span className="text-xs text-gray-400 italic">
                             Not Scheduled
@@ -120,21 +128,31 @@ export default function ApplicantTableSection({ loading = false }) {
                 return (
                     <button
                         type="button"
-                        onClick={() => window.open(row?.schedule?.meeting_link, '_blank')}
+                        onClick={() =>
+                            window.open(row?.schedule?.meeting_link, "_blank")
+                        }
                         className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-purple-50 hover:bg-purple-100 transition-colors text-left"
                     >
                         <FcVideoCall className="text-lg shrink-0" />
                         <div className="flex gap-2 items-center leading-tight">
                             <span
-                                className={`font-semibold text-xs ${isToday ? 'text-rose-600 font-bold' : 'text-gray-900'
-                                    }`}
+                                className={`font-semibold text-xs ${
+                                    isToday
+                                        ? "text-rose-600 font-bold"
+                                        : "text-gray-900"
+                                }`}
                             >
-                                {isToday ? 'Today' : moment(scheduledDate).format('MMM DD')}
+                                {isToday
+                                    ? "Today"
+                                    : moment(scheduledDate).format("MMM DD")}
                             </span>
                             <span className="text-[10px] text-gray-500 font-medium">
                                 {row?.schedule?.start_time
-                                    ? moment(row.schedule.start_time, 'HH:mm:ss').format('h:mm A')
-                                    : ''}
+                                    ? moment(
+                                          row.schedule.start_time,
+                                          "HH:mm:ss",
+                                      ).format("h:mm A")
+                                    : ""}
                             </span>
                         </div>
                     </button>
