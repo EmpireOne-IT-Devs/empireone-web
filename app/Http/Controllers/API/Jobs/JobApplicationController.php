@@ -112,7 +112,7 @@ class JobApplicationController extends Controller
             // Use Eloquent object syntax instead of array syntax
             $position = $latestApplication->job_posting->job_requisition->title ?? 'specified';
 
-            // 1. Check if they Failed the final status (3 months cooldown)
+            // 1. Check if they Failed the final status (3rd Month cooldown)
             if ($latestApplication->final_status === 'Failed') {
                 $reapplyDate = $latestApplication->created_at->copy()->addMonths(3);
                 if ($now->lessThan($reapplyDate)) {

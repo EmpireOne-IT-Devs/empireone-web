@@ -3,6 +3,32 @@ import { useSelector } from "react-redux";
 import Table from "@/app/_components/table";
 import EmployeeActionSection from "./employee-action-section";
 import ShowEmployeeDetailsSection from "./show-employee-details-section";
+import TransferSupervisorSection from "./transfer-supervisor-section";
+
+const getSupervisorName = (sup) => {
+    if (!sup) return "N/A";
+    if (typeof sup === "string") return sup;
+
+    const info =
+        sup?.leader?.user?.personal_information ||
+        sup?.personal_information ||
+        sup?.user?.personal_information ||
+        sup?.er_leader?.personal_information ||
+        sup?.department_manager?.personal_information;
+
+    const fullName = [info?.first_name, info?.last_name]
+        .filter(Boolean)
+        .join(" ")
+        .trim();
+
+    return (
+        fullName ||
+        sup?.leader?.user?.name ||
+        sup?.user?.name ||
+        sup?.name ||
+        "N/A"
+    );
+};
 
 const getCompletionDetails = (res) => {
     if (!res) return { percent: 0, missingFields: [] };
@@ -18,7 +44,14 @@ const getCompletionDetails = (res) => {
         { label: "First Name", value: res?.personal_information?.first_name },
         { label: "Last Name", value: res?.personal_information?.last_name },
         { label: "Contact Number", value: res?.personal_information?.contact },
-        { label: "Department Manager", value: res?.department_manager_id },
+        {
+            label: "Immediate Supervisor",
+            value: res?.reporting_to?.er_leader_id || res?.reporting_to?.id,
+        },
+        {
+            label: "Second Level",
+            value: res?.department_manager?.second_level_manager?.id,
+        },
         { label: "Signature", value: res?.signature },
     ];
 
@@ -132,8 +165,50 @@ function ProfileCompletionCell({ employeeName, percent, missingFields }) {
 
 export default function EmployeesTableSection({ loading }) {
     const { employees } = useSelector((store) => store.human_resources);
+    const [selectedIds, setSelectedIds] = useState([]);
+
+    const rows = employees?.data || [];
+    const allSelected =
+        rows.length > 0 && rows.every((row) => selectedIds.includes(row.id));
+
+    const toggleSelectAll = () => {
+        if (allSelected) {
+            setSelectedIds([]);
+        } else {
+            setSelectedIds(rows.map((row) => row.id));
+        }
+    };
+
+    const toggleSelectRow = (id) => {
+        setSelectedIds((prev) =>
+            prev.includes(id)
+                ? prev.filter((item) => item !== id)
+                : [...prev, id],
+        );
+    };
 
     const columns = [
+        {
+            header: (
+                <input
+                    type="checkbox"
+                    aria-label="Select all employees"
+                    checked={allSelected}
+                    onChange={toggleSelectAll}
+                    className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                />
+            ),
+            accessor: "select",
+            render: (row) => (
+                <input
+                    type="checkbox"
+                    aria-label={`Select employee ${row?.employee_id}`}
+                    checked={selectedIds.includes(row.id)}
+                    onChange={() => toggleSelectRow(row.id)}
+                    className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                />
+            ),
+        },
         {
             header: "ID",
             accessor: "employee_id",
@@ -203,6 +278,24 @@ export default function EmployeesTableSection({ loading }) {
             render: (row) => row?.location?.name,
         },
         {
+            header: "Immediate Supervisor",
+            render: (row) => (
+                <span className="text-slate-700 font-medium">
+                    {getSupervisorName(row?.reporting_to)}
+                </span>
+            ),
+        },
+        {
+            header: "Second Level",
+            render: (row) => (
+                <span className="text-slate-700 font-medium">
+                    {getSupervisorName(
+                        row?.department_manager?.second_level_manager,
+                    )}
+                </span>
+            ),
+        },
+        {
             header: "Actions",
             render: (row) => (
                 <div className="flex items-center gap-2">
@@ -213,12 +306,30 @@ export default function EmployeesTableSection({ loading }) {
     ];
 
     return (
-        <div className="w-full">
-            <Table
-                isloading={loading}
-                columns={columns}
-                data={employees?.data}
-            />
+        <div className="w-full space-y-3">
+            {selectedIds.length > 0 && (
+                <div className="flex items-center justify-between rounded-lg border border-blue-200 bg-blue-50 px-4 py-2.5">
+                    <span className="text-sm font-medium text-blue-800">
+                        {selectedIds.length} employee
+                        {selectedIds.length > 1 ? "s" : ""} selected
+                    </span>
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setSelectedIds([])}
+                            className="rounded-md px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-blue-100 transition-colors cursor-pointer"
+                        >
+                            Clear
+                        </button>
+                        <TransferSupervisorSection
+                            selectedIds={selectedIds}
+                            rows={rows}
+                        />
+                    </div>
+                </div>
+            )}
+
+            <Table isloading={loading} columns={columns} data={rows} />
         </div>
     );
 }

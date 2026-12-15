@@ -8,6 +8,7 @@ use App\Models\Account\AccountEmployee;
 use App\Models\ER\ERLeader;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class PMEvaluationController extends Controller
 {
@@ -73,8 +74,8 @@ class PMEvaluationController extends Controller
         $employees->each(function ($employee) use ($threeMonthStart, $threeMonthEnd) {
             $startDate = Carbon::parse($employee->started_at)->toDateString();
             $employee->evaluation_period = ($startDate >= $threeMonthStart && $startDate <= $threeMonthEnd)
-                ? '3 Months'
-                : '5 Months';
+                ? '3rd Month'
+                : '5th Month';
 
             // Employee full name
             $firstName = data_get($employee, 'personal_information.first_name', '');
@@ -105,11 +106,11 @@ class PMEvaluationController extends Controller
                     'supervisor_id'      => data_get($leaderUser, 'account_employee.employee_id'),
                     'supervisor_user_id' => data_get($leaderUser, 'id'),
                     'supervisor_name'    => $supName ?? null,
-                    'supervisor_email'   => data_get($leaderUser, 'email'),
+                    'supervisor_email'   => data_get($leaderUser, 'account_employee.eogs_email'),
                     'manager_id'         => data_get($managerUser, 'account_employee.employee_id'),
                     'manager_user_id'    => data_get($managerUser, 'id'),
                     'manager_name'       => $mgrName ?? null,
-                    'manager_email'      => data_get($managerUser, 'email'),
+                    'manager_email'      => data_get($managerUser, 'account_employee.eogs_email'),
                     'hr_id'              => '26011207',
                     'hr_user_id'         => '58',
                     'hr_first_name'      => 'Anthony',
@@ -133,20 +134,42 @@ class PMEvaluationController extends Controller
         //
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
-    {
-        //
-    }
 
     /**
      * Display the specified resource.
      */
-    public function show(PMEvaluation $pMEvaluation)
+    public function store(Request $request)
     {
-        //
+        $validated = $request->validate([
+            'id'              => 'nullable|integer|exists:p_m_evaluations,id',
+            'employee_id'     => 'required|string',
+            'position'        => 'nullable|string',
+            'evaluation_type' => 'required|string',
+            'scores'          => 'required|array',
+            'average_score'   => 'required|numeric',
+        ]);
+
+        // 3.00 ("Meets Expectation") and above = Passed, below = Failed
+        $status = $validated['average_score'] >= 3 ? 'Passed' : 'Failed';
+
+        $data = [
+            'evaluator_id'           => Auth::id(),
+            'position'               => $validated['position'] ?? null,
+            'scores'                 => $validated['scores'],
+            'average_score'          => $validated['average_score'],
+            'is_supervisor_approved' => true,
+            'status'                 => $status,
+        ];
+
+        if (!empty($validated['id'])) {
+            $evaluation = PMEvaluation::findOrFail($validated['id']);
+            $evaluation->update($data);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data'   => $evaluation,
+        ], 200);
     }
 
     /**

@@ -181,8 +181,34 @@ export default function TableSection({ isloading }) {
                 ? new Date(dateIssuedRaw).toLocaleDateString()
                 : "N/A";
 
-            const statusText = item?.status || "PENDING";
+            const isSigned = (val) => val === true || val === 1 || val === "1";
 
+            const getPendingSignatories = (item) => {
+                // Check if it's in the sanction signing phase
+                const isSanctionPhase = Boolean(item?.final_sanction);
+
+                const pending = [];
+
+                if (!isSanctionPhase) {
+                    if (!isSigned(item?.is_employee_acknowledge))
+                        pending.push("Employee");
+                    if (!isSigned(item?.is_supervisor_acknowledge))
+                        pending.push("Supervisor");
+                    if (!isSigned(item?.is_manager_acknowledge))
+                        pending.push("Manager");
+                    if (!isSigned(item?.is_hr_acknowledge)) pending.push("HR");
+                } else {
+                    if (!isSigned(item?.is_supervisor_sanction_acknowledge))
+                        pending.push("Supervisor (Sanction)");
+                    if (!isSigned(item?.is_manager_sanction_acknowledge))
+                        pending.push("Manager (Sanction)");
+                    if (!isSigned(item?.is_hr_sanction_acknowledge))
+                        pending.push("HR (Sanction)");
+                }
+
+                return pending;
+            };
+            const pendingSignatories = getPendingSignatories(item);
             return {
                 id: item?.id,
                 ca_id: (
@@ -228,13 +254,30 @@ export default function TableSection({ isloading }) {
                     </span>
                 ),
                 status: (
-                    <span
-                        className={`inline-block px-2.5 py-1 text-xs font-bold rounded-full ${getStatusBadgeClass(
-                            statusText,
-                        )}`}
-                    >
-                        {statusText}
-                    </span>
+                    <div className="flex flex-col items-start gap-1">
+                        <span
+                            className={`inline-block px-2.5 py-1 text-xs font-bold rounded-full ${
+                                item?.status === "ACKNOWLEDGED" ||
+                                item?.status === "COMPLETED"
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : item?.status === "PENDING"
+                                      ? "bg-amber-100 text-amber-800"
+                                      : "bg-slate-100 text-slate-700"
+                            }`}
+                        >
+                            {item?.status || "PENDING"}
+                        </span>
+
+                        {pendingSignatories.length > 0 ? (
+                            <span className="text-[11px] text-amber-700 font-medium">
+                                Pending: {pendingSignatories.join(", ")}
+                            </span>
+                        ) : (
+                            <span className="text-[11px] text-emerald-700 font-medium">
+                                All Signed
+                            </span>
+                        )}
+                    </div>
                 ),
                 workflow_target_actions: (
                     <div className="flex items-center gap-2">

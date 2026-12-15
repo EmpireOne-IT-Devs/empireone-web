@@ -524,7 +524,7 @@ const CodeOfConductDocument = () => (
 
             <LI
                 idx="10."
-                text="Prescription of Warnings. All Warning levels and types will follow a prescribed period. Warnings marked as Level 1 and 2 will prescribe for 3 months and 6 months respectively. For Warnings that are marked as Level 3, correspondingly underwent due process whereby the decision has mitigated the disciplinary action of termination, the cleansing period will take 1 year. See the below chart:"
+                text="Prescription of Warnings. All Warning levels and types will follow a prescribed period. Warnings marked as Level 1 and 2 will prescribe for 3rd Month and 6 months respectively. For Warnings that are marked as Level 3, correspondingly underwent due process whereby the decision has mitigated the disciplinary action of termination, the cleansing period will take 1 year. See the below chart:"
             />
 
             <View style={[styles.clearTable, { marginTop: 8 }]}>
@@ -545,7 +545,7 @@ const CodeOfConductDocument = () => (
                         <Text style={styles.penaltyCellText}>Level 1</Text>
                     </View>
                     <View style={styles.clearCol2}>
-                        <Text style={styles.penaltyCellText}>3 months</Text>
+                        <Text style={styles.penaltyCellText}>3rd Month</Text>
                     </View>
                 </View>
                 <View style={styles.clearRow}>

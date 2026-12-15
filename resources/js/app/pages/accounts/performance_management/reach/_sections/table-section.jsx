@@ -186,7 +186,6 @@ export default function TableSection({ isloading }) {
             accessor: "session_details",
         },
         { header: "KPI / Metrics", accessor: "kpi_metrics" },
-        { header: "Action Plan", accessor: "action_plan" },
         { header: "Status", accessor: "status" },
         { header: "Action", accessor: "action" },
     ];
@@ -296,23 +295,6 @@ export default function TableSection({ isloading }) {
                             <span className="font-semibold text-slate-700">
                                 {item?.goal_target || "N/A"}
                             </span>
-                        </div>
-                    </div>
-                ),
-                action_plan: (
-                    <div className="max-w-xs text-xs">
-                        <div className="font-semibold text-slate-800">
-                            {item?.task_name || "N/A"}
-                        </div>
-                        <div className="text-slate-500 truncate">
-                            {item?.task_description || "N/A"}
-                        </div>
-                        <div className="text-slate-400">
-                            Due:{" "}
-                            {item?.due_date
-                                ? new Date(item.due_date).toLocaleDateString()
-                                : "N/A"}{" "}
-                            ({item?.frequency || "N/A"})
                         </div>
                     </div>
                 ),

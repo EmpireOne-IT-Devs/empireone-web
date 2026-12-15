@@ -80,6 +80,43 @@ export default function TableSection({ isloading }) {
                 "N/A";
             const statusText = item?.status || "PENDING";
 
+            const isSigned = (val) => val === true || val === 1 || val === "1";
+
+            const getPendingPipSignatories = (item) => {
+                const normalizedStatus = (item?.status || "")
+                    .trim()
+                    .toLowerCase();
+                const isFinalPhase =
+                    (item?.is_passed !== null &&
+                        item?.is_passed !== undefined) ||
+                    Boolean(item?.sanction) ||
+                    normalizedStatus.includes("final") ||
+                    normalizedStatus.includes("closed");
+
+                const pending = [];
+
+                if (!isFinalPhase) {
+                    if (!isSigned(item?.is_supervisor_approved))
+                        pending.push("Supervisor");
+                    if (!isSigned(item?.is_manager_approved))
+                        pending.push("Manager");
+                    if (!isSigned(item?.is_hr_approved)) pending.push("HR");
+                    if (!isSigned(item?.is_employee_acknowledged))
+                        pending.push("Employee");
+                } else {
+                    if (!isSigned(item?.is_supervisor_final_approved))
+                        pending.push("Supervisor (Final)");
+                    if (!isSigned(item?.is_manager_final_approved))
+                        pending.push("Manager (Final)");
+                    if (!isSigned(item?.is_hr_final_approved))
+                        pending.push("HR (Final)");
+                    if (!isSigned(item?.is_employee_final_acknowledged))
+                        pending.push("Employee (Final)");
+                }
+
+                return pending;
+            };
+            const pendingSignatories = getPendingPipSignatories(item);
             return {
                 id: item?.id,
                 employee_name: (
@@ -167,13 +204,25 @@ export default function TableSection({ isloading }) {
                     </div>
                 ),
                 status: (
-                    <span
-                        className={`inline-block px-2.5 py-1 text-xs font-bold rounded-full ${getStatusBadgeClass(
-                            statusText,
-                        )}`}
-                    >
-                        {statusText}
-                    </span>
+                    <div className="flex flex-col items-start gap-1">
+                        <span
+                            className={`inline-block px-2.5 py-1 text-xs font-bold rounded-full ${getStatusBadgeClass(
+                                statusText,
+                            )}`}
+                        >
+                            {statusText}
+                        </span>
+
+                        {pendingSignatories.length > 0 ? (
+                            <span className="text-[11px] text-amber-700 font-medium">
+                                Pending: {pendingSignatories.join(", ")}
+                            </span>
+                        ) : (
+                            <span className="text-[11px] text-emerald-700 font-medium">
+                                All Signed
+                            </span>
+                        )}
+                    </div>
                 ),
                 action: (
                     <a

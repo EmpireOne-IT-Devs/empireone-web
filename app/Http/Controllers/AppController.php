@@ -43,9 +43,9 @@ class AppController extends Controller
         $employees->map(function ($employee) use ($threeMonthStart, $threeMonthEnd) {
             $startDate = Carbon::parse($employee->started_at)->toDateString();
             if ($startDate >= $threeMonthStart && $startDate <= $threeMonthEnd) {
-                $employee->evaluation_period = '3 Months';
+                $employee->evaluation_period = '3rd Month';
             } else {
-                $employee->evaluation_period = '5 Months';
+                $employee->evaluation_period = '5th Month';
             }
 
             return $employee;

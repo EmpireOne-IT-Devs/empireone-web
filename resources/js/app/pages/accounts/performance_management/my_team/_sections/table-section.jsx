@@ -316,6 +316,15 @@ export default function TableSection({ isloading }) {
             const { percent: completionPercent, missingFields } =
                 getCompletionDetails(item);
 
+            const hasEvaluation = Boolean(
+                item?.evaluation3th || item?.evaluation5th,
+            );
+            const evalLabel = item?.evaluation5th
+                ? "5th Month Eval"
+                : item?.evaluation3th
+                  ? "3rd Month Eval"
+                  : "";
+
             return {
                 id: item?.id,
                 employee_id: (
@@ -333,8 +342,17 @@ export default function TableSection({ isloading }) {
                 ),
                 full_name: (
                     <div>
-                        <div className="font-medium text-slate-800">
-                            {fullName}
+                        <div className="flex items-center gap-2 font-medium text-slate-800">
+                            <span>{fullName}</span>
+                            {hasEvaluation && (
+                                <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700 animate-pulse">
+                                    <span className="relative flex h-2 w-2">
+                                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-500 opacity-75"></span>
+                                        <span className="relative inline-flex h-2 w-2 rounded-full bg-rose-600"></span>
+                                    </span>
+                                    {evalLabel}
+                                </span>
+                            )}
                         </div>
                         <ProfileCompletionCell
                             employeeName={fullName}
@@ -349,7 +367,17 @@ export default function TableSection({ isloading }) {
                 week_2: <HoverWeekSection props_data={item} week="week_2" />,
                 week_3: <HoverWeekSection props_data={item} week="week_3" />,
                 week_4: <HoverWeekSection props_data={item} week="week_4" />,
-                action: <MenuSection props_data={item} />,
+                action: (
+                    <div className="relative inline-flex items-center">
+                        <MenuSection props_data={item} />
+                        {hasEvaluation && (
+                            <span className="pointer-events-none absolute -top-1 -right-1 flex h-2.5 w-2.5">
+                                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-500 opacity-75"></span>
+                                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-rose-600"></span>
+                            </span>
+                        )}
+                    </div>
+                ),
             };
         });
 

@@ -1,23 +1,15 @@
 import Button from "@/app/_components/button";
 import Modal from "@/app/_components/modal";
-import React, { useEffect, useMemo, useState } from "react";
+import { setAlert } from "@/app/redux/app-slice";
+import { create_performance_evaluation_service } from "@/app/services/performance-evaluation-service";
+import React, { useMemo, useState } from "react";
 import { FcLeave } from "react-icons/fc";
+import { useDispatch } from "react-redux";
 
-const EVALUATION_MILESTONES = [
-    "3rd Month (Mid-Probationary)",
-    "5th Month (Regularization)",
-];
-
-const STATUS_TO_MILESTONE = {
-    "3rd_review": "3rd Month (Mid-Probationary)",
-    "5th_review": "5th Month (Regularization)",
-};
-
-function getMilestoneFromUrl() {
+function getUrlStatus() {
     if (typeof window === "undefined") return "";
     const params = new URLSearchParams(window.location.search);
-    const status = params.get("status");
-    return STATUS_TO_MILESTONE[status] ?? "";
+    return params.get("status")?.trim().toLowerCase() ?? "";
 }
 
 const SCORE_OPTIONS = [
@@ -50,7 +42,7 @@ const EVALUATION_SECTIONS = [
             },
             {
                 key: "perfect_attendance_three_months",
-                label: "Achieves perfect attendance for at least 3 months, excluding approved leaves.",
+                label: "Achieves perfect attendance for at least 3rd Month, excluding approved leaves.",
             },
         ],
     },
@@ -224,24 +216,20 @@ function buildInitialScores() {
     }, {});
 }
 
-export default function PerformanceEvaluationForm({
-    props_data,
-    onSubmitEvaluation,
-}) {
-    const [evaluationType, setEvaluationType] = useState(getMilestoneFromUrl);
+export default function PerformanceEvaluationForm({ props_data }) {
     const [scores, setScores] = useState(buildInitialScores);
     const [submitting, setSubmitting] = useState(false);
     const [statusMessage, setStatusMessage] = useState("");
     const [open, setOpen] = useState(false);
+    const dispatch = useDispatch();
 
-    const urlMilestone = getMilestoneFromUrl();
-    const isLockedByUrl = Boolean(urlMilestone);
+    const status = getUrlStatus();
+    const activeEvaluation =
+        status === "5th Month"
+            ? props_data?.evaluation5th
+            : props_data?.evaluation3th || props_data?.evaluation5th || null;
 
-    useEffect(() => {
-        if (open) {
-            setEvaluationType(getMilestoneFromUrl());
-        }
-    }, [open]);
+    const evaluationType = activeEvaluation?.evaluation_type ?? "";
 
     const employeeId = props_data?.employee_id ?? "";
     const position = props_data?.position ?? "";
@@ -255,7 +243,6 @@ export default function PerformanceEvaluationForm({
         .join(" ");
 
     const reset = () => {
-        setEvaluationType(getMilestoneFromUrl());
         setScores(buildInitialScores());
         setStatusMessage("");
     };
@@ -293,40 +280,34 @@ export default function PerformanceEvaluationForm({
             evaluation_type: evaluationType,
             scores,
             average_score: Number(averageScore),
+            id: activeEvaluation?.id,
         };
-
-        if (onSubmitEvaluation) {
-            setSubmitting(true);
-            try {
-                await onSubmitEvaluation(payload);
-                setStatusMessage("Evaluation submitted and emailed to HR.");
-            } catch (err) {
-                setStatusMessage(
-                    "Failed to submit evaluation. Please try again.",
-                );
-            } finally {
-                setSubmitting(false);
-            }
-            return;
-        }
 
         setSubmitting(true);
         try {
-            const response = await fetch("/api/performance-evaluations", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                },
-                body: JSON.stringify(payload),
-            });
-
-            if (!response.ok) {
-                throw new Error("Request failed");
-            }
-            setStatusMessage("Evaluation submitted and emailed to HR.");
-        } catch (error) {
-            setStatusMessage("Could not reach /api/performance-evaluations.");
+            await create_performance_evaluation_service(payload);
+            dispatch(
+                setAlert({
+                    type: "success",
+                    title: "Evaluation Submitted Successfully!",
+                    message:
+                        "The performance evaluation has been saved and is ready for review.",
+                    open: true,
+                }),
+            );
+            setOpen(false);
+            reset();
+        } catch (err) {
+            dispatch(
+                setAlert({
+                    type: "error",
+                    title: "Submission Failed",
+                    message:
+                        err?.response?.data?.message ||
+                        "Failed to submit performance evaluation. Please try again.",
+                    open: true,
+                }),
+            );
         } finally {
             setSubmitting(false);
         }
@@ -357,7 +338,7 @@ export default function PerformanceEvaluationForm({
                             <h1 className="text-base font-semibold text-white">
                                 Performance Evaluation
                             </h1>
-                            {isLockedByUrl && (
+                            {evaluationType && (
                                 <span className="rounded-full bg-blue-500/80 px-3 py-0.5 text-xs font-medium text-white border border-blue-400">
                                     {evaluationType}
                                 </span>
@@ -389,37 +370,9 @@ export default function PerformanceEvaluationForm({
                                     <span className="block text-xs font-medium uppercase tracking-wider text-slate-400">
                                         Evaluation Type
                                     </span>
-                                    {isLockedByUrl ? (
-                                        <p className="text-sm font-semibold text-slate-800">
-                                            {evaluationType}
-                                        </p>
-                                    ) : (
-                                        <select
-                                            id="evaluation_type"
-                                            value={evaluationType}
-                                            onChange={(e) =>
-                                                setEvaluationType(
-                                                    e.target.value,
-                                                )
-                                            }
-                                            required
-                                            className="mt-0.5 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1 text-sm text-slate-800 focus:border-blue-500 focus:outline-none"
-                                        >
-                                            <option value="">
-                                                -- Choose Milestone --
-                                            </option>
-                                            {EVALUATION_MILESTONES.map(
-                                                (milestone) => (
-                                                    <option
-                                                        key={milestone}
-                                                        value={milestone}
-                                                    >
-                                                        {milestone}
-                                                    </option>
-                                                ),
-                                            )}
-                                        </select>
-                                    )}
+                                    <p className="text-sm font-semibold text-slate-800">
+                                        {evaluationType || "—"}
+                                    </p>
                                 </div>
                             </div>
 

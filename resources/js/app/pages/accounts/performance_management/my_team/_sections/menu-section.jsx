@@ -21,11 +21,16 @@ export default function MenuSection({ props_data }) {
                 <CreateCorrectiveActionSection props_data={props_data} />
             ),
         },
-
-        {
-            // Case 1: Passing a custom JSX component directly
-            component: <PerformanceEvaluationForm props_data={props_data} />,
-        },
+        ...(props_data?.evaluation3th || props_data?.evaluation5th
+            ? [
+                  {
+                      // Case 1: Passing a custom JSX component directly
+                      component: (
+                          <PerformanceEvaluationForm props_data={props_data} />
+                      ),
+                  },
+              ]
+            : []),
 
         // {
         //     // Case 2: Standard menu item with onClick handler

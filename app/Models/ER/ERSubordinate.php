@@ -24,10 +24,10 @@ class ERSubordinate extends Model
 
     public function has3_months_evaluation(): HasOne
     {
-        return $this->hasOne(ERPerformanceEvaluationForm::class, 'user_id', 'subordinate_id')->where('evaluation_period', '3 Months');
+        return $this->hasOne(ERPerformanceEvaluationForm::class, 'user_id', 'subordinate_id')->where('evaluation_period', '3rd Month');
     }
     public function has5_months_evaluation(): HasOne
     {
-        return $this->hasOne(ERPerformanceEvaluationForm::class, 'user_id', 'subordinate_id')->where('evaluation_period', '5 Months');
+        return $this->hasOne(ERPerformanceEvaluationForm::class, 'user_id', 'subordinate_id')->where('evaluation_period', '5th Month');
     }
 }

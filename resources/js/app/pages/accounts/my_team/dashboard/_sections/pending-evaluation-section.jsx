@@ -10,28 +10,28 @@ const DUMMY_PENDING = [
         id: 1,
         name: "Maria Santos",
         position: "Customer Service Rep",
-        period: "3 Months",
+        period: "3rd Month",
         started_at: "2026-02-10",
     },
     {
         id: 2,
         name: "Jose Reyes",
         position: "Team Leader",
-        period: "3 Months",
+        period: "3rd Month",
         started_at: "2026-02-15",
     },
     {
         id: 3,
         name: "Anna Cruz",
         position: "QA Analyst",
-        period: "5 Months",
+        period: "5th Month",
         started_at: "2025-12-01",
     },
     {
         id: 4,
         name: "Mark Dela Torre",
         position: "IT Support",
-        period: "5 Months",
+        period: "5th Month",
         started_at: "2025-12-20",
     },
 ];
@@ -80,7 +80,7 @@ export default function PendingEvaluationSection() {
                         <div className="flex items-center gap-3">
                             <span
                                 className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
-                                    item.period === "3 Months"
+                                    item.period === "3rd Month"
                                         ? "bg-blue-50 text-blue-600 border border-blue-100"
                                         : "bg-purple-50 text-purple-600 border border-purple-100"
                                 }`}

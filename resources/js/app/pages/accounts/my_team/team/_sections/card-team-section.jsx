@@ -108,7 +108,7 @@ export default function CardTeamSection() {
                         dropdown={<>
                             <TeamListSection props_data={result}>
                                 <div className="flex gap-3">
-                                    {(result?.has3_months_evaluation?.evaluation_period === "3 Months" && result?.has3_months_evaluation?.status === null) && (
+                                    {(result?.has3_months_evaluation?.evaluation_period === "3rd Month" && result?.has3_months_evaluation?.status === null) && (
                                         <Button
                                             className='w-full'
                                             onClick={() => window.open(`/accounts/${role}/performance_evaluation/${result?.employee?.account_employee?.user_id}?evaluation_period=${result?.has3_months_evaluation?.evaluation_period}`, '_blank')}
@@ -117,7 +117,7 @@ export default function CardTeamSection() {
                                         </Button>
                                     )}
 
-                                    {(result?.has5_months_evaluation?.evaluation_period === "5 Months" && result?.has5_months_evaluation?.status === null) && (
+                                    {(result?.has5_months_evaluation?.evaluation_period === "5th Month" && result?.has5_months_evaluation?.status === null) && (
                                         <Button
                                             className='w-full'
                                             onClick={() => window.open(`/accounts/${role}/performance_evaluation/${result?.employee?.account_employee?.user_id}?evaluation_period=${result?.has5_months_evaluation?.evaluation_period}`, '_blank')}

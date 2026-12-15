@@ -78,7 +78,7 @@ export default function TableSection() {
                                 {/* {
                                     res?.has3_months_evaluation?.user_id
                                 } */}
-                                {(res?.has3_months_evaluation?.evaluation_period == "3 Months" && res?.has3_months_evaluation?.status === null) && (
+                                {(res?.has3_months_evaluation?.evaluation_period == "3rd Month" && res?.has3_months_evaluation?.status === null) && (
                                     <>
                                         <a
                                             target="_blank"
@@ -91,7 +91,7 @@ export default function TableSection() {
                                 )}
 
 
-                                {(res?.has5_months_evaluation?.evaluation_period == "5 Months" && res?.has5_months_evaluation?.status === null) && (
+                                {(res?.has5_months_evaluation?.evaluation_period == "5th Month" && res?.has5_months_evaluation?.status === null) && (
                                     <>
                                         <a
                                             target="_blank"

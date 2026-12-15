@@ -37,7 +37,7 @@ const EVALUATION_SECTIONS = [
             },
             {
                 key: "perfect_attendance_three_months",
-                label: "Achieves perfect attendance for at least 3 months, excluding approved leaves.",
+                label: "Achieves perfect attendance for at least 3rd Month, excluding approved leaves.",
             },
         ],
     },

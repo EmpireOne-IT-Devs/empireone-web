@@ -41,10 +41,10 @@ class AccountEmployeeController extends Controller
         $evaluationQuery = PMEvaluation::where(function ($query) use ($authId) {
             $query->where('supervisor_user_id', $authId)
                 ->orWhere('manager_user_id', $authId);
-        });
-
-        $probation3rd = (clone $evaluationQuery)->where('evaluation_type', '3 Months')->count();
-        $probation5th = (clone $evaluationQuery)->where('evaluation_type', '5 Months')->count();
+        })->where('status', 'Pending');
+        
+        $probation3rd = (clone $evaluationQuery)->where('evaluation_type', '3rd Month')->count();
+        $probation5th = (clone $evaluationQuery)->where('evaluation_type', '5th Month')->count();
 
         // Coaching Sessions
         $coachingsQuery = PMReach::where(function ($query) use ($authId) {

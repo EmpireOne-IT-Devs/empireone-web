@@ -36,6 +36,7 @@ class PMEvaluation extends Model
         'is_hr_approved',
         'evaluation_period',
         'started_at',
+        'status'
     ];
 
 

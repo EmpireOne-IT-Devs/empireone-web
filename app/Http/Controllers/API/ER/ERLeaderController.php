@@ -43,7 +43,6 @@ class ERLeaderController extends Controller
         AccountEmployee::$defaultYear  = $year;
 
         $query = AccountEmployee::query();
-
         // 1. Secure Base Authorization: Must belong to the leader/manager
         $query->where(function ($q) use ($ids) {
             $q->whereIn('e_r_leader_id', $ids)
@@ -61,9 +60,9 @@ class ERLeaderController extends Controller
         }
 
         // 4. Status / Probationary Evaluation Filter
-        if ($request->status === '5 Months') {
+        if ($request->status === '5th Month') {
             $query->whereHas('evaluation5th');
-        } elseif ($request->status === '3 Months') {
+        } elseif ($request->status === '3rd Month') {
             $query->whereHas('evaluation3th');
         } elseif ($request->filled('status')) {
             $query->where('status', $request->status);
@@ -100,7 +99,11 @@ class ERLeaderController extends Controller
                 $q->whereMonth('created_at', $month)
                     ->whereYear('created_at', $year);
             },
-        ])->paginate(10);
+        ])
+            ->withExists(['evaluation3th', 'evaluation5th'])
+            ->orderByDesc('evaluation3th_exists')
+            ->orderByDesc('evaluation5th_exists')
+            ->paginate(10);
 
         return response()->json($teams, 200);
     }

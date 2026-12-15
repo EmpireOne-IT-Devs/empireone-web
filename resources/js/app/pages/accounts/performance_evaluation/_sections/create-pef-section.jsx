@@ -504,7 +504,7 @@ const CreatePEFSection = () => {
                 {/* Signatures & Recommendations */}
                 <div className="mt-12 grid grid-cols-2 gap-12 px-6">
                     {
-                        evaluation_period != "3 Months" && <div
+                        evaluation_period != "3rd Month" && <div
                             className={`flex flex-col gap-3 p-4 rounded-md transition-colors ${errors.recommendation ? "bg-red-50 ring-1 ring-red-300" : ""}`}
                         >
                             <p className="text-sm font-bold uppercase text-gray-800  ">

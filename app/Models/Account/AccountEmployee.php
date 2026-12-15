@@ -80,13 +80,13 @@ class AccountEmployee extends Model
     public function evaluation3th()
     {
         return $this->hasOne(PMEvaluation::class, 'employee_id', 'employee_id')
-            ->where('evaluation_type', '3 Months');
+            ->where('evaluation_type', '3rd Month')->where('status', 'Pending');
     }
 
     public function evaluation5th()
     {
         return $this->hasOne(PMEvaluation::class, 'employee_id', 'employee_id')
-            ->where('evaluation_type', '5 Months');
+            ->where('evaluation_type', '5th Month')->where('status', 'Pending');
     }
 
     protected function calculateWeekReach(int $startDay, int $endDay = 31)
