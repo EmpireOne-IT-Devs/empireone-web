@@ -4,32 +4,26 @@ import Table from "@/app/_components/table";
 import { router } from "@inertiajs/react";
 
 const DECISION_STYLES = {
-    approved: "bg-emerald-100 text-emerald-800 ring-1 ring-emerald-200",
-    passed: "bg-emerald-100 text-emerald-800 ring-1 ring-emerald-200",
     regularized: "bg-emerald-100 text-emerald-800 ring-1 ring-emerald-200",
     pending: "bg-amber-100 text-amber-800 ring-1 ring-amber-200",
-    "for review": "bg-blue-100 text-blue-800 ring-1 ring-blue-200",
-    rejected: "bg-rose-100 text-rose-800 ring-1 ring-rose-200",
-    failed: "bg-rose-100 text-rose-800 ring-1 ring-rose-200",
+    extended: "bg-blue-100 text-blue-800 ring-1 ring-blue-200",
+    "non-regularized": "bg-rose-100 text-rose-800 ring-1 ring-rose-200",
 };
 
 const DECISION_OPTIONS = [
     { label: "All Decisions", value: "" },
-    { label: "Pending", value: "PENDING" },
-    { label: "Approved", value: "APPROVED" },
-    { label: "Passed", value: "PASSED" },
     { label: "Regularized", value: "REGULARIZED" },
-    { label: "Failed", value: "FAILED" },
-    { label: "Rejected", value: "REJECTED" },
+    { label: "Non-Regularized", value: "NON-REGULARIZED" },
+    { label: "Extended", value: "EXTENDED" },
+    { label: "Pending", value: "PENDING" },
 ];
 
-const getDecisionBadgeClass = (decision) => {
-    const normalized = (decision || "pending").trim().toLowerCase();
-    return (
-        DECISION_STYLES[normalized] ||
-        "bg-slate-100 text-slate-800 ring-1 ring-slate-200"
-    );
-};
+const normalizeDecision = (decision) =>
+    (decision || "pending").trim().toLowerCase().replace(/_/g, "-");
+
+const getDecisionBadgeClass = (decision) =>
+    DECISION_STYLES[normalizeDecision(decision)] ||
+    "bg-slate-100 text-slate-800 ring-1 ring-slate-200";
 
 const ApprovalPill = ({ label, approved, title }) => (
     <span
@@ -183,8 +177,10 @@ export default function TableSection({ isloading }) {
     const formattedEvaluations = rawData
         .filter((item) => {
             if (decisionFilter) {
-                const itemDecision = (item?.decision || "").trim().toLowerCase();
-                if (itemDecision !== decisionFilter.trim().toLowerCase()) {
+                if (
+                    normalizeDecision(item?.decision) !==
+                    normalizeDecision(decisionFilter)
+                ) {
                     return false;
                 }
             }

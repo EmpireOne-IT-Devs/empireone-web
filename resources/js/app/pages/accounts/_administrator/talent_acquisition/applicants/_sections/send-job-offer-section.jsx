@@ -199,7 +199,6 @@ export default function SendJobOfferSection({ data }) {
                             <Input
                                 label="Start Date"
                                 type="date"
-                                min={new Date().toISOString().split("T")[0]}
                                 {...register("start_date", { required: "Start date is required" })}
                                 error={errors.start_date}
                             />

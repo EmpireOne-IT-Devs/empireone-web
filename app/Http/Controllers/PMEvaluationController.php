@@ -150,7 +150,7 @@ class PMEvaluationController extends Controller
         ]);
 
         // 3.00 ("Meets Expectation") and above = Passed, below = Failed
-        $status = $validated['average_score'] >= 3 ? 'Passed' : 'Failed';
+        $status = $validated['average_score'] >=  2.5 ? 'Passed' : 'Failed';
 
         $data = [
             'evaluator_id'           => Auth::id(),

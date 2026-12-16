@@ -1,7 +1,7 @@
 import axios from "axios";
 import moment from "moment";
 import React, { useState, useEffect } from "react";
-import { useForm, useFieldArray } from "react-hook-form";
+import { useForm } from "react-hook-form";
 
 import JobPostingSection from "./job-posting-section";
 import PersonalInformationSection from "./personal-information-section";
@@ -12,32 +12,32 @@ import file_convert_blob from "@/app/lib/file-convert-blob";
 import { apply_job_application_service } from "@/app/services/job-application-service";
 import { setAlert, setJobPostingId } from "@/app/redux/app-slice";
 import { useDispatch, useSelector } from "react-redux";
-import store from "@/app/store/store";
 import { Link, router } from "@inertiajs/react";
-import {
-    FiBriefcase as BriefcaseIcon,
-} from "react-icons/fi";
+import { FiBriefcase as BriefcaseIcon } from "react-icons/fi";
 import { MapPin } from "lucide-react";
 import SetScheduleSection from "./set-schedule-section";
 import { checking_applicant_service } from "@/app/services/applicants-service";
 import { getLeadAttributionFields } from "@/lib/leadAttribution";
+import DataPrivacyConsentSection from "./data-privacy-consent-section";
 
 const TalentApplicationForm = () => {
-    // ✅ Load saved step + data
     const savedData = JSON.parse(localStorage.getItem("talent_data") || "{}");
     const savedStep = parseInt(localStorage.getItem("talent_step") || "0");
     const { job_posting_id } = useSelector((store) => store.app);
     const { job_postings } = useSelector((store) => store.job_postings);
     const dispatch = useDispatch();
+
     const [step, setStep] = useState(savedStep);
+    const [isConsented, setIsConsented] = useState(false);
     const [loading, setLoading] = useState(false);
     const [checkingStatus, setCheckingStatus] = useState({
         message: null,
-        status: null
-    })
+        status: null,
+    });
     const { interviewer } = useSelector((store) => store.app);
-    const [position, setPosition] = useState('')
-    const [location, setLocation] = useState('')
+    const [position, setPosition] = useState("");
+    const [location, setLocation] = useState("");
+
     const referral_id = new URLSearchParams(window.location.search).get(
         "referral_id",
     );
@@ -47,6 +47,7 @@ const TalentApplicationForm = () => {
     const source =
         new URLSearchParams(window.location.search).get("source") ??
         "Online Application";
+
     const {
         register,
         handleSubmit,
@@ -75,8 +76,10 @@ const TalentApplicationForm = () => {
             cv: [],
             file: null,
             source: source,
-            job_posting_id: job_posting_id ?? savedData.job_posting_id,
-            ...savedData, // ✅ restore saved values
+            data_privacy_consent: false,
+            job_posting_id:
+                job_post_id ?? job_posting_id ?? savedData.job_posting_id,
+            ...savedData,
         },
     });
 
@@ -84,22 +87,21 @@ const TalentApplicationForm = () => {
     let cvFile = watchedValues.cv?.[0];
     let base64File = file_convert_blob(cvFile);
 
-
-
     useEffect(() => {
-        setStep(0)
-    }, [])
-    
+        setStep(0);
+    }, []);
+
     useEffect(() => {
         if (job_postings && watchedValues.job_posting_id) {
             const selected_posting = job_postings.find(
-                (res) => res.id == watchedValues.job_posting_id
+                (res) => res.id == watchedValues.job_posting_id,
             );
             setPosition(selected_posting?.job_requisition?.title || "");
-            setLocation(selected_posting?.job_requisition?.location?.name || "");
+            setLocation(
+                selected_posting?.job_requisition?.location?.name || "",
+            );
         }
     }, [watchedValues.job_posting_id, job_postings]);
-
 
     useEffect(() => {
         async function load_data() {
@@ -130,33 +132,42 @@ const TalentApplicationForm = () => {
         return () => clearTimeout(timeout);
     }, [watchedValues, cvFile?.name, job_posting_id]);
 
-    // ✅ Save current step
     useEffect(() => {
         localStorage.setItem("talent_step", step);
     }, [step]);
 
+    // If job_posting_id is in the URL, skip Position (0) and land on Consent (1)
     useEffect(() => {
         if (job_post_id && step <= 0) {
             dispatch(setJobPostingId(job_post_id));
+            setValue("job_posting_id", job_post_id);
             setStep(1);
         }
-    }, [step]);
+    }, [step, job_post_id]);
 
     useEffect(() => {
-        async function get_data(params) {
+        async function get_data() {
             const result = await checking_applicant_service({
                 ...watchedValues,
-                email: watchedValues.email
+                email: watchedValues.email,
             });
-            setCheckingStatus(result)
+            setCheckingStatus(result);
         }
-        get_data()
-    }, [])
+        get_data();
+    }, []);
+
+    // Step 1 (Consent) -> Proceed to Step 2 (Details) only if checked
+    const handleConsentProceed = () => {
+        if (!isConsented) return;
+        setValue("data_privacy_consent", true);
+        setStep(2);
+    };
 
     const nextStep = async () => {
-
-        if (step == 1 && checkingStatus.status != 'available') {
-            return router.visit(`/talent/application/notification?message=${checkingStatus.message}&status=${checkingStatus.status}`)
+        if (step == 2 && checkingStatus.status != "available") {
+            return router.visit(
+                `/talent/application/notification?message=${checkingStatus.message}&status=${checkingStatus.status}`,
+            );
         }
 
         const fieldsToValidate = [
@@ -190,13 +201,14 @@ const TalentApplicationForm = () => {
     };
 
     const prevStep = () => {
-        setStep((curr) => curr - 1);
+        setStep((curr) => Math.max(0, curr - 1));
     };
 
     const onSubmit = async (data) => {
         const finalData = {
             ...data,
             ...getLeadAttributionFields(),
+            data_privacy_consent: isConsented,
             referral_id: referral_id,
             source: data.source || source,
             position: position,
@@ -219,6 +231,7 @@ const TalentApplicationForm = () => {
             );
             setLoading(false);
             localStorage.clear();
+            setIsConsented(false);
             reset({
                 position: "",
                 gender: "",
@@ -233,14 +246,16 @@ const TalentApplicationForm = () => {
                 file: null,
                 marital_status: "",
                 job_posting_id: "",
+                data_privacy_consent: false,
             });
             setStep(0);
         } catch (error) {
-            setLoading(true);
+            setLoading(false);
         }
     };
 
-    const stepLabels = ["Position", "Schedule", "Review"];
+    const stepLabels = ["Position", "Consent", "Details", "Schedule", "Review"];
+    const totalSteps = stepLabels.length - 1;
 
     return (
         <>
@@ -248,67 +263,70 @@ const TalentApplicationForm = () => {
                 className="px-5 pb-5 lg:px-10 border-b"
                 style={{ borderColor: "rgba(168,85,247,0.15)" }}
             >
-
                 <div className="flex items-center mb-4 mt-8">
-                    <div className="flex items-center gap-2  justify-between w-full">
+                    <div className="flex items-center gap-2 justify-between w-full">
                         {stepLabels.map((label, i) => {
-                            const idx = i; // step 0 = Position, 1 = Details, etc.
+                            const idx = i;
                             const isActive = step === idx;
                             const isDone = step > idx;
                             return (
                                 <div
                                     key={label}
-                                    className="flex items-center gap-3 h-10 w-full"
+                                    className={`flex items-center gap-3 h-10 ${
+                                        idx < totalSteps ? "w-full" : "shrink-0"
+                                    }`}
                                 >
                                     <div
-                                        className="flex w-10 h-7 items-center justify-center rounded-full text-xs font-bold transition-all duration-300"
+                                        className="flex w-7 h-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all duration-300"
                                         style={{
                                             background: isDone
                                                 ? "linear-gradient(135deg,#a855f7,#fb923c)"
                                                 : isActive
-                                                    ? "rgba(168,85,247,0.15)"
-                                                    : "rgba(168,85,247,0.07)",
+                                                  ? "rgba(168,85,247,0.15)"
+                                                  : "rgba(168,85,247,0.07)",
                                             border: isActive
                                                 ? "1.5px solid rgba(168,85,247,0.8)"
                                                 : isDone
-                                                    ? "1.5px solid transparent"
-                                                    : "1.5px solid rgba(168,85,247,0.25)",
+                                                  ? "1.5px solid transparent"
+                                                  : "1.5px solid rgba(168,85,247,0.25)",
                                             color: isDone
                                                 ? "#fff"
                                                 : isActive
-                                                    ? "#9333ea"
-                                                    : "rgba(120,90,160,0.6)",
+                                                  ? "#9333ea"
+                                                  : "rgba(120,90,160,0.6)",
                                         }}
                                     >
                                         {isDone ? "✓" : idx + 1}
                                     </div>
                                     <span
-                                        className="text-xs font-semibold hidden sm:block"
+                                        className="text-xs font-semibold hidden sm:block whitespace-nowrap"
                                         style={{
                                             color: isActive
                                                 ? "#9333ea"
                                                 : isDone
-                                                    ? "rgba(234,88,12,0.9)"
-                                                    : "rgba(120,90,160,0.45)",
+                                                  ? "rgba(234,88,12,0.9)"
+                                                  : "rgba(120,90,160,0.45)",
                                         }}
                                     >
                                         {label}
                                     </span>
-                                    <div
-                                        className="w-[80%] h-px mx-1 hidden sm:block"
-                                        style={{
-                                            background:
-                                                step > idx
-                                                    ? "linear-gradient(90deg,#a855f7,#fb923c)"
-                                                    : "rgba(168,85,247,0.15)",
-                                        }}
-                                    />
+                                    {idx < totalSteps && (
+                                        <div
+                                            className="w-full h-px mx-1 hidden sm:block"
+                                            style={{
+                                                background:
+                                                    step > idx
+                                                        ? "linear-gradient(90deg,#a855f7,#fb923c)"
+                                                        : "rgba(168,85,247,0.15)",
+                                            }}
+                                        />
+                                    )}
                                 </div>
                             );
                         })}
                     </div>
                     <span
-                        className="text-xs font-bold tabular-nums"
+                        className="ml-3 text-xs font-bold tabular-nums"
                         style={{
                             background:
                                 "linear-gradient(90deg,#c084fc,#fb923c)",
@@ -316,7 +334,7 @@ const TalentApplicationForm = () => {
                             WebkitTextFillColor: "transparent",
                         }}
                     >
-                        {Math.round((step / 3) * 100)}%
+                        {Math.round((step / totalSteps) * 100)}%
                     </span>
                 </div>
 
@@ -328,7 +346,7 @@ const TalentApplicationForm = () => {
                     <div
                         className="h-1.5 rounded-full transition-all duration-500 ease-out"
                         style={{
-                            width: `${(step / 3) * 100}%`,
+                            width: `${(step / totalSteps) * 100}%`,
                             background:
                                 "linear-gradient(90deg,#a855f7 0%,#3b82f6 50%,#fb923c 100%)",
                             boxShadow: "0 0 10px rgba(168,85,247,0.5)",
@@ -341,21 +359,23 @@ const TalentApplicationForm = () => {
                 className="p-5 lg:px-10 lg:py-8"
                 onSubmit={handleSubmit(onSubmit)}
             >
+                {/* Step 0: Job Position Selection */}
+                {step === 0 && (
+                    <>
+                        <div className="w-full px-2 mb-2 text-left">
+                            <Link
+                                href="/talent/application"
+                                className="inline-flex items-center gap-2 text-sm font-bold text-blue-500 hover:text-blue-700 transition-colors"
+                            >
+                                <span>&larr;</span> Back to Locations
+                            </Link>
+                        </div>
+                        <JobPostingSection setStep={setStep} />
+                    </>
+                )}
 
-                {step === 0 && <>
-                    <div className="w-full px-2 mb-2 text-left">
-                        <Link
-                            href="/talent/application"
-                            className="inline-flex items-center gap-2 text-sm font-bold text-blue-500 hover:text-blue-700 transition-colors"
-                        >
-                            {/* Left arrow character */}
-                            <span>&larr;</span> Back to Locations
-                        </Link>
-                    </div>
-                    <JobPostingSection setStep={setStep} />
-                </>}
-
-                {step !== 0 && (
+                {/* Banner shown once a position is selected (Step 1+) */}
+                {step >= 1 && position && (
                     <div
                         className="flex items-center gap-3 pb-5 mb-6 rounded-xl px-4 py-3"
                         style={{
@@ -407,7 +427,18 @@ const TalentApplicationForm = () => {
                     </div>
                 )}
 
+                {/* Step 1: Data Privacy Consent */}
                 {step === 1 && (
+                    <DataPrivacyConsentSection
+                        isConsented={isConsented}
+                        setIsConsented={setIsConsented}
+                        onProceed={handleConsentProceed}
+                        onBack={prevStep}
+                    />
+                )}
+
+                {/* Step 2: Personal Information, Address & CV */}
+                {step === 2 && (
                     <>
                         <PersonalInformationSection
                             prevStep={prevStep}
@@ -434,7 +465,8 @@ const TalentApplicationForm = () => {
                     </>
                 )}
 
-                {step === 2 && (
+                {/* Step 3: Set Schedule */}
+                {step === 3 && (
                     <SetScheduleSection
                         prevStep={prevStep}
                         register={register}
@@ -444,7 +476,9 @@ const TalentApplicationForm = () => {
                         watchedValues={watchedValues}
                     />
                 )}
-                {step === 3 && (
+
+                {/* Step 4: Final Review */}
+                {step === 4 && (
                     <FinalReviewSection
                         prevStep={prevStep}
                         watchedValues={watchedValues}
@@ -452,7 +486,6 @@ const TalentApplicationForm = () => {
                     />
                 )}
             </form>
-
         </>
     );
 };

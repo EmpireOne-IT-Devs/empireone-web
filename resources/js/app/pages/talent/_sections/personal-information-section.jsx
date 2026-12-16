@@ -9,6 +9,7 @@ import { Controller } from "react-hook-form";
 import PhoneInput, { isValidPhoneNumber } from "react-phone-number-input";
 import "react-phone-number-input/style.css";
 import { checking_applicant_service } from "@/app/services/applicants-service";
+import { FiCheckCircle, FiInbox, FiMail } from "react-icons/fi";
 
 export default function PersonalInformationSection({
     register,
@@ -174,6 +175,61 @@ export default function PersonalInformationSection({
                 )}
             </div>
 
+            <div className="group relative overflow-hidden rounded-xl border border-amber-200/90 bg-gradient-to-br from-amber-50 via-orange-50/40 to-white p-3.5 sm:p-5 shadow-sm transition-all duration-300 hover:border-amber-300 hover:shadow-md">
+                {/* Left Accent Bar */}
+                <div className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-amber-400 via-orange-400 to-purple-500" />
+
+                <div className="flex flex-col gap-3 pl-1.5 sm:flex-row sm:items-start sm:gap-3.5">
+                    {/* Desktop Icon */}
+                    <div className="hidden sm:flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100/90 text-amber-600 ring-1 ring-amber-200 transition-transform duration-300 group-hover:scale-105">
+                        <FiMail className="h-5 w-5" />
+                    </div>
+
+                    {/* Text & Highlights */}
+                    <div className="min-w-0 flex-1 space-y-2.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                            {/* Mobile Inline Icon */}
+                            <div className="flex sm:hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-100/90 text-amber-600 ring-1 ring-amber-200">
+                                <FiMail className="h-4 w-4" />
+                            </div>
+
+                            <h4 className="text-sm font-bold tracking-tight text-amber-950">
+                                Important Reminder
+                            </h4>
+
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-700">
+                                Action Required
+                            </span>
+                        </div>
+
+                        <p className="text-xs sm:text-sm leading-relaxed text-slate-600">
+                            Please ensure your email address is{" "}
+                            <span className="font-semibold text-slate-900">
+                                correct and active
+                            </span>
+                            . After submitting your application, regularly check
+                            your email (including your{" "}
+                            <span className="rounded bg-amber-100/80 px-1.5 py-0.5 font-semibold text-amber-800">
+                                spam/junk folder
+                            </span>
+                            ) for updates regarding your application status and
+                            any further instructions.
+                        </p>
+
+                        {/* Quick Scannable Pills */}
+                        <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:flex-wrap">
+                            <span className="flex w-full sm:w-auto items-center gap-2 rounded-lg border border-slate-200/80 bg-white/90 px-2.5 py-1.5 sm:py-1 text-xs font-medium text-slate-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50/40">
+                                <FiCheckCircle className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                                <span>Double-check email spelling</span>
+                            </span>
+                            <span className="flex w-full sm:w-auto items-center gap-2 rounded-lg border border-slate-200/80 bg-white/90 px-2.5 py-1.5 sm:py-1 text-xs font-medium text-slate-700 transition-colors hover:border-amber-300 hover:bg-amber-50/40">
+                                <FiInbox className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                                <span>Monitor Inbox &amp; Spam/Junk</span>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="flex flex-col">
                     <Input
