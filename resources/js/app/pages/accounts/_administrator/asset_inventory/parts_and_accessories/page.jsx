@@ -15,7 +15,7 @@ import { clearErrors } from "@/app/redux/asset-part-slice";
 import { useAssetDelete, useAssetEditFromQuery } from "@/app/_hooks/use-asset-row-actions";
 import AssetDetailsModal from "../_components/asset-details-modal";
 import DeleteAssetDialog from "../_components/delete-asset-dialog";
-import { getAssetDetailFields } from "../_lib/asset-helpers";
+import { getAssetDetailFields, optionalNumber, optionalText } from "../_lib/asset-helpers";
 import HeaderSection from "./sections/header-section";
 import StatsSection from "./sections/stats-section";
 import CurrencyStrip from "./sections/currency-strip";
@@ -118,23 +118,28 @@ export default function Page() {
 
     useAssetEditFromQuery("parts", openEdit);
 
-    // A new part gets a generated tag and starts as New; an edit keeps what the form holds.
-    const toPayload = (values, editing) => ({
-        asset_tag: editing ? values.assetTag : `PT-${Date.now().toString(36).toUpperCase()}`,
-        name: values.name,
-        brand: values.brand || null,
+    // A new part starts as New; an edit keeps the form's status.
+    const toPayload = (values) => ({
+        asset_tag: optionalText(values.assetTag),
+        serial_number: optionalText(values.serialNumber),
+        name: values.name.trim(),
+        brand: optionalText(values.brand),
         part_type: values.type,
-        quantity: values.quantity,
-        low_stock_threshold: values.lowStockThreshold,
-        status: editing ? values.status : "New",
+        quantity: Number(values.quantity),
+        low_stock_threshold: Number(values.lowStockThreshold),
+        status: values.status,
+        condition: optionalText(values.condition),
+        nature: optionalText(values.nature),
+        price: optionalNumber(values.price),
+        purchase_date: optionalText(values.purchaseDate),
+        account: optionalText(values.account),
         ...(values.siteId ? { siteId: Number(values.siteId) } : {}),
-        price: values.price,
-        notes: values.description || null,
+        notes: optionalText(values.notes),
     });
 
     const handleCreateSubmit = async (values) => {
         setFormError(null);
-        const result = await dispatch(create_asset_parts_thunk(toPayload(values, false)));
+        const result = await dispatch(create_asset_parts_thunk(toPayload(values)));
         if (!create_asset_parts_thunk.fulfilled.match(result)) {
             reportFailure(result);
             return;
@@ -155,7 +160,7 @@ export default function Page() {
     const handleEditSubmit = async (values) => {
         setFormError(null);
         const result = await dispatch(
-            update_asset_parts_thunk({ uuid: editRecord.id, data: toPayload(values, true) }),
+            update_asset_parts_thunk({ uuid: editRecord.id, data: toPayload(values) }),
         );
         if (!update_asset_parts_thunk.fulfilled.match(result)) {
             reportFailure(result);
@@ -189,7 +194,7 @@ export default function Page() {
                     open: true,
                     type: "success",
                     title: "Part deleted",
-                    message: `${row.name} (${row.assetTag}) was removed from the inventory.`,
+                    message: `${row.name} (${row.assetTag || "Untagged"}) was removed from the inventory.`,
                 }),
             );
         },
@@ -249,14 +254,14 @@ export default function Page() {
                         isOpen={Boolean(viewRow)}
                         onClose={() => setViewRow(null)}
                         title={viewRow?.name ?? "Part"}
-                        subtitle={viewRow ? `Part · ${viewRow.assetTag}` : null}
+                        subtitle={viewRow ? `Part · ${viewRow.assetTag || "Untagged"}` : null}
                         fields={getAssetDetailFields("parts", viewRow)}
                     />
                     <DeleteAssetDialog
                         isOpen={Boolean(remover.target)}
                         onClose={remover.close}
                         onConfirm={remover.confirm}
-                        label={remover.target ? `${remover.target.name} (${remover.target.assetTag})` : null}
+                        label={remover.target ? `${remover.target.name} (${remover.target.assetTag || "Untagged"})` : null}
                         warning={
                             remover.target?.quantity > 0
                                 ? `This removes the whole record, including the ${remover.target.quantity} still in stock.`

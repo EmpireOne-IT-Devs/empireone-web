@@ -172,7 +172,7 @@ export default function DetailSection({ form, run, busy, actionError, reload }) 
                     >
                         <dl className="divide-y divide-gray-100">
                             <Field icon={FiBriefcase} label="Asset tag" mono>
-                                {form.assetTag}
+                                {form.assetTag || "Untagged"}
                             </Field>
                             <Field icon={FiFileText} label="Request reference">
                                 {form.itemRequestReference}

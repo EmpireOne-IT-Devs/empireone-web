@@ -52,6 +52,7 @@ class AssetSiteTest extends TestCase
         (require database_path('migrations/2026_11_21_000000_create_asset_item_requests_tables.php'))->up();
         (require database_path('migrations/2026_11_21_000001_create_asset_liability_forms_table.php'))->up();
         (require database_path(self::MIGRATION))->up();
+        (require database_path('migrations/2026_12_15_000001_make_asset_tags_nullable.php'))->up();
     }
 
     public function test_site_lookup_preserves_existing_fields_and_adds_linked_location_names(): void
@@ -199,6 +200,26 @@ class AssetSiteTest extends TestCase
         $this->assertEquals($site->location_id, $asset->location_id);
         $this->assertSame('Legacy Import Location', $asset->location);
         $this->assertSame('Desk A', $asset->site);
+    }
+
+    public function test_device_import_requires_a_tag_or_serial_and_saves_tagless_serial_rows(): void
+    {
+        $this->actingAs($this->user(), 'sanctum');
+        $site = $this->site('Import Office', 'Import Location');
+        $row = [
+            'asset_tag' => '', 'serial_number' => 'DEVICE-SN-1', 'device_type' => 'Laptop',
+            'brand' => 'Dell', 'status' => 'Working', 'availability' => 'Available',
+        ];
+
+        $this->postJson(self::API.'devices/import', ['rows' => [$row], 'siteId' => $site->id])
+            ->assertOk()->assertJsonPath('imported', 1);
+        $this->assertDatabaseHas('asset_devices', [
+            'asset_tag' => null, 'serial_number' => 'DEVICE-SN-1',
+        ]);
+
+        $this->postJson(self::API.'devices/import', [
+            'rows' => [[...$row, 'serial_number' => '']], 'siteId' => $site->id,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['rows.0.asset_tag', 'rows.0.serial_number']);
     }
 
     public function test_a_site_without_a_parent_location_does_not_invent_a_location(): void

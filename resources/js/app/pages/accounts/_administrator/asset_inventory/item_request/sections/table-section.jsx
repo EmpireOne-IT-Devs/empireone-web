@@ -80,7 +80,7 @@ export default function TableSection({
                 <div className="min-w-[180px]">
                     <span className="font-medium text-gray-900">{row.deviceName}</span>
                     <div className="mt-0.5 font-mono text-[11px] text-gray-500">
-                        {row.assetTag}
+                        {row.assetTag || "Untagged"}
                     </div>
                 </div>
             ),

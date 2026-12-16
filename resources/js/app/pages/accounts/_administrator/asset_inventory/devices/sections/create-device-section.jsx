@@ -1,20 +1,21 @@
-import React, { useEffect } from "react";
-import { Controller, useForm } from "react-hook-form";
-import { FiSave } from "react-icons/fi";
-import Modal from "@/app/_components/modal";
+import React from "react";
 import Input from "@/app/_components/input";
-import Select from "@/app/_components/select";
-import Button from "@/app/_components/button";
+import useAssetForm from "@/app/_hooks/use-asset-form";
 import {
     AVAILABILITY,
     DEVICE_STATUSES,
     DEVICE_TYPES,
 } from "./device-helpers";
-import { optionsWith } from "../../_lib/asset-helpers";
+import { ASSET_FIELD_LABELS } from "../../_lib/asset-helpers";
+import AssetFormModal from "../../_components/asset-form-modal";
+import {
+    AssetConditionFields,
+    AssetFormSection,
+    AssetNotesField,
+    AssetPurchaseFields,
+    AssetSelectField,
+} from "../../_components/asset-form-fields";
 import AssetSiteField from "../../_components/asset-site-field";
-
-const CONDITIONS = ["Brandnew", "Second Hand"];
-const NATURES = ["Dedicated", "Shared"];
 
 const DEFAULT_VALUES = {
     assetTag: "",
@@ -32,6 +33,7 @@ const DEFAULT_VALUES = {
     issuedTo: "",
     receivedBy: "",
     siteId: "",
+    notes: "",
 };
 
 const toFormValues = (record) => ({
@@ -50,6 +52,7 @@ const toFormValues = (record) => ({
     issuedTo: record.issuedTo ?? "",
     receivedBy: record.receivedBy ?? "",
     siteId: record.siteId == null ? "" : String(record.siteId),
+    notes: record.notes ?? "",
 });
 
 // Maps API field names (snake_case) to form field names (camelCase).
@@ -76,85 +79,44 @@ export default function CreateDeviceSection({
         register,
         handleSubmit,
         control,
-        reset,
-        setError,
         formState: { errors, isSubmitting },
-    } = useForm({ defaultValues: DEFAULT_VALUES });
-    const editing = Boolean(record);
-
-    // Start from the record being edited, or from a clean form when adding.
-    useEffect(() => {
-        if (isOpen) reset(record ? toFormValues(record) : DEFAULT_VALUES);
-    }, [isOpen, record, reset]);
-
-    // Map Laravel 422 errors onto the matching inputs.
-    useEffect(() => {
-        Object.entries(apiErrors).forEach(([field, messages]) => {
-            const formField = API_TO_FORM[field] ?? field;
-            const message = Array.isArray(messages) ? messages[0] : String(messages);
-            setError(formField, { type: "server", message });
-        });
-    }, [apiErrors, setError]);
-
-    const handleClose = () => {
-        reset(DEFAULT_VALUES);
-        onClose?.();
-    };
-
-    const submit = async (values) => {
-        await onSubmit?.({
-            asset_tag: values.assetTag.trim(),
-            serial_number: values.serialNumber.trim() || null,
-            device_type: values.deviceType,
-            brand: values.brand.trim(),
-            model: values.model.trim() || null,
-            status: values.status,
-            availability: values.availability,
-            condition: values.condition || null,
-            nature: values.nature || null,
-            price: values.price === "" ? null : Number(values.price),
-            purchase_date: values.purchaseDate || null,
-            account: values.account.trim() || null,
-            issued_to: values.issuedTo.trim() || null,
-            received_by: values.receivedBy.trim() || null,
-            ...(values.siteId ? { siteId: Number(values.siteId) } : {}),
-        });
-    };
+        editing,
+        handleClose,
+    } = useAssetForm({
+        apiErrors,
+        apiToForm: API_TO_FORM,
+        defaultValues: DEFAULT_VALUES,
+        isOpen,
+        onClose,
+        record,
+        toFormValues,
+    });
 
     return (
-        <Modal
+        <AssetFormModal
             isOpen={isOpen}
-            onClose={handleClose}
-            trapFocus
-            ariaLabel={editing ? `Edit Device ${record.assetTag}` : "Add Device"}
-            width="max-w-xl"
-            title={
-                <div>
-                    <h2 className="text-[15px] font-semibold leading-snug text-neutral-800">
-                        {editing ? `Edit Device ${record.assetTag}` : "Add Device"}
-                    </h2>
-                    <p className="mt-0.5 text-xs text-gray-400">
-                        {editing ? "Update this device's record." : "Register a new device in the inventory."}
-                    </p>
-                </div>
-            }
+            handleClose={handleClose}
+            handleSubmit={handleSubmit}
+            onSubmit={onSubmit}
+            editing={editing}
+            submitting={submitting}
+            isSubmitting={isSubmitting}
+            saveError={saveError}
+            title={editing ? `Edit Device ${record.assetTag || "Untagged"}` : "Add Device"}
+            ariaLabel={editing ? `Edit Device ${record.assetTag || "Untagged"}` : "Add Device"}
+            subtitle={editing ? "Update this device's record." : "Register a new device in the inventory."}
+            saveLabel="Save Device"
         >
-            <form
-                onSubmit={handleSubmit(submit)}
-                className="mt-4 flex flex-col gap-4 p-2"
-                noValidate
-            >
+            <AssetFormSection title="Device information">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <Input
-                        label="Asset tag"
+                        label={ASSET_FIELD_LABELS.assetTag}
                         name="assetTag"
                         error={errors.assetTag}
-                        {...register("assetTag", {
-                            required: "Asset tag is required.",
-                        })}
+                        {...register("assetTag")}
                     />
                     <Input
-                        label="Serial number"
+                        label={ASSET_FIELD_LABELS.serialNumber}
                         name="serialNumber"
                         error={errors.serialNumber}
                         {...register("serialNumber")}
@@ -162,24 +124,9 @@ export default function CreateDeviceSection({
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Controller
-                        name="deviceType"
-                        control={control}
-                        rules={{ required: "Select a device type." }}
-                        render={({ field }) => (
-                            <Select
-                                keyboardNavigation
-                                label="Device type"
-                                name="deviceType"
-                                options={optionsWith(DEVICE_TYPES, record?.deviceType)}
-                                value={field.value}
-                                onChange={field.onChange}
-                                error={errors.deviceType}
-                            />
-                        )}
-                    />
+                    <AssetSelectField control={control} errors={errors} name="deviceType" label="Device type *" options={DEVICE_TYPES} currentValue={record?.deviceType} rules={{ required: "Select a device type." }} />
                     <Input
-                        label="Brand"
+                        label="Brand *"
                         name="brand"
                         error={errors.brand}
                         {...register("brand", {
@@ -188,110 +135,23 @@ export default function CreateDeviceSection({
                     />
                 </div>
 
-                <Input
-                    label="Model"
-                    name="model"
-                    error={errors.model}
-                    {...register("model")}
-                />
-
+                <Input label="Model" name="model" error={errors.model} {...register("model")} />
+            </AssetFormSection>
+            <AssetFormSection title="Status and condition">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Controller
-                        name="status"
-                        control={control}
-                        rules={{ required: "Select a status." }}
-                        render={({ field }) => (
-                            <Select
-                                keyboardNavigation
-                                label="Status"
-                                name="status"
-                                options={optionsWith(DEVICE_STATUSES, record?.status)}
-                                value={field.value}
-                                onChange={field.onChange}
-                                error={errors.status}
-                            />
-                        )}
-                    />
-                    <Controller
-                        name="availability"
-                        control={control}
-                        rules={{ required: "Select availability." }}
-                        render={({ field }) => (
-                            <Select
-                                keyboardNavigation
-                                label="Availability"
-                                name="availability"
-                                options={optionsWith(AVAILABILITY, record?.availability)}
-                                value={field.value}
-                                onChange={field.onChange}
-                                error={errors.availability}
-                            />
-                        )}
-                    />
+                    <AssetSelectField control={control} errors={errors} name="status" label="Status *" options={DEVICE_STATUSES} currentValue={record?.status} rules={{ required: "Select a status." }} />
+                    <AssetSelectField control={control} errors={errors} name="availability" label="Availability *" options={AVAILABILITY} currentValue={record?.availability} rules={{ required: "Select availability." }} />
                 </div>
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Controller
-                        name="condition"
-                        control={control}
-                        render={({ field }) => (
-                            <Select
-                                keyboardNavigation
-                                label="Condition"
-                                name="condition"
-                                options={optionsWith(CONDITIONS, record?.condition)}
-                                value={field.value}
-                                onChange={field.onChange}
-                                error={errors.condition}
-                            />
-                        )}
-                    />
-                    <Controller
-                        name="nature"
-                        control={control}
-                        render={({ field }) => (
-                            <Select
-                                keyboardNavigation
-                                label="Nature"
-                                name="nature"
-                                options={optionsWith(NATURES, record?.nature)}
-                                value={field.value}
-                                onChange={field.onChange}
-                                error={errors.nature}
-                            />
-                        )}
-                    />
-                </div>
-
+                <AssetConditionFields control={control} errors={errors} record={record} />
+            </AssetFormSection>
+            <AssetFormSection title="Purchase information">
+                <AssetPurchaseFields register={register} errors={errors} />
+            </AssetFormSection>
+            <AssetFormSection title="Location and assignment">
+                <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} />
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <Input
-                        label="Price (₱) — optional"
-                        name="price"
-                        type="number"
-                        min="0"
-                        error={errors.price}
-                        {...register("price", {
-                            min: { value: 0, message: "Price cannot be negative." },
-                        })}
-                    />
-                    <Input
-                        label="Purchase date"
-                        name="purchaseDate"
-                        type="date"
-                        error={errors.purchaseDate}
-                        {...register("purchaseDate")}
-                    />
-                </div>
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Input
-                        label="Account"
-                        name="account"
-                        error={errors.account}
-                        {...register("account")}
-                    />
-                    <Input
-                        label="Issued to"
+                        label={ASSET_FIELD_LABELS.issuedTo}
                         name="issuedTo"
                         error={errors.issuedTo}
                         {...register("issuedTo")}
@@ -300,43 +160,16 @@ export default function CreateDeviceSection({
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <Input
-                        label="Received by"
+                        label={ASSET_FIELD_LABELS.receivedBy}
                         name="receivedBy"
                         error={errors.receivedBy}
                         {...register("receivedBy")}
                     />
                 </div>
-
-                <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} />
-
-                {saveError && (
-                    <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
-                        {saveError}
-                    </p>
-                )}
-
-                <div className="mt-2 flex flex-col justify-end gap-2 border-t border-gray-100 pt-4 sm:flex-row">
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        outlined
-                        onClick={handleClose}
-                        className="w-full sm:w-auto"
-                    >
-                        Cancel
-                    </Button>
-                    <Button
-                        type="submit"
-                        variant="success"
-                        disabled={isSubmitting || submitting}
-                        loading={isSubmitting || submitting}
-                        className="w-full sm:w-auto"
-                    >
-                        <FiSave className="mr-2 h-4 w-4" />
-                        {editing ? "Save changes" : "Save Device"}
-                    </Button>
-                </div>
-            </form>
-        </Modal>
+            </AssetFormSection>
+            <AssetFormSection title="Notes">
+                <AssetNotesField register={register} errors={errors} />
+            </AssetFormSection>
+        </AssetFormModal>
     );
 }

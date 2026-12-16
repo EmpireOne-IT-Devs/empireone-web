@@ -44,8 +44,10 @@ class AssetInventoryCrudTest extends TestCase
         foreach (glob(database_path('migrations'.DIRECTORY_SEPARATOR.'2026_11_10_*_create_asset_*_table.php')) as $path) {
             (require $path)->up();
         }
+        (require database_path('migrations/2026_11_23_100000_create_asset_system_units_table.php'))->up();
         (require database_path('migrations/2026_11_21_000000_create_asset_item_requests_tables.php'))->up();
         (require database_path('migrations/2026_11_21_000001_create_asset_liability_forms_table.php'))->up();
+        (require database_path('migrations/2026_12_15_000001_make_asset_tags_nullable.php'))->up();
     }
 
     public static function assets(): array
@@ -64,7 +66,19 @@ class AssetInventoryCrudTest extends TestCase
     {
         $asset = $model::create(['asset_tag' => 'TAG-001', 'notes' => 'Keep me.', ...$values]);
         $url = self::API.$path.'/'.$asset->uuid;
-        $payload = ['asset_tag' => 'TAG-002', 'location' => 'Main office', ...$values];
+        $serialNumber = 'SERIAL-'.strtoupper(str_replace(' ', '-', $type));
+        $payload = [
+            'asset_tag' => 'TAG-002',
+            'location' => 'Main office',
+            ...$values,
+            'serial_number' => $serialNumber,
+            'condition' => 'Second Hand',
+            'purchase_date' => '2025-12-01',
+            'account' => 'Operations',
+        ];
+        if ($type !== 'peripherals') {
+            $payload['nature'] = 'Shared';
+        }
 
         $this->actingAs($this->user('employee', User::ROLE_EMPLOYEE), 'sanctum');
         $this->putJson($url, $payload)->assertForbidden();
@@ -75,8 +89,17 @@ class AssetInventoryCrudTest extends TestCase
         $this->putJson($url, [...$payload, 'asset_tag' => 'TAKEN'])->assertUnprocessable()->assertJsonValidationErrors('asset_tag');
         $this->putJson($url, $payload)->assertOk()
             ->assertJsonPath('data.assetTag', 'TAG-002')->assertJsonPath('data.location', 'Main office')
-            // A field the form does not send keeps its value.
+            ->assertJsonPath('data.serialNumber', $serialNumber)
+            ->assertJsonPath('data.condition', 'Second Hand')
+            ->assertJsonPath('data.purchaseDate', '2025-12-01')
+            ->assertJsonPath('data.account', 'Operations')
+            // A partial update that omits notes keeps its existing value.
             ->assertJsonPath('data.notes', 'Keep me.');
+        if ($type !== 'peripherals') {
+            $this->assertSame('Shared', $model::findOrFail($asset->id)->nature);
+        }
+        $this->putJson($url, [...$payload, 'asset_tag' => null])->assertOk()
+            ->assertJsonPath('data.assetTag', null);
 
         $this->deleteJson($url)->assertNoContent();
         $this->assertSoftDeleted($asset->getTable(), ['id' => $asset->id]);
@@ -114,6 +137,33 @@ class AssetInventoryCrudTest extends TestCase
         $this->putJson($url, [...$payload, 'location' => 'Issued site'])->assertOk()->assertJsonPath('data.location', 'Issued site');
         $this->deleteJson($url)->assertNoContent();
         $this->assertSoftDeleted($asset->getTable(), ['id' => $asset->id]);
+    }
+
+    #[DataProvider('assets')]
+    public function test_asset_tags_are_nullable_and_remain_unique_when_present(string $path, string $type, string $model, array $values): void
+    {
+        $first = $model::create(['asset_tag' => null, ...$values]);
+        $second = $model::create(['asset_tag' => null, ...$values]);
+
+        $this->assertNull($first->asset_tag);
+        $this->assertNull($second->asset_tag);
+
+        $model::create(['asset_tag' => 'TAG-UNIQUE', ...$values]);
+        $this->expectException(\Illuminate\Database\QueryException::class);
+        $model::create(['asset_tag' => 'TAG-UNIQUE', ...$values]);
+    }
+
+    public function test_asset_item_requests_and_liability_forms_allow_missing_asset_tags(): void
+    {
+        $asset = AssetPart::create([
+            'asset_tag' => null, 'name' => 'Adapter', 'part_type' => 'Adapter',
+            'quantity' => 1, 'status' => 'Working',
+        ]);
+        $request = $this->request('parts', $asset, AssetItemRequest::PENDING);
+        $form = $this->form($request, AssetLiabilityForm::PENDING);
+
+        $this->assertNull($request->asset_tag);
+        $this->assertNull($form->asset_tag);
     }
 
     private function request(string $type, Model $asset, string $status, ?string $formStatus = null): AssetItemRequest

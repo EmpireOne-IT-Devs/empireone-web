@@ -30,6 +30,7 @@ class AssetSystemUnitResource extends JsonResource
             'locationId' => $this->location_id,
             'locationName' => $this->assetLocation?->name,
             'station' => $this->station,
+            'issuedTo' => $this->issued_to,
             'customBuilt' => str_contains(mb_strtolower($this->name), 'custom'),
             'createdAt' => $this->created_at?->toDateTimeString(),
         ];

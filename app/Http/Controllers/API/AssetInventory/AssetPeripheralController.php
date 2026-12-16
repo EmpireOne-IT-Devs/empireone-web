@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\AssetInventory\StoreAssetPeripheralRequest;
 use App\Http\Resources\AssetInventory\AssetPeripheralResource;
 use App\Models\AssetInventory\AssetPeripheral;
+use App\Services\AssetInventorySearch;
 use App\Services\AssetSiteService;
 use App\Services\AssetUsageGuard;
 use Illuminate\Http\Request;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\Gate;
 
 class AssetPeripheralController extends Controller
 {
-    public function get_all(Request $request)
+    public function get_all(Request $request, AssetInventorySearch $inventorySearch)
     {
         Gate::authorize('viewAny', AssetPeripheral::class);
 
@@ -47,7 +48,10 @@ class AssetPeripheralController extends Controller
         ];
 
         $perPage = min((int) $request->query('per_page', 10), 100);
-        return AssetPeripheralResource::collection($query->paginate($perPage)->appends($request->query()))
+        $peripherals = $query->paginate($perPage)->appends($request->query());
+        $inventorySearch->attachCurrentRecipients($peripherals->getCollection(), 'peripherals');
+
+        return AssetPeripheralResource::collection($peripherals)
             ->additional(['stats' => $stats]);
     }
 

@@ -3,7 +3,7 @@ import { excelDateToISO } from "../../_lib/excel-utils";
 // Target schema for the Devices import. Synonyms drive header auto-mapping
 // against sheets like "End Points" (Unit / Asset Tag / SN / Model / Status / …).
 export const DEVICE_IMPORT_FIELDS = [
-    { key: "asset_tag", label: "Asset Tag", required: true, synonyms: ["Asset Tag", "AssetTag", "Tag"] },
+    { key: "asset_tag", label: "Asset Tag", required: false, synonyms: ["Asset Tag", "AssetTag", "Tag"] },
     { key: "serial_number", label: "Serial Number", required: false, synonyms: ["SN", "Serial", "Serial Number", "Serial No."] },
     { key: "device_type", label: "Device Type", required: true, synonyms: ["Unit", "Device Type", "Type", "Device"] },
     { key: "brand", label: "Brand", required: true, synonyms: ["Model", "Brand", "Brand | Model", "Model | Brand"] },
@@ -61,7 +61,9 @@ export function transformDeviceRow(mapped) {
     const errors = [];
 
     const assetTag = String(mapped.asset_tag ?? "").trim();
-    if (!assetTag) errors.push("Asset tag is required");
+    const serial = String(mapped.serial_number ?? "").trim();
+    const hasSerial = serial !== "" && serial.toUpperCase() !== "N/A";
+    if (!assetTag && !hasSerial) errors.push("Asset tag or serial number is required");
 
     const rawType = String(mapped.device_type ?? "").trim().toLowerCase();
     const deviceType = TYPE_MAP[rawType] ?? null;
@@ -80,13 +82,11 @@ export function transformDeviceRow(mapped) {
     const account = String(mapped.account ?? "").trim();
     const isStock = account.toLowerCase() === "stock";
 
-    const serial = String(mapped.serial_number ?? "").trim();
-
     return {
         errors,
         row: {
-            asset_tag: assetTag,
-            serial_number: serial && serial.toUpperCase() !== "N/A" ? serial : null,
+            asset_tag: assetTag || null,
+            serial_number: hasSerial ? serial : null,
             device_type: deviceType,
             brand,
             model: String(mapped.model ?? "").trim() || null,

@@ -59,7 +59,7 @@ export default function OnBehalfAcknowledgmentControls({ form, run, busy, action
             <Confirmation isOpen={open} onClose={close} title={`Acknowledge ${form.id} on behalf?`}>
                 <form onSubmit={submit} className="space-y-4 pt-1">
                     <p className="text-sm text-gray-600">
-                        You are confirming that {form.employeeName} received asset {form.assetTag}. Your name and your own
+                        You are confirming that {form.employeeName} received asset {form.assetTag || "without an asset tag"}. Your name and your own
                         signature on file will be recorded on the form, so the employee's profile and signature are not
                         needed. This issues the asset and cannot be undone.
                     </p>

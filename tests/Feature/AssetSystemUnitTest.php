@@ -19,6 +19,8 @@ class AssetSystemUnitTest extends TestCase
 
     private const IMPORT_FIELDS_MIGRATION = 'migrations/2026_11_24_000000_add_import_fields_to_asset_system_units.php';
 
+    private const OPTIONAL_TAGS_MIGRATION = 'migrations/2026_12_15_000001_make_asset_tags_nullable.php';
+
     private const IMPORT_API = '/api/asset_inventory/import';
 
     private Site $site;
@@ -51,6 +53,9 @@ class AssetSystemUnitTest extends TestCase
             (require $path)->up();
         }
         (require database_path('migrations/2026_12_04_000000_add_site_and_location_to_asset_tables.php'))->up();
+        (require database_path('migrations/2026_11_21_000000_create_asset_item_requests_tables.php'))->up();
+        (require database_path('migrations/2026_11_21_000001_create_asset_liability_forms_table.php'))->up();
+        (require database_path(self::OPTIONAL_TAGS_MIGRATION))->up();
         $location = Location::create(['name' => 'Main office']);
         $this->site = Site::create(['name' => 'Main site', 'location_id' => $location->id]);
     }
@@ -66,7 +71,7 @@ class AssetSystemUnitTest extends TestCase
 
         $analysis = $this->postJson(self::IMPORT_API.'/analyze', ['rows' => [
             $sheetRow(['asset_tag' => 'EOG001', 'sn' => 'SN-1', 'model' => 'HP', 'condition' => 'Brandnew', 'nature' => 'Dedicated', 'date_purchased' => '45292']),
-            $sheetRow(['status' => 'Damage', 'remarks' => 'Stock']),
+            $sheetRow(['sn' => 'SN-2', 'status' => 'Damage', 'remarks' => 'Stock']),
             $sheetRow(['model' => 'TRENDSONIC', 'remarks' => 'Stock']),
             $sheetRow(['unit' => 'Monitor', 'model' => 'AOC']),
             $sheetRow(['unit' => 'Monitor', 'asset_tag' => 'MON001', 'model' => 'AOC']),
@@ -80,32 +85,32 @@ class AssetSystemUnitTest extends TestCase
             ])
             ->assertJsonPath('rows.1.status', 'ready')
             ->assertJsonPath('rows.1.payload.asset_tag', '')
-            ->assertJsonPath('rows.1.payload.serial_number', null)
+            ->assertJsonPath('rows.1.payload.serial_number', 'SN-2')
             ->assertJsonPath('rows.1.payload.name', 'PC')
             ->assertJsonPath('rows.1.payload.status', 'Maintenance')
-            ->assertJsonPath('rows.1.payload.purchase_date', null)
-            ->assertJsonPath('rows.2.payload.status', 'Available')
-            // Other modules still need a real asset tag, but a missing serial number is fine.
+            ->assertJsonPath('rows.2.status', 'invalid')
+            ->assertJsonPath('rows.2.warnings.0', 'Asset tag or serial number is required')
             ->assertJsonPath('rows.3.module', 'monitors')
             ->assertJsonPath('rows.3.status', 'invalid')
-            ->assertJsonPath('rows.3.warnings.0', 'Asset tag is required')
+            ->assertJsonPath('rows.3.warnings.0', 'Asset tag or serial number is required')
             ->assertJsonPath('rows.4.status', 'ready')
             ->assertJsonPath('rows.4.payload.serial_number', null)
             ->json('rows');
 
-        $units = ['system_units' => ['rows' => array_column(array_slice($analysis, 0, 3), 'payload')]];
+        $units = ['system_units' => ['rows' => array_column(array_slice($analysis, 0, 2), 'payload')]];
         $this->postJson(self::IMPORT_API.'/commit', ['modules' => $units, 'siteId' => $this->site->id])->assertOk()
-            ->assertJsonPath('modules.system_units.imported', 3)
+            ->assertJsonPath('modules.system_units.imported', 2)
             ->assertJsonPath('modules.system_units.skipped', []);
         $this->assertSame(
-            ['EOG001', 'SU-0001', 'SU-0002'],
+            [null, 'EOG001'],
             AssetSystemUnit::orderBy('asset_tag')->pluck('asset_tag')->all(),
         );
 
-        // A second import skips the row it can recognise by its tag.
+        // A second import skips rows it can recognise by tag or serial number.
         $this->postJson(self::IMPORT_API.'/commit', ['modules' => $units, 'siteId' => $this->site->id])->assertOk()
             ->assertJsonPath('modules.system_units.skipped.0.reason', 'Duplicate asset tag');
         $this->assertSame(1, AssetSystemUnit::where('asset_tag', 'EOG001')->count());
+        $this->assertSame(1, AssetSystemUnit::where('serial_number', 'SN-2')->count());
 
         $this->getJson(self::API.'?search=SN-1')->assertOk()
             ->assertJsonPath('meta.total', 1)
@@ -117,12 +122,10 @@ class AssetSystemUnitTest extends TestCase
             ->assertJsonPath('data.0.cpu', null);
     }
 
-    public function test_generated_tags_skip_imported_tags_that_share_the_prefix(): void
+    public function test_system_units_without_tags_are_saved_without_generating_one(): void
     {
-        $this->unit(['asset_tag' => 'SU-LEGACY-ITEM']);
-        $this->unit(['asset_tag' => 'SU-0001']);
-
-        $this->assertSame('SU-0002', $this->unit()->asset_tag);
+        $unit = $this->unit();
+        $this->assertNull($unit->asset_tag);
     }
 
     public function test_only_admins_can_list_or_create_system_units(): void
@@ -136,7 +139,7 @@ class AssetSystemUnitTest extends TestCase
         $this->assertDatabaseCount('asset_system_units', 0);
     }
 
-    public function test_create_validates_input_and_assigns_sequential_tags_that_are_never_reused(): void
+    public function test_create_accepts_optional_asset_tags_and_preserves_a_supplied_tag(): void
     {
         $this->actingAs($this->user('admin'), 'sanctum');
 
@@ -148,7 +151,7 @@ class AssetSystemUnitTest extends TestCase
 
         $first = $this->postJson(self::API, [...$this->values(), 'id' => 'SU-9999', 'asset_tag' => 'SU-9999', 'uuid' => 'forged'])
             ->assertCreated()
-            ->assertJsonPath('data.id', 'SU-0001')
+            ->assertJsonPath('data.id', 'SU-9999')
             ->assertJsonPath('data.name', 'Dell OptiPlex 7010')
             ->assertJsonPath('data.type', 'Desktop')
             ->assertJsonPath('data.status', 'Available')
@@ -157,35 +160,14 @@ class AssetSystemUnitTest extends TestCase
             ->json('data');
         $this->assertNotSame('forged', $first['uuid']);
         $this->assertDatabaseHas('asset_system_units', [
-            'asset_tag' => 'SU-0001', 'system_type' => 'Desktop', 'cpu' => 'Intel Core i5-13500', 'location' => 'Main office',
+            'asset_tag' => 'SU-9999', 'system_type' => 'Desktop', 'cpu' => 'Intel Core i5-13500', 'location' => 'Main office',
         ]);
 
         $this->postJson(self::API, [...$this->values(), 'name' => 'Custom Build — Ryzen 7', 'station' => 'Station 04'])
-            ->assertCreated()->assertJsonPath('data.id', 'SU-0002')
+            ->assertCreated()->assertJsonPath('data.id', null)
             ->assertJsonPath('data.station', 'Station 04')->assertJsonPath('data.customBuilt', true);
 
-        // A deleted unit keeps its tag, so the next unit moves on to a new number.
-        AssetSystemUnit::where('asset_tag', 'SU-0002')->firstOrFail()->delete();
-        $this->postJson(self::API, $this->values())->assertCreated()->assertJsonPath('data.id', 'SU-0003');
-    }
-
-    public function test_a_tag_taken_by_a_concurrent_save_is_retried_with_the_next_tag(): void
-    {
-        $this->actingAs($this->user('admin'), 'sanctum');
-        $attempts = 0;
-        // Boot the model first so its own tag-assigning hook runs before this one.
-        new AssetSystemUnit;
-        AssetSystemUnit::creating(function (AssetSystemUnit $unit) use (&$attempts) {
-            if (++$attempts === 1) {
-                // Simulate another request saving the same tag first.
-                $unit->replicate()->forceFill(['uuid' => (string) Str::uuid()])->saveQuietly();
-            }
-        });
-
-        $this->postJson(self::API, $this->values())->assertCreated()->assertJsonPath('data.id', 'SU-0002');
-
-        $this->assertSame(2, $attempts);
-        $this->assertSame(['SU-0001', 'SU-0002'], AssetSystemUnit::orderBy('asset_tag')->pluck('asset_tag')->all());
+        $this->postJson(self::API, $this->values())->assertCreated()->assertJsonPath('data.id', null);
     }
 
     public function test_list_filters_paginates_and_reports_inventory_wide_stats(): void
@@ -195,7 +177,10 @@ class AssetSystemUnitTest extends TestCase
             ->assertJsonPath('meta.total', 0)->assertJsonPath('stats.total', 0);
 
         foreach (range(1, 11) as $number) {
-            $this->unit(['name' => "Office Desktop {$number}", 'station' => "Station {$number}"]);
+            $this->unit([
+                'name' => "Office Desktop {$number}", 'station' => "Station {$number}",
+                ...($number === 1 ? ['asset_tag' => 'SU-SEARCH'] : []),
+            ]);
         }
         $this->unit(['name' => 'Custom Build Creator', 'system_type' => 'Workstation', 'status' => 'Assigned', 'location' => 'Remote', 'cpu' => 'AMD Ryzen 7']);
         $this->unit(['name' => 'Rack Server', 'system_type' => 'Server', 'status' => 'Maintenance', 'os' => 'Windows Server 2022']);
@@ -215,7 +200,7 @@ class AssetSystemUnitTest extends TestCase
         $this->getJson(self::API.'?status=Maintenance')->assertOk()
             ->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.type', 'Server');
         $this->getJson(self::API.'?location=Remote')->assertOk()->assertJsonPath('meta.total', 1);
-        foreach (['ryzen' => 1, 'server 2022' => 1, 'Station 11' => 1, 'SU-0001' => 1, 'removed' => 0] as $search => $total) {
+        foreach (['ryzen' => 1, 'server 2022' => 1, 'Station 11' => 1, 'SU-SEARCH' => 1, 'removed' => 0] as $search => $total) {
             $this->getJson(self::API.'?search='.urlencode($search))->assertOk()->assertJsonPath('meta.total', $total);
         }
         $this->getJson(self::API.'?status=Available&type=Desktop&search=office')->assertOk()->assertJsonPath('meta.total', 11);
@@ -229,7 +214,11 @@ class AssetSystemUnitTest extends TestCase
         // Imported units have no specs or location; editing one must not require them.
         $unit = $this->unit(['cpu' => null, 'ram' => null, 'storage' => null, 'os' => null, 'location' => null, 'serial_number' => 'SN-7']);
         $url = self::API.'/'.$unit->uuid;
-        $changes = ['name' => 'Front Desk PC', 'type' => 'Workstation', 'status' => 'Assigned', 'station' => 'Station 02'];
+        $changes = [
+            'name' => 'Front Desk PC', 'type' => 'Workstation', 'status' => 'Assigned',
+            'station' => 'Station 02', 'serial_number' => 'SN-8', 'condition' => 'Second Hand',
+            'nature' => 'Dedicated', 'purchase_date' => '2025-02-14', 'account' => 'IT Operations',
+        ];
 
         $this->getJson($url)->assertUnauthorized();
         $this->actingAs($this->user('employee', User::ROLE_EMPLOYEE), 'sanctum');
@@ -248,9 +237,14 @@ class AssetSystemUnitTest extends TestCase
             ->assertJsonPath('data.name', 'Front Desk PC')->assertJsonPath('data.type', 'Workstation')
             ->assertJsonPath('data.status', 'Assigned')->assertJsonPath('data.station', 'Station 02')
             ->assertJsonPath('data.cpu', 'Intel Core i7')
-            // Fields the form does not send, and the generated tag, are left alone.
-            ->assertJsonPath('data.id', 'SU-0001')->assertJsonPath('data.serialNumber', 'SN-7')
+            ->assertJsonPath('data.id', 'SU-9999')->assertJsonPath('data.serialNumber', 'SN-8')
+            ->assertJsonPath('data.condition', 'Second Hand')
+            ->assertJsonPath('data.nature', 'Dedicated')
+            ->assertJsonPath('data.purchaseDate', '2025-02-14')
+            ->assertJsonPath('data.account', 'IT Operations')
             ->assertJsonPath('data.location', null);
+        $this->putJson($url, [...$changes, 'asset_tag' => null])->assertOk()
+            ->assertJsonPath('data.id', null);
 
         $this->deleteJson($url)->assertNoContent();
         $this->assertSoftDeleted('asset_system_units', ['uuid' => $unit->uuid]);
@@ -261,6 +255,9 @@ class AssetSystemUnitTest extends TestCase
     public function test_migrations_are_reversible(): void
     {
         $imported = $this->unit(['cpu' => null, 'location' => null, 'serial_number' => 'SN-9']);
+
+        (require database_path(self::OPTIONAL_TAGS_MIGRATION))->down();
+        $this->assertNotNull($imported->refresh()->asset_tag);
 
         (require database_path(self::IMPORT_FIELDS_MIGRATION))->down();
         $this->assertFalse(Schema::hasColumn('asset_system_units', 'serial_number'));

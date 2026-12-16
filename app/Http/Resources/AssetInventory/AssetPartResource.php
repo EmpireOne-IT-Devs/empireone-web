@@ -30,6 +30,7 @@ class AssetPartResource extends JsonResource
             'locationId' => $this->location_id,
             'locationName' => $this->assetLocation?->name,
             'site' => $this->site,
+            'issuedTo' => $this->issued_to,
             'notes' => $this->notes,
             'createdAt' => $this->created_at?->toDateTimeString(),
         ];

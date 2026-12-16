@@ -1,0 +1,31 @@
+### Phase 2: Align asset view and edit fields
+
+- **Timestamp:** 2026-12-16 19:49:28 +08:00
+- **Mode:** Agent
+- **Persona(s) Active:** 🏗️ Tech Lead, ⚙️ Backend, 🖥️ Frontend, 🎨 UI/UX, 🧪 QA
+- **Files Modified/Created:**
+  - `resources/js/app/_hooks/use-asset-form.js` — Shared edit reset and API validation-error mapping.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/_components/asset-form-fields.jsx` — Shared asset field groups and select fields.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/_components/asset-form-modal.jsx` — Shared modal form layout, feedback, and submit actions.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/_lib/asset-helpers.js` — Aligned detail labels/order and linked Location/Site display.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/devices/sections/create-device-section.jsx` — Added missing editable notes and shared fields.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/system_unit/sections/create-system-unit-section.jsx` — Added serial number, condition, nature, purchase date, and account fields.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/monitors/sections/create-monitor-section.jsx` — Added missing editable inventory fields.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/peripherals/sections/create-peripheral-section.jsx` — Added serial number, condition, purchase date, account, and notes fields.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/parts_and_accessories/sections/create-part-section.jsx` — Added missing editable fields and status selection.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/other_assets/sections/create-other-asset-section.jsx` — Added serial number, condition, nature, account, and notes fields.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/devices/page.jsx` — Normalized and submitted the expanded form payload.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/system_unit/page.jsx` — Normalized and submitted the expanded form payload.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/monitors/page.jsx` — Normalized and submitted the expanded form payload.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/peripherals/page.jsx` — Normalized and submitted the expanded form payload.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/parts_and_accessories/page.jsx` — Normalized and submitted the expanded form payload.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/other_assets/page.jsx` — Normalized and submitted the expanded form payload.
+  - `app/Http/Requests/AssetInventory/StoreAssetSystemUnitRequest.php` — Validated the newly editable System Unit fields.
+  - `app/Http/Controllers/API/AssetInventory/AssetSystemUnitController.php` — Persisted the validated System Unit fields.
+  - `tests/Feature/AssetInventoryCrudTest.php` — Verified edit persistence for shared fields across five asset types.
+  - `tests/Feature/AssetSystemUnitTest.php` — Verified System Unit edit persistence and resource output.
+  - `dev-logs/2026-12-16-asset-table-standardization.md` — Corrected the Phase 1 date in the filename and log.
+- **Issues Encountered:** None in application behavior. The first browser assertion targeted a textarea as an input; corrected the test selector.
+- **Resolution:** Reused the project's existing form primitives and API patterns; grouped common form fields and shared reset/error behavior. Kept System Unit's special fields and monitor Station mapping intact.
+- **QA Checklist Result:** ✅ Focused CRUD tests passed (16 tests, 191 assertions); System Unit tests passed (7 tests, 153 assertions); PHP syntax checks passed. ✅ Browser edit hydration and inline API errors verified for all six types; errors remained stable without a render loop. ✅ 390px mobile viewport had no horizontal overflow and keyboard focus stayed in the modal. ✅ Existing Resources, Form Requests, Redux thunks/services, authorization, and routing patterns were retained; no migration or route changes were needed.
+- **Next Steps:** Phase 2 complete. No further work in this phase.

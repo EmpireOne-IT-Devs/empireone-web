@@ -105,6 +105,7 @@ class AssetItemRequestTest extends TestCase
         (require database_path('migrations/2026_12_10_000000_create_asset_liability_form_assets_table.php'))->up();
         (require database_path('migrations/2026_12_11_000001_add_backfilled_to_asset_liability_form_assets.php'))->up();
         (require database_path('migrations/2026_12_11_000002_create_asset_returns_table.php'))->up();
+        (require database_path('migrations/2026_12_15_000001_make_asset_tags_nullable.php'))->up();
     }
 
     public function test_item_request_ids_continue_the_monthly_sequence_across_both_prefixes(): void
@@ -380,10 +381,17 @@ class AssetItemRequestTest extends TestCase
         $this->assertSame(1, $result['imported']);
 
         $this->assertDatabaseHas('asset_peripherals', [
-            'asset_tag' => 'AUTO-J4EH97',
+            'asset_tag' => null,
             'serial_number' => 'J4EH97',
             'peripheral_type' => 'Headset',
         ]);
+
+        $result = $service->import(AssetPeripheral::class, [[
+            'asset_tag' => '', 'serial_number' => null, 'peripheral_type' => 'Headset',
+            'quantity' => 1, 'status' => 'Active',
+        ]], null);
+        $this->assertSame(0, $result['imported']);
+        $this->assertSame('Asset tag or serial number is required', $result['skipped'][0]['reason']);
     }
 
     public function test_ordered_approvals_send_notices_after_response_without_a_worker(): void
@@ -1465,6 +1473,8 @@ class AssetItemRequestTest extends TestCase
         $this->getJson(self::SEARCH_API.'?search=PART-SHARED')->assertOk()->assertJsonPath('meta.total', 1)
             ->assertJsonPath('data.0.issuedTo', 'Alex Recipient, Blair Recipient')
             ->assertJsonPath('data.0.receivedBy', 'Alex Recipient, Blair Recipient')->assertJsonPath('data.0.quantity', 2);
+        $this->getJson('/api/asset_inventory/parts')->assertOk()
+            ->assertJsonPath('data.0.issuedTo', 'Alex Recipient, Blair Recipient');
         $this->getJson(self::SEARCH_API.'?category=devices')->assertOk()
             ->assertJsonPath('data.0.issuedTo', 'Device Recipient')->assertJsonPath('data.0.receivedBy', 'Device Recipient');
         $this->getJson(self::SEARCH_API.'?category=peripherals')->assertOk()
@@ -1494,6 +1504,8 @@ class AssetItemRequestTest extends TestCase
         $this->getJson(self::SEARCH_API.'?category=peripherals&search=PER-01')->assertOk()
             ->assertJsonPath('data.0.issuedTo', $employee->name)->assertJsonPath('data.0.receivedBy', $employee->name)
             ->assertJsonPath('data.0.quantity', 0);
+        $this->getJson(self::PERIPHERAL_API)->assertOk()
+            ->assertJsonPath('data.0.issuedTo', $employee->name);
     }
 
     public function test_liability_references_use_creation_year_and_preserve_sequence_and_legacy_search(): void
@@ -1599,6 +1611,10 @@ class AssetItemRequestTest extends TestCase
             $this->getJson(self::SEARCH_API.'?search='.$tag)->assertOk()
                 ->assertJsonPath('data.0.issuedTo', $employee->name)->assertJsonPath('data.0.receivedBy', $employee->name);
         }
+        $this->getJson('/api/asset_inventory/system_units')->assertOk()
+            ->assertJsonPath('data.0.issuedTo', $employee->name);
+        $this->getJson('/api/asset_inventory/parts')->assertOk()
+            ->assertJsonPath('data.0.issuedTo', $employee->name);
         $this->getJson(self::LIABILITY_API.'?source=paper')->assertOk()->assertJsonPath('data.0.uuid', $form['uuid']);
         $this->getJson(self::LIABILITY_API.'?source=digital')->assertOk()->assertJsonPath('meta.total', 0);
         $this->actingAs($admin, 'web')->get(route('asset-liability-forms.paper.scan', $form['uuid']))->assertNotFound();

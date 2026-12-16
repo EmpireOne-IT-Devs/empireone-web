@@ -17,7 +17,7 @@ class StoreAssetMonitorRequest extends FormRequest
 
         return [
             'siteId' => [$id ? 'nullable' : 'required', 'integer', 'exists:sites,id'],
-            'asset_tag' => ['required', 'string', 'max:100', 'unique:asset_monitors,asset_tag' . ($id ? ',' . $id : '')],
+            'asset_tag' => ['nullable', 'string', 'max:100', 'unique:asset_monitors,asset_tag' . ($id ? ',' . $id : '')],
             'serial_number' => ['nullable', 'string', 'max:100', 'unique:asset_monitors,serial_number' . ($id ? ',' . $id : '')],
             'brand' => ['required', 'string', 'max:100'],
             'model' => ['nullable', 'string', 'max:150'],

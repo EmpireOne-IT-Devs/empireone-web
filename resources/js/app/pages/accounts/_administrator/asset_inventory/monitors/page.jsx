@@ -15,7 +15,7 @@ import { clearErrors } from "@/app/redux/asset-monitor-slice";
 import { useAssetDelete, useAssetEditFromQuery } from "@/app/_hooks/use-asset-row-actions";
 import AssetDetailsModal from "../_components/asset-details-modal";
 import DeleteAssetDialog from "../_components/delete-asset-dialog";
-import { getAssetDetailFields } from "../_lib/asset-helpers";
+import { getAssetDetailFields, optionalNumber, optionalText } from "../_lib/asset-helpers";
 import HeaderSection from "./sections/header-section";
 import StatsSection from "./sections/stats-section";
 import CurrencyStrip from "./sections/currency-strip";
@@ -115,19 +115,25 @@ export default function Page() {
     useAssetEditFromQuery("monitors", openEdit);
 
     const toPayload = (values) => ({
-        asset_tag: values.assetTag,
-        serial_number: values.serialNumber || null,
-        brand: values.brand,
-        model: values.model || null,
-        screen_size: values.screenSize || null,
-        resolution: values.resolution || null,
-        monitor_type: values.deviceType || null,
+        asset_tag: optionalText(values.assetTag),
+        serial_number: optionalText(values.serialNumber),
+        brand: values.brand.trim(),
+        model: optionalText(values.model),
+        screen_size: optionalText(values.screenSize),
+        resolution: optionalText(values.resolution),
+        monitor_type: optionalText(values.deviceType),
         status: values.status,
         availability: values.availability,
+        condition: optionalText(values.condition),
+        nature: optionalText(values.nature),
+        price: optionalNumber(values.price),
+        purchase_date: optionalText(values.purchaseDate),
+        account: optionalText(values.account),
         ...(values.siteId ? { siteId: Number(values.siteId) } : {}),
-        site: values.station || null,
-        issued_to: values.issuedTo,
-        price: values.price,
+        site: optionalText(values.station),
+        issued_to: optionalText(values.issuedTo),
+        received_by: optionalText(values.receivedBy),
+        notes: optionalText(values.notes),
     });
 
     const handleCreateSubmit = async (values) => {
@@ -143,7 +149,7 @@ export default function Page() {
                 open: true,
                 type: "success",
                 title: "Monitor added",
-                message: `${values.assetTag} was added to the inventory.`,
+                message: `${values.assetTag || "Untagged monitor"} was added to the inventory.`,
             }),
         );
         dispatch(get_asset_monitors_thunk({ page: 1, per_page: 10 }));
@@ -166,7 +172,7 @@ export default function Page() {
                 open: true,
                 type: "success",
                 title: "Monitor updated",
-                message: `${values.assetTag} was updated.`,
+                message: `${values.assetTag || "Untagged monitor"} was updated.`,
             }),
         );
     };
@@ -187,7 +193,7 @@ export default function Page() {
                     open: true,
                     type: "success",
                     title: "Monitor deleted",
-                    message: `${row.assetTag} was removed from the inventory.`,
+                    message: `${row.assetTag || "Untagged monitor"} was removed from the inventory.`,
                 }),
             );
         },
@@ -243,14 +249,14 @@ export default function Page() {
                         isOpen={Boolean(viewRow)}
                         onClose={() => setViewRow(null)}
                         title={viewRow ? [viewRow.brand, viewRow.model].filter(Boolean).join(" ") : "Monitor"}
-                        subtitle={viewRow ? `Monitor · ${viewRow.assetTag}` : null}
+                        subtitle={viewRow ? `Monitor · ${viewRow.assetTag || "Untagged"}` : null}
                         fields={getAssetDetailFields("monitors", viewRow)}
                     />
                     <DeleteAssetDialog
                         isOpen={Boolean(remover.target)}
                         onClose={remover.close}
                         onConfirm={remover.confirm}
-                        label={remover.target?.assetTag}
+                        label={remover.target?.assetTag || "Untagged monitor"}
                         warning={
                             remover.target?.issuedTo
                                 ? `This monitor is recorded as issued to ${remover.target.issuedTo}. Deleting it does not record a return.`

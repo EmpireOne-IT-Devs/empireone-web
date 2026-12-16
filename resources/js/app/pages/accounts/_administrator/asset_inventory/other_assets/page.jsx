@@ -15,7 +15,7 @@ import { clearErrors } from "@/app/redux/asset-other-asset-slice";
 import { useAssetDelete, useAssetEditFromQuery } from "@/app/_hooks/use-asset-row-actions";
 import AssetDetailsModal from "../_components/asset-details-modal";
 import DeleteAssetDialog from "../_components/delete-asset-dialog";
-import { getAssetDetailFields } from "../_lib/asset-helpers";
+import { getAssetDetailFields, optionalNumber, optionalText } from "../_lib/asset-helpers";
 import HeaderSection from "./sections/header-section";
 import SearchSection from "./sections/search-section";
 import TableSection from "./sections/table-section";
@@ -110,22 +110,27 @@ export default function Page() {
 
     useAssetEditFromQuery("other_assets", openEdit);
 
-    // A new asset gets a generated tag; an edit keeps the tag the form holds.
-    const toPayload = (values, editing) => ({
-        asset_tag: editing ? values.assetTag : `OA-${Date.now().toString(36).toUpperCase()}`,
-        name: values.name,
+    // A new asset starts with the form's supplied asset tag, if any.
+    const toPayload = (values) => ({
+        asset_tag: optionalText(values.assetTag),
+        serial_number: optionalText(values.serialNumber),
+        name: values.name.trim(),
         category: values.category,
-        details: values.details || null,
+        details: optionalText(values.details),
         status: values.status,
-        price: values.purchasePrice,
-        purchase_date: values.purchaseDate,
-        assigned_to: values.assignedTo,
+        condition: optionalText(values.condition),
+        nature: optionalText(values.nature),
+        price: optionalNumber(values.purchasePrice),
+        purchase_date: optionalText(values.purchaseDate),
+        account: optionalText(values.account),
+        notes: optionalText(values.notes),
+        assigned_to: optionalText(values.assignedTo),
         ...(values.siteId ? { siteId: Number(values.siteId) } : {}),
     });
 
     const handleCreateSubmit = async (values) => {
         setFormError(null);
-        const result = await dispatch(create_asset_other_assets_thunk(toPayload(values, false)));
+        const result = await dispatch(create_asset_other_assets_thunk(toPayload(values)));
         if (!create_asset_other_assets_thunk.fulfilled.match(result)) {
             reportFailure(result);
             return;
@@ -146,7 +151,7 @@ export default function Page() {
     const handleEditSubmit = async (values) => {
         setFormError(null);
         const result = await dispatch(
-            update_asset_other_assets_thunk({ uuid: editRecord.id, data: toPayload(values, true) }),
+            update_asset_other_assets_thunk({ uuid: editRecord.id, data: toPayload(values) }),
         );
         if (!update_asset_other_assets_thunk.fulfilled.match(result)) {
             reportFailure(result);
@@ -180,7 +185,7 @@ export default function Page() {
                     open: true,
                     type: "success",
                     title: "Asset deleted",
-                    message: `${row.name} (${row.assetTag}) was removed from the inventory.`,
+                    message: `${row.name} (${row.assetTag || "Untagged"}) was removed from the inventory.`,
                 }),
             );
         },
@@ -231,14 +236,14 @@ export default function Page() {
                         isOpen={Boolean(viewRow)}
                         onClose={() => setViewRow(null)}
                         title={viewRow?.name ?? "Asset"}
-                        subtitle={viewRow ? `Other asset · ${viewRow.assetTag}` : null}
+                        subtitle={viewRow ? `Other asset · ${viewRow.assetTag || "Untagged"}` : null}
                         fields={getAssetDetailFields("other_assets", viewRow)}
                     />
                     <DeleteAssetDialog
                         isOpen={Boolean(remover.target)}
                         onClose={remover.close}
                         onConfirm={remover.confirm}
-                        label={remover.target ? `${remover.target.name} (${remover.target.assetTag})` : null}
+                        label={remover.target ? `${remover.target.name} (${remover.target.assetTag || "Untagged"})` : null}
                         warning={
                             remover.target?.status === "Assigned"
                                 ? "This asset is marked as assigned. Deleting it does not record a return."

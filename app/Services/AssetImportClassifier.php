@@ -187,8 +187,7 @@ class AssetImportClassifier
         $isStock = $this->isStock($account);
 
         $errors = [];
-        // System units without a tag get one generated when they are saved.
-        if ($assetTag === '' && $serial === null && $module !== 'system_units') {
+        if ($assetTag === '' && $serial === null) {
             $errors[] = 'Asset tag or serial number is required';
         }
 

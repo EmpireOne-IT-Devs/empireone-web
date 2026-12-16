@@ -16,7 +16,7 @@ import { clearErrors } from "@/app/redux/asset-system-unit-slice";
 import { useAssetDelete, useAssetEditFromQuery } from "@/app/_hooks/use-asset-row-actions";
 import AssetDetailsModal from "../_components/asset-details-modal";
 import DeleteAssetDialog from "../_components/delete-asset-dialog";
-import { getAssetDetailFields } from "../_lib/asset-helpers";
+import { getAssetDetailFields, optionalText } from "../_lib/asset-helpers";
 import HeaderSection from "./sections/header-section";
 import StatsSection from "./sections/stats-section";
 import CurrencyStrip from "./sections/currency-strip";
@@ -137,15 +137,21 @@ export default function Page() {
     useAssetEditFromQuery("system_units", openEdit);
 
     const toPayload = (values) => ({
-        name: values.name,
+        asset_tag: optionalText(values.assetTag),
+        serial_number: optionalText(values.serialNumber),
+        name: values.name.trim(),
         type: values.type,
-        cpu: values.cpu || null,
-        ram: values.ram || null,
-        storage: values.storage || null,
-        os: values.os || null,
+        cpu: optionalText(values.cpu),
+        ram: optionalText(values.ram),
+        storage: optionalText(values.storage),
+        os: optionalText(values.os),
         status: values.status,
+        condition: optionalText(values.condition),
+        nature: optionalText(values.nature),
+        purchase_date: optionalText(values.purchaseDate),
+        account: optionalText(values.account),
         ...(values.siteId ? { siteId: Number(values.siteId) } : {}),
-        station: values.station || null,
+        station: optionalText(values.station),
     });
 
     // Returns true when the unit was saved so the form knows it can close.
@@ -161,7 +167,7 @@ export default function Page() {
                 open: true,
                 type: "success",
                 title: "System unit added",
-                message: `${unit.name} (${unit.id}) was added to the inventory.`,
+                message: `${unit.name}${unit.id ? ` (${unit.id})` : ""} was added to the inventory.`,
             }),
         );
         return true;
@@ -180,7 +186,7 @@ export default function Page() {
                 open: true,
                 type: "success",
                 title: "System unit updated",
-                message: `${unit.name} (${unit.id}) was updated.`,
+                message: `${unit.name}${unit.id ? ` (${unit.id})` : ""} was updated.`,
             }),
         );
         return true;
@@ -202,7 +208,7 @@ export default function Page() {
                     open: true,
                     type: "success",
                     title: "System unit deleted",
-                    message: `${row.name} (${row.id}) was removed from the inventory.`,
+                    message: `${row.name}${row.id ? ` (${row.id})` : ""} was removed from the inventory.`,
                 }),
             );
         },
@@ -281,14 +287,14 @@ export default function Page() {
                         isOpen={Boolean(viewRow)}
                         onClose={() => setViewRow(null)}
                         title={viewRow?.name ?? "System unit"}
-                        subtitle={viewRow ? `System unit · ${viewRow.id}` : null}
+                        subtitle={viewRow ? `System unit · ${viewRow.id || "Untagged"}` : null}
                         fields={getAssetDetailFields("system_units", viewRow)}
                     />
                     <DeleteAssetDialog
                         isOpen={Boolean(remover.target)}
                         onClose={remover.close}
                         onConfirm={remover.confirm}
-                        label={remover.target ? `${remover.target.name} (${remover.target.id})` : null}
+                        label={remover.target ? `${remover.target.name}${remover.target.id ? ` (${remover.target.id})` : ""}` : null}
                         warning={
                             remover.target?.status === "Assigned"
                                 ? "This system unit is marked as assigned. Deleting it does not record a return."

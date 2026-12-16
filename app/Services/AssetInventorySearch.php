@@ -14,6 +14,7 @@ use App\Models\AssetInventory\AssetSystemUnit;
 use App\Models\Location;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 
 class AssetInventorySearch
 {
@@ -40,6 +41,26 @@ class AssetInventorySearch
     public static function categoryForModel(string $model): ?string
     {
         return self::SOURCES[$model][0] ?? null;
+    }
+
+    public function attachCurrentRecipients(Collection $assets, string $category): void
+    {
+        if (! in_array($category, ['parts', 'peripherals', 'system_units'], true)) {
+            return;
+        }
+
+        $inventoryItems = $assets->map(fn ($asset) => (object) [
+            'asset_id' => $asset->getKey(),
+            'inventory_category' => $category,
+            'status' => $asset->getAttribute('status'),
+            'issued_to' => null,
+            'received_by' => null,
+        ]);
+        $this->populateCurrentRecipients($inventoryItems);
+
+        foreach ($assets as $key => $asset) {
+            $asset->setAttribute('issued_to', $inventoryItems->get($key)->issued_to);
+        }
     }
 
     public function paginate(array $filters): LengthAwarePaginator
@@ -118,12 +139,19 @@ class AssetInventorySearch
             $item->location_name = $locationNames->get($item->location_id);
         }
 
-        $stockItems = $inventory->getCollection()->whereIn('inventory_category', ['parts', 'peripherals']);
+        $this->populateCurrentRecipients($inventory->getCollection());
+
+        return $inventory;
+    }
+
+    private function populateCurrentRecipients(Collection $inventory): void
+    {
+        $stockItems = $inventory->whereIn('inventory_category', ['parts', 'peripherals']);
         $paperItems = AssetLiabilityFormAsset::tableExists()
-            ? $inventory->getCollection()->whereIn('inventory_category', ['parts', 'peripherals', 'system_units'])
+            ? $inventory->whereIn('inventory_category', ['parts', 'peripherals', 'system_units'])
             : collect();
         if ($stockItems->isEmpty() && $paperItems->isEmpty()) {
-            return $inventory;
+            return;
         }
 
         $recipients = [];
@@ -192,7 +220,7 @@ class AssetInventorySearch
             }
         }
 
-        foreach ($inventory->getCollection()->whereIn('inventory_category', ['parts', 'peripherals', 'system_units']) as $item) {
+        foreach ($inventory->whereIn('inventory_category', ['parts', 'peripherals', 'system_units']) as $item) {
             // An available system unit was returned, so earlier paper records no longer name its holder.
             if ($item->inventory_category === 'system_units' && $item->status === 'Available') {
                 continue;
@@ -201,7 +229,5 @@ class AssetInventorySearch
             $item->issued_to = $names->isEmpty() ? null : $names->implode(', ');
             $item->received_by = $item->issued_to;
         }
-
-        return $inventory;
     }
 }

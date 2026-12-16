@@ -178,7 +178,7 @@ class AssetItemRequestService
             foreach ($query->orderBy('asset_tag')->limit(20)->get() as $asset) {
                 $assets->push([
                     'uuid' => $asset->uuid, 'type' => $type,
-                    'label' => $asset->asset_tag.' — '.$this->assetName($type, $asset),
+                    'label' => ($asset->asset_tag ?: $asset->serial_number ?: 'Untagged').' — '.$this->assetName($type, $asset),
                 ]);
             }
         }

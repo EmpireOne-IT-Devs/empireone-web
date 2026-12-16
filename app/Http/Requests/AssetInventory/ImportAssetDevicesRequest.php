@@ -16,8 +16,8 @@ class ImportAssetDevicesRequest extends FormRequest
         return [
             'siteId' => ['required', 'integer', 'exists:sites,id'],
             'rows' => ['required', 'array', 'min:1', 'max:500'],
-            'rows.*.asset_tag' => ['required', 'string', 'max:100'],
-            'rows.*.serial_number' => ['nullable', 'string', 'max:100'],
+            'rows.*.asset_tag' => ['nullable', 'required_without:rows.*.serial_number', 'string', 'max:100'],
+            'rows.*.serial_number' => ['nullable', 'required_without:rows.*.asset_tag', 'string', 'max:100'],
             'rows.*.device_type' => ['required', 'string', 'in:Laptop,MAC,Desktop,Mobile,Tablet'],
             'rows.*.brand' => ['required', 'string', 'max:100'],
             'rows.*.model' => ['nullable', 'string', 'max:150'],

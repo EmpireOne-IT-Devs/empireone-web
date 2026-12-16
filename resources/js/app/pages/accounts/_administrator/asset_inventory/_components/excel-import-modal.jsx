@@ -483,7 +483,7 @@ export default function ExcelImportModal({
                                                 First skipped:{" "}
                                                 {summary.skipped
                                                     .slice(0, 3)
-                                                    .map((s) => `${s.asset_tag} (${s.reason})`)
+                                                    .map((s) => `${s.asset_tag || `Row ${s.row}`} (${s.reason})`)
                                                     .join(", ")}
                                                 {summary.skipped.length > 3 ? "…" : ""}
                                             </p>

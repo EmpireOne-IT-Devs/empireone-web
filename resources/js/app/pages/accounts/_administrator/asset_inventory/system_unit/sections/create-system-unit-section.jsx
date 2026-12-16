@@ -1,18 +1,24 @@
-import React, { useEffect } from "react";
-import { Controller, useForm } from "react-hook-form";
-import { FiSave, FiMonitor } from "react-icons/fi";
-import Modal from "@/app/_components/modal";
+import React from "react";
+import { FiMonitor } from "react-icons/fi";
 import Input from "@/app/_components/input";
-import Select from "@/app/_components/select";
-import Button from "@/app/_components/button";
+import useAssetForm from "@/app/_hooks/use-asset-form";
 import {
     SYSTEM_STATUSES,
     SYSTEM_TYPES,
 } from "./system-unit-helpers";
-import { optionsWith } from "../../_lib/asset-helpers";
+import { ASSET_FIELD_LABELS } from "../../_lib/asset-helpers";
+import AssetFormModal from "../../_components/asset-form-modal";
+import {
+    AssetConditionFields,
+    AssetFormSection,
+    AssetPurchaseFields,
+    AssetSelectField,
+} from "../../_components/asset-form-fields";
 import AssetSiteField from "../../_components/asset-site-field";
 
 const DEFAULT_VALUES = {
+    assetTag: "",
+    serialNumber: "",
     name: "",
     type: "Desktop",
     cpu: "",
@@ -20,11 +26,17 @@ const DEFAULT_VALUES = {
     storage: "",
     os: "",
     status: "Available",
+    condition: "",
+    nature: "",
+    purchaseDate: "",
+    account: "",
     siteId: "",
     station: "",
 };
 
 const toFormValues = (record) => ({
+    assetTag: record.id ?? "",
+    serialNumber: record.serialNumber ?? "",
     name: record.name ?? "",
     type: record.type ?? "",
     cpu: record.cpu ?? "",
@@ -32,15 +44,19 @@ const toFormValues = (record) => ({
     storage: record.storage ?? "",
     os: record.os ?? "",
     status: record.status ?? "",
+    condition: record.condition ?? "",
+    nature: record.nature ?? "",
+    purchaseDate: record.purchaseDate ?? "",
+    account: record.account ?? "",
     siteId: record.siteId == null ? "" : String(record.siteId),
     station: record.station ?? "",
 });
 
-function SectionHeading({ children }) {
-    return (
-        <h3 className="text-sm font-semibold text-gray-900">{children}</h3>
-    );
-}
+const API_TO_FORM = {
+    asset_tag: "assetTag",
+    serial_number: "serialNumber",
+    purchase_date: "purchaseDate",
+};
 
 export default function CreateSystemUnitSection({
     isOpen,
@@ -56,210 +72,66 @@ export default function CreateSystemUnitSection({
         register,
         handleSubmit,
         control,
-        reset,
-        setError,
         formState: { errors, isSubmitting },
-    } = useForm({ defaultValues: DEFAULT_VALUES });
-    const hasFieldErrors = Object.keys(apiErrors).length > 0;
+        editing,
+        handleClose,
+    } = useAssetForm({
+        apiErrors,
+        apiToForm: API_TO_FORM,
+        defaultValues: DEFAULT_VALUES,
+        isOpen,
+        onClose,
+        record,
+        toFormValues,
+    });
     // Imported units have no specs or location, so an edit does not insist on them.
-    const editing = Boolean(record);
     const requiredOnAdd = (message) => (editing ? false : message);
     const mark = (label) => (editing ? label : `${label} *`);
-
-    // Start from the record being edited, or from a clean form when adding.
-    useEffect(() => {
-        if (isOpen) reset(record ? toFormValues(record) : DEFAULT_VALUES);
-    }, [isOpen, record, reset]);
-
-    // Show the server's validation messages under the matching fields.
-    useEffect(() => {
-        Object.entries(apiErrors).forEach(([field, messages]) => {
-            const message = Array.isArray(messages) ? messages[0] : String(messages);
-            setError(field, { type: "server", message });
-        });
-    }, [apiErrors, setError]);
-
-    const handleClose = () => {
-        reset(DEFAULT_VALUES);
-        onClose?.();
-    };
-
     const submit = async (values) => {
-        const saved = await onSubmit?.({
-            ...values,
-            name: values.name.trim(),
-            cpu: values.cpu.trim(),
-            ram: values.ram.trim(),
-            storage: values.storage.trim(),
-            os: values.os.trim(),
-            station: values.station.trim(),
-        });
-        // Keep the form open with its values when the save failed.
-        if (saved) handleClose();
+        if (await onSubmit?.(values)) handleClose();
     };
 
+    const title = editing ? `Edit System Unit ${record.id || "Untagged"}` : "Add System Unit";
     return (
-        <Modal
+        <AssetFormModal
             isOpen={isOpen}
-            onClose={handleClose}
-            trapFocus
-            ariaLabel={editing ? `Edit System Unit ${record.id}` : "Add System Unit"}
-            width="max-w-xl"
-            title={
-                <div>
-                    <h2 className="flex items-center gap-2 text-[15px] font-semibold leading-snug text-neutral-800">
-                        <FiMonitor className="h-4 w-4 text-purple-600" />
-                        {editing ? `Edit System Unit ${record.id}` : "Add System Unit"}
-                    </h2>
-                    <p className="mt-0.5 text-xs text-gray-400">
-                        {editing
-                            ? "Update the configuration and availability of this computer system."
-                            : "Capture the configuration and availability of a computer system."}
-                    </p>
-                </div>
-            }
+            handleClose={handleClose}
+            handleSubmit={handleSubmit}
+            onSubmit={submit}
+            editing={editing}
+            submitting={submitting}
+            isSubmitting={isSubmitting}
+            saveError={saveError}
+            hasFieldErrors={Object.keys(apiErrors).length > 0}
+            icon={FiMonitor}
+            title={title}
+            ariaLabel={title}
+            subtitle={editing ? "Update the configuration and availability of this computer system." : "Capture the configuration and availability of a computer system."}
+            saveLabel="Save System Unit"
         >
-            <form
-                onSubmit={handleSubmit(submit)}
-                className="mt-4 flex flex-col gap-5 p-2"
-                noValidate
-            >
-                {/* System information */}
-                <div className="space-y-4">
-                    <SectionHeading>System information</SectionHeading>
-
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <Input
-                            label="System name *"
-                            name="name"
-                            placeholder="e.g. Dell OptiPlex 7010"
-                            error={errors.name}
-                            {...register("name", {
-                                required: "System name is required.",
-                                minLength: { value: 2, message: "System name is too short." },
-                            })}
-                        />
-                        <Controller
-                            name="type"
-                            control={control}
-                            rules={{ required: "Select a type." }}
-                            render={({ field }) => (
-                                <Select
-                                    keyboardNavigation
-                                    label="Type *"
-                                    name="type"
-                                    options={optionsWith(SYSTEM_TYPES, record?.type)}
-                                    value={field.value}
-                                    onChange={field.onChange}
-                                    error={errors.type}
-                                />
-                            )}
-                        />
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <Input
-                            label={mark("CPU")}
-                            name="cpu"
-                            placeholder="e.g. Intel Core i5"
-                            error={errors.cpu}
-                            {...register("cpu", {
-                                required: requiredOnAdd("CPU is required."),
-                            })}
-                        />
-                        <Input
-                            label={mark("RAM")}
-                            name="ram"
-                            placeholder="e.g. 16 GB"
-                            error={errors.ram}
-                            {...register("ram", {
-                                required: requiredOnAdd("RAM is required."),
-                            })}
-                        />
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <Input
-                            label={mark("Storage")}
-                            name="storage"
-                            placeholder="e.g. 512 GB SSD"
-                            error={errors.storage}
-                            {...register("storage", {
-                                required: requiredOnAdd("Storage is required."),
-                            })}
-                        />
-                        <Input
-                            label={mark("Operating system")}
-                            name="os"
-                            placeholder="e.g. Windows 11 Pro"
-                            error={errors.os}
-                            {...register("os", {
-                                required: requiredOnAdd("Operating system is required."),
-                            })}
-                        />
-                    </div>
+            <AssetFormSection title="System information">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Input label={ASSET_FIELD_LABELS.assetTag} name="assetTag" error={errors.assetTag} {...register("assetTag")} />
+                    <Input label={ASSET_FIELD_LABELS.serialNumber} name="serialNumber" error={errors.serialNumber} {...register("serialNumber")} />
+                    <Input label="System name *" name="name" error={errors.name} {...register("name", { required: "System name is required.", minLength: { value: 2, message: "System name is too short." } })} />
+                    <AssetSelectField control={control} errors={errors} name="type" label="Type *" options={SYSTEM_TYPES} currentValue={record?.type} rules={{ required: "Select a type." }} />
+                    <Input label={mark("CPU")} name="cpu" error={errors.cpu} {...register("cpu", { required: requiredOnAdd("CPU is required.") })} />
+                    <Input label={mark("RAM")} name="ram" error={errors.ram} {...register("ram", { required: requiredOnAdd("RAM is required.") })} />
+                    <Input label={mark("Storage")} name="storage" error={errors.storage} {...register("storage", { required: requiredOnAdd("Storage is required.") })} />
+                    <Input label={mark("Operating system")} name="os" error={errors.os} {...register("os", { required: requiredOnAdd("Operating system is required.") })} />
                 </div>
-
-                {/* Assignment */}
-                <div className="space-y-4">
-                    <SectionHeading>Assignment</SectionHeading>
-
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                        <Controller
-                            name="status"
-                            control={control}
-                            rules={{ required: "Select a status." }}
-                            render={({ field }) => (
-                                <Select
-                                    keyboardNavigation
-                                    label="Status"
-                                    name="status"
-                                    options={optionsWith(SYSTEM_STATUSES, record?.status)}
-                                    value={field.value}
-                                    onChange={field.onChange}
-                                    error={errors.status}
-                                />
-                            )}
-                        />
-                        <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} />
-                        <Input
-                            label="Station"
-                            name="station"
-                            placeholder="e.g. Station 04"
-                            error={errors.station}
-                            {...register("station")}
-                        />
-                    </div>
-                </div>
-
-                {saveError && !hasFieldErrors && (
-                    <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
-                        {saveError}
-                    </p>
-                )}
-
-                <div className="mt-1 flex flex-col justify-end gap-2 border-t border-gray-100 pt-4 sm:flex-row">
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        outlined
-                        onClick={handleClose}
-                        className="w-full sm:w-auto"
-                    >
-                        Cancel
-                    </Button>
-                    <Button
-                        type="submit"
-                        variant="success"
-                        disabled={isSubmitting || submitting}
-                        loading={isSubmitting || submitting}
-                        className="w-full sm:w-auto"
-                    >
-                        <FiSave className="mr-2 h-4 w-4" />
-                        {editing ? "Save changes" : "Save System Unit"}
-                    </Button>
-                </div>
-            </form>
-        </Modal>
+            </AssetFormSection>
+            <AssetFormSection title="Status and condition">
+                <AssetSelectField control={control} errors={errors} name="status" label={`${ASSET_FIELD_LABELS.status} *`} options={SYSTEM_STATUSES} currentValue={record?.status} rules={{ required: "Select a status." }} />
+                <AssetConditionFields control={control} errors={errors} record={record} />
+            </AssetFormSection>
+            <AssetFormSection title="Purchase information">
+                <AssetPurchaseFields register={register} errors={errors} includePrice={false} />
+            </AssetFormSection>
+            <AssetFormSection title="Location and assignment">
+                <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} />
+                <Input label={ASSET_FIELD_LABELS.station} name="station" error={errors.station} {...register("station")} />
+            </AssetFormSection>
+        </AssetFormModal>
     );
 }

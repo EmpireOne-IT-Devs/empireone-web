@@ -6,15 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\AssetInventory\StoreAssetSystemUnitRequest;
 use App\Http\Resources\AssetInventory\AssetSystemUnitResource;
 use App\Models\AssetInventory\AssetSystemUnit;
+use App\Services\AssetInventorySearch;
 use App\Services\AssetSiteService;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class AssetSystemUnitController extends Controller
 {
-    public function get_all(Request $request)
+    public function get_all(Request $request, AssetInventorySearch $inventorySearch)
     {
         Gate::authorize('viewAny', AssetSystemUnit::class);
         $filters = $request->validate([
@@ -48,22 +48,16 @@ class AssetSystemUnitController extends Controller
             'custom' => AssetSystemUnit::whereRaw('LOWER(name) LIKE ?', ['%custom%'])->count(),
         ];
 
-        return AssetSystemUnitResource::collection(
-            $query->paginate((int) ($filters['per_page'] ?? 10))->appends($filters),
-        )->additional(['stats' => $stats]);
+        $units = $query->paginate((int) ($filters['per_page'] ?? 10))->appends($filters);
+        $inventorySearch->attachCurrentRecipients($units->getCollection(), 'system_units');
+
+        return AssetSystemUnitResource::collection($units)->additional(['stats' => $stats]);
     }
 
     public function create_device(StoreAssetSystemUnitRequest $request, AssetSiteService $sites)
     {
         $attributes = $sites->attributes($this->attributes($request->validated()));
-
-        // Two saves can pick the same asset tag; the unique index rejects one and it retries with the next tag.
-        $unit = retry(
-            3,
-            fn () => AssetSystemUnit::create($attributes),
-            0,
-            fn ($error) => $error instanceof UniqueConstraintViolationException,
-        );
+        $unit = AssetSystemUnit::create($attributes);
 
         return (new AssetSystemUnitResource($unit))->response()->setStatusCode(201);
     }
@@ -94,7 +88,7 @@ class AssetSystemUnitController extends Controller
     {
         $columns = ['type' => 'system_type'];
         $attributes = [];
-        foreach (['name', 'type', 'cpu', 'ram', 'storage', 'os', 'status', 'location', 'station', 'siteId'] as $key) {
+        foreach (['asset_tag', 'serial_number', 'name', 'type', 'cpu', 'ram', 'storage', 'os', 'status', 'condition', 'nature', 'purchase_date', 'account', 'location', 'station', 'siteId'] as $key) {
             // Only what was sent is written, so a partial update cannot blank the other columns.
             if (array_key_exists($key, $values)) {
                 $attributes[$columns[$key] ?? $key] = $values[$key];

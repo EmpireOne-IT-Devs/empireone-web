@@ -84,7 +84,7 @@ export default function ItemReqFlowSection({ request, onDecision }) {
                         </Field>
                         <div className="grid grid-cols-1 sm:grid-cols-2 sm:gap-x-6">
                             <Field icon={FiTag} label="Asset tag" mono>
-                                {request.assetTag}
+                                {request.assetTag || "Untagged"}
                             </Field>
                             <Field icon={FiRepeat} label="Request type">
                                 {request.requestType}

@@ -344,7 +344,7 @@ function PaperAssetItem({
                                         </div>
                                         <div>
                                             <dt className="text-xs text-gray-600">Asset tag</dt>
-                                            <dd className="text-sm text-gray-900">{asset.assetTag || "—"}</dd>
+                                            <dd className="text-sm text-gray-900">{asset.assetTag || "Untagged"}</dd>
                                         </div>
                                         <div>
                                             <dt className="text-xs text-gray-600">Serial number</dt>

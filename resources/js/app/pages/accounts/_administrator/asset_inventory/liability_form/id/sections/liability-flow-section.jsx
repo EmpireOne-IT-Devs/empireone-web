@@ -140,7 +140,7 @@ export default function LiabilityFlowSection({ form, onVoid, onDownload }) {
                             {form.deviceName}
                         </Field>
                         <Field icon={FiTag} label="Asset tag" mono>
-                            {form.assetTag}
+                            {form.assetTag || "Untagged"}
                         </Field>
                     </dl>
                 </Panel>

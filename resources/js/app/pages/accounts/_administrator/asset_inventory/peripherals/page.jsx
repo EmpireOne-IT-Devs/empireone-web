@@ -15,7 +15,7 @@ import { clearErrors } from "@/app/redux/asset-peripheral-slice";
 import { useAssetDelete, useAssetEditFromQuery } from "@/app/_hooks/use-asset-row-actions";
 import AssetDetailsModal from "../_components/asset-details-modal";
 import DeleteAssetDialog from "../_components/delete-asset-dialog";
-import { getAssetDetailFields } from "../_lib/asset-helpers";
+import { getAssetDetailFields, optionalNumber, optionalText } from "../_lib/asset-helpers";
 import HeaderSection from "./sections/header-section";
 import StatsSection from "./sections/stats-section";
 import CurrencyStrip from "./sections/currency-strip";
@@ -24,7 +24,7 @@ import TableSection from "./sections/table-section";
 import CreatePeripheralSection from "./sections/create-peripheral-section";
 import { useAssetSites } from "@/app/_hooks/use-asset-sites";
 
-const nameOf = (row) => [row.brand, row.model].filter(Boolean).join(" ") || row.peripheralType;
+const nameOf = (row) => [row.brand, row.model].filter(Boolean).join(" ") || row.peripheralType || "Unnamed peripheral";
 
 export default function Page() {
     const dispatch = useDispatch();
@@ -122,23 +122,28 @@ export default function Page() {
 
     useAssetEditFromQuery("peripherals", openEdit);
 
-    // A new peripheral gets a generated tag; an edit keeps the tag the form holds.
-    const toPayload = (values, editing) => ({
-        asset_tag: editing ? values.assetTag : `PH-${Date.now().toString(36).toUpperCase()}`,
+    // A new peripheral starts with the form's supplied asset tag, if any.
+    const toPayload = (values) => ({
+        asset_tag: optionalText(values.assetTag),
+        serial_number: optionalText(values.serialNumber),
         peripheral_type: values.type,
-        brand: values.brand || null,
-        model: values.model || null,
-        description: values.description || null,
-        quantity: values.quantity,
-        low_stock_threshold: values.lowStockThreshold,
+        brand: optionalText(values.brand),
+        model: optionalText(values.model),
+        description: optionalText(values.description),
+        quantity: Number(values.quantity),
+        low_stock_threshold: Number(values.lowStockThreshold),
         status: values.status,
+        condition: optionalText(values.condition),
+        price: optionalNumber(values.price),
+        purchase_date: optionalText(values.purchaseDate),
+        account: optionalText(values.account),
+        notes: optionalText(values.notes),
         ...(values.siteId ? { siteId: Number(values.siteId) } : {}),
-        price: values.price,
     });
 
     const handleCreateSubmit = async (values) => {
         setFormError(null);
-        const result = await dispatch(create_asset_peripherals_thunk(toPayload(values, false)));
+        const result = await dispatch(create_asset_peripherals_thunk(toPayload(values)));
         if (!create_asset_peripherals_thunk.fulfilled.match(result)) {
             reportFailure(result);
             return;
@@ -165,7 +170,7 @@ export default function Page() {
     const handleEditSubmit = async (values) => {
         setFormError(null);
         const result = await dispatch(
-            update_asset_peripherals_thunk({ uuid: editRecord.id, data: toPayload(values, true) }),
+            update_asset_peripherals_thunk({ uuid: editRecord.id, data: toPayload(values) }),
         );
         if (!update_asset_peripherals_thunk.fulfilled.match(result)) {
             reportFailure(result);
@@ -178,7 +183,7 @@ export default function Page() {
                 open: true,
                 type: "success",
                 title: "Peripheral updated",
-                message: `${values.assetTag} was updated.`,
+                message: `${values.assetTag || "Untagged peripheral"} was updated.`,
             }),
         );
     };
@@ -199,7 +204,7 @@ export default function Page() {
                     open: true,
                     type: "success",
                     title: "Peripheral deleted",
-                    message: `${nameOf(row)} (${row.assetTag}) was removed from the inventory.`,
+                    message: `${nameOf(row)} (${row.assetTag || "Untagged"}) was removed from the inventory.`,
                 }),
             );
         },
@@ -253,14 +258,14 @@ export default function Page() {
                         isOpen={Boolean(viewRow)}
                         onClose={() => setViewRow(null)}
                         title={viewRow ? nameOf(viewRow) : "Peripheral"}
-                        subtitle={viewRow ? `Peripheral · ${viewRow.assetTag}` : null}
+                        subtitle={viewRow ? `Peripheral · ${viewRow.assetTag || "Untagged"}` : null}
                         fields={getAssetDetailFields("peripherals", viewRow)}
                     />
                     <DeleteAssetDialog
                         isOpen={Boolean(remover.target)}
                         onClose={remover.close}
                         onConfirm={remover.confirm}
-                        label={remover.target ? `${nameOf(remover.target)} (${remover.target.assetTag})` : null}
+                        label={remover.target ? `${nameOf(remover.target)} (${remover.target.assetTag || "Untagged"})` : null}
                         warning={
                             remover.target?.quantity > 0
                                 ? `This removes the whole record, including the ${remover.target.quantity} still in stock.`

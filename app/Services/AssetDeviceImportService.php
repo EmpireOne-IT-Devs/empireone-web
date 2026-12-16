@@ -13,7 +13,7 @@ class AssetDeviceImportService
      * Insert validated rows, skipping duplicates by asset_tag or serial_number.
      *
      * @param  array<int, array<string, mixed>>  $rows  Validated rows (see ImportAssetDevicesRequest).
-     * @return array{imported: int, skipped: array<int, array{row: int, asset_tag: string, reason: string}>}
+     * @return array{imported: int, skipped: array<int, array{row: int, asset_tag: ?string, reason: string}>}
      */
     public function import(array $rows, ?int $siteId = null): array
     {
@@ -40,11 +40,11 @@ class AssetDeviceImportService
         $seenSerials = [];
 
         foreach ($rows as $index => $row) {
-            $tag = trim($row['asset_tag']);
+            $tag = trim((string) ($row['asset_tag'] ?? ''));
             $serial = isset($row['serial_number']) ? trim((string) $row['serial_number']) : null;
             $serial = $serial === '' ? null : $serial;
 
-            if (isset($existingTags[$tag]) || isset($seenTags[$tag])) {
+            if ($tag !== '' && (isset($existingTags[$tag]) || isset($seenTags[$tag]))) {
                 $skipped[] = ['row' => $index + 1, 'asset_tag' => $tag, 'reason' => 'Duplicate asset tag'];
                 continue;
             }
@@ -54,13 +54,15 @@ class AssetDeviceImportService
                 continue;
             }
 
-            $seenTags[$tag] = true;
+            if ($tag !== '') {
+                $seenTags[$tag] = true;
+            }
             if ($serial !== null) {
                 $seenSerials[$serial] = true;
             }
 
             $toInsert[] = [
-                'asset_tag' => $tag,
+                'asset_tag' => $tag !== '' ? $tag : null,
                 'serial_number' => $serial,
                 'device_type' => $row['device_type'],
                 'brand' => trim($row['brand']),

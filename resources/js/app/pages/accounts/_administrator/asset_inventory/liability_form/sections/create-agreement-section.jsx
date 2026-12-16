@@ -28,7 +28,7 @@ const approvedRequestOptions = () =>
     initialItemRequests
         .filter((r) => r.status === "Approved")
         .map((r) => ({
-            label: `${r.id} — ${r.deviceName} (${r.assetTag}) → ${r.assigneeName}`,
+            label: `${r.id} — ${r.deviceName} (${r.assetTag || "Untagged"}) → ${r.assigneeName}`,
             value: r.id,
         }));
 

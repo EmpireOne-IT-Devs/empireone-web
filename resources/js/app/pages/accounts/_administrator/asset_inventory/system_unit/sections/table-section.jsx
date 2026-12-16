@@ -67,7 +67,7 @@ export default function TableSection({
             render: (row) => (
                 <div className="min-w-[180px]">
                     <span className="font-medium text-gray-900">{row.name}</span>
-                    <div className="mt-0.5 font-mono text-[11px] text-gray-500">{row.id}</div>
+                    <div className="mt-0.5 font-mono text-[11px] text-gray-500">{row.id || "Untagged"}</div>
                 </div>
             ),
         },
@@ -123,6 +123,11 @@ export default function TableSection({
                     className="rounded-full"
                 />
             ),
+        },
+        {
+            header: "Issued To",
+            accessor: "issuedTo",
+            render: (row) => <span className="text-sm text-gray-700">{row.issuedTo || "Not issued"}</span>,
         },
         {
             header: "Location",

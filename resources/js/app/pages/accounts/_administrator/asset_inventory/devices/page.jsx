@@ -27,13 +27,14 @@ import { clearErrors } from "@/app/redux/asset-device-slice";
 import { useAssetDelete } from "@/app/_hooks/use-asset-row-actions";
 import AssetDetailsModal from "../_components/asset-details-modal";
 import DeleteAssetDialog from "../_components/delete-asset-dialog";
-import { CATEGORY_PAGES, getAssetDetailFields } from "../_lib/asset-helpers";
+import { CATEGORY_PAGES, getAssetDetailFields, optionalNumber, optionalText } from "../_lib/asset-helpers";
 import { INVENTORY_CATEGORIES } from "./sections/device-helpers";
 import { useAssetSites } from "@/app/_hooks/use-asset-sites";
 
 // Combined-list ids look like "parts:<uuid>".
 const uuidOf = (row) => row.id.slice(row.category.length + 1);
-const nameOf = (row) => row.name ?? ([row.brand, row.model].filter(Boolean).join(" ") || row.deviceType || row.assetTag);
+const nameOf = (row) =>
+    row.name ?? ([row.brand, row.model].filter(Boolean).join(" ") || row.deviceType || row.assetTag || "Unnamed asset");
 
 export default function Page() {
     const dispatch = useDispatch();
@@ -131,9 +132,29 @@ export default function Page() {
     const reportFailure = (result) =>
         setFormError(Object.keys(result.payload?.errors ?? {}).length ? null : (result.payload?.message ?? "Unable to save."));
 
+    const toPayload = (values) => ({
+        asset_tag: optionalText(values.assetTag),
+        serial_number: optionalText(values.serialNumber),
+        device_type: values.deviceType,
+        brand: values.brand.trim(),
+        model: optionalText(values.model),
+        status: values.status,
+        availability: values.availability,
+        condition: optionalText(values.condition),
+        nature: optionalText(values.nature),
+        price: optionalNumber(values.price),
+        purchase_date: optionalText(values.purchaseDate),
+        account: optionalText(values.account),
+        issued_to: optionalText(values.issuedTo),
+        received_by: optionalText(values.receivedBy),
+        notes: optionalText(values.notes),
+        ...(values.siteId ? { siteId: Number(values.siteId) } : {}),
+    });
+
     const handleCreateSubmit = async (values) => {
         setFormError(null);
-        const result = await dispatch(create_asset_device_thunk(values));
+        const payload = toPayload(values);
+        const result = await dispatch(create_asset_device_thunk(payload));
         if (!create_asset_device_thunk.fulfilled.match(result)) {
             reportFailure(result);
             return;
@@ -144,7 +165,7 @@ export default function Page() {
                 open: true,
                 type: "success",
                 title: "Device added",
-                message: `${values.asset_tag} was added to the inventory.`,
+                message: `${payload.asset_tag || "Untagged asset"} was added to the inventory.`,
             }),
         );
         refreshInventory();
@@ -152,7 +173,8 @@ export default function Page() {
 
     const handleEditSubmit = async (values) => {
         setFormError(null);
-        const result = await dispatch(update_asset_device_thunk({ uuid: editRecord.id, data: values }));
+        const payload = toPayload(values);
+        const result = await dispatch(update_asset_device_thunk({ uuid: editRecord.id, data: payload }));
         if (!update_asset_device_thunk.fulfilled.match(result)) {
             reportFailure(result);
             return;
@@ -164,7 +186,7 @@ export default function Page() {
                 open: true,
                 type: "success",
                 title: "Device updated",
-                message: `${values.asset_tag} was updated.`,
+                message: `${payload.asset_tag || "Untagged asset"} was updated.`,
             }),
         );
     };
@@ -247,7 +269,7 @@ export default function Page() {
                     open: true,
                     type: "success",
                     title: "Asset deleted",
-                    message: `${row.assetTag} was removed from the inventory.`,
+                    message: `${row.assetTag || "Untagged asset"} was removed from the inventory.`,
                 }),
             );
         },
@@ -335,7 +357,7 @@ export default function Page() {
                         isOpen={Boolean(view)}
                         onClose={() => setView(null)}
                         title={view ? nameOf(view.row) : "Asset"}
-                        subtitle={view ? `${INVENTORY_CATEGORIES[view.row.category]} · ${view.row.assetTag}` : null}
+                        subtitle={view ? `${INVENTORY_CATEGORIES[view.row.category]} · ${view.row.assetTag || "Untagged"}` : null}
                         loading={view?.loading}
                         error={view?.error}
                         onRetry={() => handleView(view.row)}
@@ -355,7 +377,7 @@ export default function Page() {
                         isOpen={Boolean(remover.target)}
                         onClose={remover.close}
                         onConfirm={remover.confirm}
-                        label={remover.target?.assetTag}
+                        label={remover.target?.assetTag || "Untagged asset"}
                         warning={deleteWarning(remover.target)}
                         busy={remover.busy}
                         error={remover.error}
