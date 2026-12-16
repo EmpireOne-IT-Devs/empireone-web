@@ -125,56 +125,54 @@ export default function PersonalInformationSection({
                         { label: "Widowed", value: "Widowed" },
                     ]}
                 />
-                <div className="flex flex-col flex-1 w-full">
-                    <div className="flex flex-col flex-1 w-full">
-                        <>
-                            <label className="text-sm font-medium mb-2 text-center">
-                                Have you previously worked for EmpireOne?
-                            </label>
-                            <div className="flex gap-4 items-center justify-center">
-                                <Radio
-                                    label="Yes"
-                                    value="Yes"
-                                    {...register("is_previous_employee", {
-                                        required: true,
-                                    })}
-                                />
-                                <Radio
-                                    label="No"
-                                    value="No"
-                                    {...register("is_previous_employee", {
-                                        required: true,
-                                    })}
-                                />
-                            </div>
-                            {errors.is_previous_employee && (
-                                <span className="text-red-500 text-sm">
-                                    This field is required.
-                                </span>
-                            )}
-                        </>
-                    </div>
-                </div>
-
-                {watchedValues.is_previous_employee === "Yes" && (
-                    <div className="mt-4">
-                        <Select
-                            label="What department did you work for?"
-                            {...register("previous_employee_status", {
-                                required: "Please specify the department.",
-                            })}
-                            options={departments.map((res) => ({
-                                ...res,
-                                label: res.name,
-                                value: res.name,
-                            }))}
-                            error={errors.previous_employee_status}
-                            value={watchedValues.previous_employee_status}
-                        />
-                    </div>
-                )}
             </div>
-
+            <div className="flex flex-col flex-1 w-full">
+                <div className="flex flex-col flex-1 w-full">
+                    <>
+                        <label className="text-sm font-medium mb-2">
+                            Have you previously worked for EmpireOne?
+                        </label>
+                        <div className="flex gap-4">
+                            <Radio
+                                label="Yes"
+                                value="Yes"
+                                {...register("is_previous_employee", {
+                                    required: true,
+                                })}
+                            />
+                            <Radio
+                                label="No"
+                                value="No"
+                                {...register("is_previous_employee", {
+                                    required: true,
+                                })}
+                            />
+                        </div>
+                        {errors.is_previous_employee && (
+                            <span className="text-red-500 text-sm">
+                                This field is required.
+                            </span>
+                        )}
+                    </>
+                    {watchedValues.is_previous_employee === "Yes" && (
+                        <div className="mt-4">
+                            <Select
+                                label="What department did you work for?"
+                                {...register("previous_employee_status", {
+                                    required: "Please specify the department.",
+                                })}
+                                options={departments.map((res) => ({
+                                    ...res,
+                                    label: res.name,
+                                    value: res.name,
+                                }))}
+                                error={errors.previous_employee_status}
+                                value={watchedValues.previous_employee_status}
+                            />
+                        </div>
+                    )}
+                </div>
+            </div>
             <div className="group relative overflow-hidden rounded-xl border border-amber-200/90 bg-gradient-to-br from-amber-50 via-orange-50/40 to-white p-3.5 sm:p-5 shadow-sm transition-all duration-300 hover:border-amber-300 hover:shadow-md">
                 {/* Left Accent Bar */}
                 <div className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-amber-400 via-orange-400 to-purple-500" />
@@ -186,7 +184,7 @@ export default function PersonalInformationSection({
                     </div>
 
                     {/* Text & Highlights */}
-                    <div className="min-w-0 flex-1 space-y-2.5">
+                    <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                             {/* Mobile Inline Icon */}
                             <div className="flex sm:hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-100/90 text-amber-600 ring-1 ring-amber-200">
@@ -194,12 +192,12 @@ export default function PersonalInformationSection({
                             </div>
 
                             <h4 className="text-sm font-bold tracking-tight text-amber-950">
-                                Important Reminder
+                                Important Reminder:
                             </h4>
-
+                            {/* 
                             <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-700">
                                 Action Required
-                            </span>
+                            </span> */}
                         </div>
 
                         <p className="text-xs sm:text-sm leading-relaxed text-slate-600">
