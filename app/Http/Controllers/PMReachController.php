@@ -88,7 +88,7 @@ class PMReachController extends Controller
     {
         return $request->validate([
             // Employee Information
-            'employee_id' => ['nullable', 'integer'],
+            'employee_id' => ['nullable'],
             'user_id' => ['required', 'integer'],
             'first_name' => ['nullable', 'string', 'max:255'],
             'last_name' => ['nullable', 'string', 'max:255'],
