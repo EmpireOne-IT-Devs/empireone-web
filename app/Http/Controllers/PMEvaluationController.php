@@ -4,17 +4,32 @@ namespace App\Http\Controllers;
 
 use App\Models\PM\PMEvaluation;
 use App\Http\Controllers\Controller;
+use App\Mail\EvaluationSubmittedMail;
 use App\Models\Account\AccountEmployee;
 use App\Models\ER\ERLeader;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Mail;
 
 class PMEvaluationController extends Controller
 {
     /**
      * Display a listing of the resource.
      */
+    public function show($id)
+    {
+        $evaluation = PMEvaluation::find($id);
+
+        if (!$evaluation) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Evaluation not found.',
+            ], 404);
+        }
+
+        return response()->json($evaluation, 200);
+    }
     public function index(Request $request)
     {
         $locationId = $request->query('location_id');
@@ -135,6 +150,7 @@ class PMEvaluationController extends Controller
     }
 
 
+
     /**
      * Display the specified resource.
      */
@@ -149,8 +165,7 @@ class PMEvaluationController extends Controller
             'average_score'   => 'required|numeric',
         ]);
 
-        // 3.00 ("Meets Expectation") and above = Passed, below = Failed
-        $status = $validated['average_score'] >=  2.5 ? 'Passed' : 'Failed';
+        $status = $validated['average_score'] >= 2.5 ? 'Passed' : 'Failed';
 
         $data = [
             'evaluator_id'           => Auth::id(),
@@ -159,12 +174,50 @@ class PMEvaluationController extends Controller
             'average_score'          => $validated['average_score'],
             'is_supervisor_approved' => true,
             'status'                 => $status,
+            'supervisor_signature'   => Auth::user()?->account_employee?->signature,
         ];
 
         if (!empty($validated['id'])) {
             $evaluation = PMEvaluation::findOrFail($validated['id']);
+
+            if (!empty($evaluation->started_at)) {
+                $hireDate = Carbon::parse($evaluation->started_at);
+                $type = strtolower(trim($evaluation->evaluation_type ?: $validated['evaluation_type']));
+
+                $daysToAdd = match (true) {
+                    str_contains($type, '3rd') => 90,
+                    str_contains($type, '5th') => 120,
+                    default                    => null,
+                };
+
+                if ($daysToAdd !== null) {
+                    $endDate = $hireDate->copy()->addDays($daysToAdd);
+                    $data['evaluation_period'] = $hireDate->format('M d, Y') . ' - ' . $endDate->format('M d, Y');
+                }
+            }
+
             $evaluation->update($data);
         }
+
+        $ccList = [
+            $evaluation->supervisor_email,
+            $evaluation->manager_email,
+        ];
+
+        if (strcasecmp(trim($evaluation->evaluation_type ?? ''), '5th Month') === 0) {
+            $ccList[] = $evaluation->hr_email;
+        }
+
+        $ccRecipients = array_values(array_unique(array_filter(
+            $ccList,
+            fn($email) => filter_var($email, FILTER_VALIDATE_EMAIL)
+        )));
+
+        $mail = Mail::to('webdev@empireonegroup.com');
+        if (!empty($ccRecipients)) {
+            $mail->cc($ccRecipients);
+        }
+        $mail->send(new EvaluationSubmittedMail($evaluation));
 
         return response()->json([
             'status' => 'success',

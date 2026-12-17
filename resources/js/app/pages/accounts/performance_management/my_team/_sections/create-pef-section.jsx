@@ -1,7 +1,9 @@
 import Button from "@/app/_components/button";
 import Modal from "@/app/_components/modal";
 import { setAlert } from "@/app/redux/app-slice";
+import { get_my_team_thunk } from "@/app/redux/department-thunk";
 import { create_performance_evaluation_service } from "@/app/services/performance-evaluation-service";
+import store from "@/app/store/store";
 import React, { useMemo, useState } from "react";
 import { FcLeave } from "react-icons/fc";
 import { useDispatch } from "react-redux";
@@ -286,6 +288,7 @@ export default function PerformanceEvaluationForm({ props_data }) {
         setSubmitting(true);
         try {
             await create_performance_evaluation_service(payload);
+            await store.dispatch(get_my_team_thunk());
             dispatch(
                 setAlert({
                     type: "success",

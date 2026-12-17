@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import PerformanceManagementLayout from "./../layout";
-import PerformanceEvaluationForm from "./_sections/create-pef-section";
+// import PerformanceEvaluationForm from "./_sections/create-pef-section";
 import store from "@/app/store/store";
 import { get_performance_evaluation_thunk } from "@/app/redux/employee-relation-thunk";
 import TableSection from "./_sections/table-section";
@@ -11,7 +11,7 @@ export default function Page() {
 
     return (
         <PerformanceManagementLayout>
-            <PerformanceEvaluationForm />
+            {/* <PerformanceEvaluationForm /> */}
             <TableSection />
         </PerformanceManagementLayout>
     );

@@ -122,6 +122,7 @@ Route::get('/pm-reaches/{pmReach}/acknowledge', [PMReachController::class, 'ackn
 
 Route::prefix('human-resources')->name('human-resources.')->group(function () {
     Route::inertia('/reach', 'acknowledgment/reach/page')->name('reach');
+    Route::inertia('/evaluation/{p_m_evaluation_id}', 'acknowledgment/evaluation/page')->name('evaluation');
 
     Route::get('/pip/{pip_id}/acknowledge', function ($pip_id) {
         return Inertia::render('acknowledgment/pip/page');

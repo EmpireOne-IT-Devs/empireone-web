@@ -218,7 +218,7 @@ export function get_leader_by_id_thunk(id) {
 export function get_performance_evaluation_by_id_thunk(id) {
     return async function (dispatch, getState) {
         const result = await get_performance_evaluation_by_id_service(id);
-        dispatch(employeeRelationSlice.actions.setEvaluation(result.data));
+        dispatch(employeeRelationSlice.actions.setEvaluation(result));
     };
 }
 
