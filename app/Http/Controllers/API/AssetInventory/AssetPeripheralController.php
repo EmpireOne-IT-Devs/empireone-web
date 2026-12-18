@@ -11,10 +11,11 @@ use App\Services\AssetSiteService;
 use App\Services\AssetUsageGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\DB;
 
 class AssetPeripheralController extends Controller
 {
-    public function get_all(Request $request, AssetInventorySearch $inventorySearch)
+    public function get_all(Request $request, AssetInventorySearch $inventorySearch, AssetUsageGuard $guard)
     {
         Gate::authorize('viewAny', AssetPeripheral::class);
 
@@ -49,6 +50,7 @@ class AssetPeripheralController extends Controller
 
         $perPage = min((int) $request->query('per_page', 10), 100);
         $peripherals = $query->paginate($perPage)->appends($request->query());
+        $guard->attachProtection($peripherals->getCollection());
         $inventorySearch->attachCurrentRecipients($peripherals->getCollection(), 'peripherals');
 
         return AssetPeripheralResource::collection($peripherals)
@@ -71,16 +73,23 @@ class AssetPeripheralController extends Controller
     public function update_device(StoreAssetPeripheralRequest $request, AssetPeripheral $assetPeripheral, AssetUsageGuard $guard, AssetSiteService $sites)
     {
         Gate::authorize('update', $assetPeripheral);
-        $guard->ensureEditable($assetPeripheral);
-        $assetPeripheral->update($sites->attributes($request->validated(), $assetPeripheral));
-        return new AssetPeripheralResource($assetPeripheral->fresh());
+        $values = $request->validated();
+        return DB::transaction(function () use ($assetPeripheral, $guard, $sites, $values) {
+            $asset = AssetPeripheral::query()->lockForUpdate()->findOrFail($assetPeripheral->getKey());
+            $guard->ensureEditable($asset, $values);
+            $asset->update($sites->attributes($values, $asset));
+            return new AssetPeripheralResource($asset->fresh());
+        }, 3);
     }
 
     public function delete_device(AssetPeripheral $assetPeripheral, AssetUsageGuard $guard)
     {
         Gate::authorize('delete', $assetPeripheral);
-        $guard->ensureDeletable($assetPeripheral);
-        $assetPeripheral->delete();
+        DB::transaction(function () use ($assetPeripheral, $guard) {
+            $asset = AssetPeripheral::query()->lockForUpdate()->findOrFail($assetPeripheral->getKey());
+            $guard->ensureDeletable($asset);
+            $asset->delete();
+        }, 3);
         return response()->json(null, 204);
     }
 }

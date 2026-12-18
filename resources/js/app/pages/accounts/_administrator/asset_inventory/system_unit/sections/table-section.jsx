@@ -153,6 +153,8 @@ export default function TableSection({
                     onView={() => onView?.(row)}
                     onEdit={() => onEdit?.(row)}
                     onDelete={() => onDelete?.(row)}
+                    editDisabled={row.lifecycleLock?.canEdit === false}
+                    deleteDisabled={row.lifecycleLock?.canDelete === false}
                 />
             ),
         },

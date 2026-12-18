@@ -8,13 +8,15 @@ use App\Http\Resources\AssetInventory\AssetSystemUnitResource;
 use App\Models\AssetInventory\AssetSystemUnit;
 use App\Services\AssetInventorySearch;
 use App\Services\AssetSiteService;
+use App\Services\AssetUsageGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class AssetSystemUnitController extends Controller
 {
-    public function get_all(Request $request, AssetInventorySearch $inventorySearch)
+    public function get_all(Request $request, AssetInventorySearch $inventorySearch, AssetUsageGuard $guard)
     {
         Gate::authorize('viewAny', AssetSystemUnit::class);
         $filters = $request->validate([
@@ -49,6 +51,7 @@ class AssetSystemUnitController extends Controller
         ];
 
         $units = $query->paginate((int) ($filters['per_page'] ?? 10))->appends($filters);
+        $guard->attachProtection($units->getCollection());
         $inventorySearch->attachCurrentRecipients($units->getCollection(), 'system_units');
 
         return AssetSystemUnitResource::collection($units)->additional(['stats' => $stats]);
@@ -69,17 +72,26 @@ class AssetSystemUnitController extends Controller
         return new AssetSystemUnitResource($assetSystemUnit);
     }
 
-    public function update_device(StoreAssetSystemUnitRequest $request, AssetSystemUnit $assetSystemUnit, AssetSiteService $sites)
+    public function update_device(StoreAssetSystemUnitRequest $request, AssetSystemUnit $assetSystemUnit, AssetUsageGuard $guard, AssetSiteService $sites)
     {
-        $assetSystemUnit->update($sites->attributes($this->attributes($request->validated()), $assetSystemUnit));
+        $values = $this->attributes($request->validated());
+        return DB::transaction(function () use ($assetSystemUnit, $guard, $sites, $values) {
+            $unit = AssetSystemUnit::query()->lockForUpdate()->findOrFail($assetSystemUnit->getKey());
+            $guard->ensureEditable($unit, $values);
+            $unit->update($sites->attributes($values, $unit));
 
-        return new AssetSystemUnitResource($assetSystemUnit->fresh());
+            return new AssetSystemUnitResource($unit->fresh());
+        }, 3);
     }
 
-    public function delete_device(AssetSystemUnit $assetSystemUnit)
+    public function delete_device(AssetSystemUnit $assetSystemUnit, AssetUsageGuard $guard)
     {
         Gate::authorize('delete', $assetSystemUnit);
-        $assetSystemUnit->delete();
+        DB::transaction(function () use ($assetSystemUnit, $guard) {
+            $unit = AssetSystemUnit::query()->lockForUpdate()->findOrFail($assetSystemUnit->getKey());
+            $guard->ensureDeletable($unit);
+            $unit->delete();
+        }, 3);
 
         return response()->json(null, 204);
     }

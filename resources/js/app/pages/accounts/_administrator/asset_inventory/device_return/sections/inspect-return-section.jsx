@@ -7,13 +7,13 @@ import Select from "@/app/_components/select";
 import TextArea from "@/app/_components/textarea";
 
 const DEFAULT_VALUES = {
-    disposition: "restock",
+    disposition: "",
     inspectionNotes: "",
 };
 
 const DISPOSITION_OPTIONS = [
     { label: "Restock — return to available inventory", value: "restock" },
-    { label: "Dispose — retire the asset", value: "dispose" },
+    { label: "Flag for disposal review", value: "dispose" },
 ];
 
 export default function InspectReturnSection({
@@ -34,6 +34,10 @@ export default function InspectReturnSection({
     } = useForm({ defaultValues: DEFAULT_VALUES, mode: "onChange" });
     const [submitError, setSubmitError] = useState("");
     const disposition = watch("disposition");
+    const damaged = assetReturn?.condition === "Damaged";
+    const dispositionOptions = damaged
+        ? DISPOSITION_OPTIONS.filter((option) => option.value === "dispose")
+        : DISPOSITION_OPTIONS;
     const isOpen = Boolean(assetReturn);
 
     useEffect(() => {
@@ -113,7 +117,7 @@ export default function InspectReturnSection({
                             <Select
                                 label="Inspection outcome *"
                                 name="disposition"
-                                options={DISPOSITION_OPTIONS}
+                                options={dispositionOptions}
                                 value={field.value}
                                 onChange={field.onChange}
                                 keyboardNavigation
@@ -122,11 +126,21 @@ export default function InspectReturnSection({
                         )}
                     />
 
-                    {disposition === "dispose" && (
+                    {damaged && (
                         <div className="flex gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
                             <FiAlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
                             <p>
-                                Confirm disposal only if the asset should be retired. It will not be returned to available stock.
+                                This asset was reported as damaged. It cannot be restocked without an approved resolution.
+                                Flagging it for disposal review does not complete disposal or remove company ownership.
+                            </p>
+                        </div>
+                    )}
+
+                    {disposition === "dispose" && !damaged && (
+                        <div className="flex gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                            <FiAlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                            <p>
+                                This flags the asset for formal disposal review. The inventory record remains visible and company-owned.
                             </p>
                         </div>
                     )}
@@ -170,7 +184,7 @@ export default function InspectReturnSection({
                             disabled={busy}
                             className="w-full sm:w-auto"
                         >
-                            {disposition === "dispose" ? "Confirm disposal" : "Complete inspection"}
+                            {disposition === "dispose" ? "Flag for disposal review" : "Complete inspection"}
                         </Button>
                     </div>
                 </form>

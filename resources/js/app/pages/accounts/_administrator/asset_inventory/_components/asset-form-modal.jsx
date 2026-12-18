@@ -19,6 +19,8 @@ export default function AssetFormModal({
     isSubmitting,
     subtitle,
     saveLabel,
+    formLocked = false,
+    lockMessage,
 }) {
     return (
         <Modal
@@ -42,7 +44,14 @@ export default function AssetFormModal({
                 className="mt-4 flex flex-col gap-5 p-2"
                 noValidate
             >
-                {children}
+                {lockMessage && (
+                    <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                        {lockMessage}
+                    </p>
+                )}
+                <fieldset disabled={formLocked} className="space-y-5 border-0 p-0">
+                    {children}
+                </fieldset>
                 {saveError && !hasFieldErrors && (
                     <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
                         {saveError}
@@ -61,7 +70,7 @@ export default function AssetFormModal({
                     <Button
                         type="submit"
                         variant="success"
-                        disabled={isSubmitting || submitting}
+                        disabled={isSubmitting || submitting || formLocked}
                         loading={isSubmitting || submitting}
                         className="w-full sm:w-auto"
                     >

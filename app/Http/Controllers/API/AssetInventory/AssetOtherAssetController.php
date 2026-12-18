@@ -10,10 +10,11 @@ use App\Services\AssetSiteService;
 use App\Services\AssetUsageGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\DB;
 
 class AssetOtherAssetController extends Controller
 {
-    public function get_all(Request $request)
+    public function get_all(Request $request, AssetUsageGuard $guard)
     {
         Gate::authorize('viewAny', AssetOtherAsset::class);
 
@@ -33,7 +34,10 @@ class AssetOtherAssetController extends Controller
         }
 
         $perPage = min((int) $request->query('per_page', 10), 100);
-        return AssetOtherAssetResource::collection($query->paginate($perPage)->appends($request->query()));
+        $assets = $query->paginate($perPage)->appends($request->query());
+        $guard->attachProtection($assets->getCollection());
+
+        return AssetOtherAssetResource::collection($assets);
     }
 
     public function create_device(StoreAssetOtherAssetRequest $request, AssetSiteService $sites)
@@ -52,16 +56,23 @@ class AssetOtherAssetController extends Controller
     public function update_device(StoreAssetOtherAssetRequest $request, AssetOtherAsset $assetOtherAsset, AssetUsageGuard $guard, AssetSiteService $sites)
     {
         Gate::authorize('update', $assetOtherAsset);
-        $guard->ensureEditable($assetOtherAsset);
-        $assetOtherAsset->update($sites->attributes($request->validated(), $assetOtherAsset));
-        return new AssetOtherAssetResource($assetOtherAsset->fresh());
+        $values = $request->validated();
+        return DB::transaction(function () use ($assetOtherAsset, $guard, $sites, $values) {
+            $asset = AssetOtherAsset::query()->lockForUpdate()->findOrFail($assetOtherAsset->getKey());
+            $guard->ensureEditable($asset, $values);
+            $asset->update($sites->attributes($values, $asset));
+            return new AssetOtherAssetResource($asset->fresh());
+        }, 3);
     }
 
     public function delete_device(AssetOtherAsset $assetOtherAsset, AssetUsageGuard $guard)
     {
         Gate::authorize('delete', $assetOtherAsset);
-        $guard->ensureDeletable($assetOtherAsset);
-        $assetOtherAsset->delete();
+        DB::transaction(function () use ($assetOtherAsset, $guard) {
+            $asset = AssetOtherAsset::query()->lockForUpdate()->findOrFail($assetOtherAsset->getKey());
+            $guard->ensureDeletable($asset);
+            $asset->delete();
+        }, 3);
         return response()->json(null, 204);
     }
 }

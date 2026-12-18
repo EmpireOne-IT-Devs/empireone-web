@@ -4,6 +4,7 @@ namespace App\Http\Resources\AssetInventory;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use App\Services\AssetUsageGuard;
 
 class AssetMonitorResource extends JsonResource
 {
@@ -34,6 +35,7 @@ class AssetMonitorResource extends JsonResource
             'locationName' => $this->assetLocation?->name,
             'site' => $this->site,
             'notes' => $this->notes,
+            'lifecycleLock' => $this->lifecycle_lock ?? app(AssetUsageGuard::class)->protectionState($this->resource),
             'createdAt' => $this->created_at?->toDateTimeString(),
         ];
     }

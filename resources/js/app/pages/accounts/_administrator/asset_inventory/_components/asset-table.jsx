@@ -229,7 +229,9 @@ export default function AssetTable({
                     onEdit={() => onEdit?.(row)}
                     editHref={editHref?.(row)}
                     editLoading={busyRowId === row.id}
+                    editDisabled={row.lifecycleLock?.canEdit === false}
                     onDelete={() => onDelete?.(row)}
+                    deleteDisabled={row.lifecycleLock?.canDelete === false}
                 />
             ),
         },

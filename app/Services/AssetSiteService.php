@@ -14,7 +14,17 @@ class AssetSiteService
         $siteId = $hasSelection ? $values['siteId'] : $asset?->site_id;
         unset($values['siteId'], $values['site_id'], $values['location_id'], $values['locationId']);
 
-        if (!$hasSelection && $siteId === null) {
+        if (! $hasSelection) {
+            if ($asset?->site_id !== null) {
+                unset($values['location']);
+            }
+
+            return $values;
+        }
+
+        if ($asset && $this->sameId($siteId, $asset->site_id)) {
+            unset($values['location']);
+
             return $values;
         }
 
@@ -33,5 +43,14 @@ class AssetSiteService
             'location_id' => $site->location_id,
             'location' => $site->location?->name,
         ];
+    }
+
+    private function sameId(mixed $left, mixed $right): bool
+    {
+        if ($left === null || $right === null || $left === '' || $right === '') {
+            return ($left === null || $left === '') && ($right === null || $right === '');
+        }
+
+        return (string) $left === (string) $right;
     }
 }

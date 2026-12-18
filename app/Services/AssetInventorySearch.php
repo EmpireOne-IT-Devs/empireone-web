@@ -139,6 +139,22 @@ class AssetInventorySearch
             $item->location_name = $locationNames->get($item->location_id);
         }
 
+        foreach ($inventory->getCollection()->groupBy('inventory_category') as $category => $items) {
+            $model = self::modelForCategory($category);
+            if ($model === null) {
+                continue;
+            }
+            $assets = $model::query()->whereKey($items->pluck('asset_id'))->get()->keyBy('id');
+            $assetModels = $assets->values();
+            app(AssetUsageGuard::class)->attachProtection($assetModels);
+            foreach ($items as $item) {
+                $asset = $assets->get($item->asset_id);
+                if ($asset) {
+                    $item->lifecycle_lock = $asset->getAttribute('lifecycle_lock');
+                }
+            }
+        }
+
         $this->populateCurrentRecipients($inventory->getCollection());
 
         return $inventory;

@@ -156,7 +156,15 @@ class AssetReturnService
             abort_unless($asset && ! $asset->trashed(), 409, 'The returned inventory asset is no longer available for inspection.');
 
             $restock = $disposition === 'restock';
-            $this->completeInspection($category, $asset, $locked->condition, $restock);
+            if ($restock && $locked->condition === 'Damaged') {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'disposition' => 'This asset was reported as damaged and cannot be restocked without an approved resolution.',
+                ]);
+            }
+
+            if ($restock) {
+                $this->completeInspection($category, $asset);
+            }
             $locked->update([
                 'status' => $restock ? AssetReturn::RESTOCKED : AssetReturn::FOR_DISPOSAL,
                 'inspected_by' => $actor->getKey(),
@@ -180,28 +188,24 @@ class AssetReturnService
         };
     }
 
-    private function completeInspection(string $category, Model $asset, string $condition, bool $restock): void
+    private function completeInspection(string $category, Model $asset): void
     {
         match ($category) {
             'devices' => $asset->update([
-                'availability' => $restock ? 'Available' : 'Unavailable',
-                'status' => $restock ? 'Working' : 'Defective',
-                'condition' => $condition,
+                'availability' => 'Available',
+                'status' => 'Working',
             ]),
             'monitors' => $asset->update([
-                'availability' => $restock ? 'Available' : 'Unavailable',
-                'status' => $restock ? 'Available' : 'Out of Service',
-                'condition' => $condition,
+                'availability' => 'Available',
+                'status' => 'Available',
             ]),
             'other_assets' => $asset->update([
-                'status' => $restock ? 'Available' : 'Retired',
-                'condition' => $condition,
+                'status' => 'Available',
             ]),
             'system_units' => $asset->update([
-                'status' => $restock ? 'Available' : 'Retired',
-                'condition' => $condition,
+                'status' => 'Available',
             ]),
-            'parts', 'peripherals' => $restock ? $asset->increment('quantity') : null,
+            'parts', 'peripherals' => $asset->increment('quantity'),
         };
     }
 

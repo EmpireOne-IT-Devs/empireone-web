@@ -14,6 +14,7 @@ import {
     AssetNotesField,
     AssetPurchaseFields,
     AssetSelectField,
+    isAssetFieldLocked,
 } from "../../_components/asset-form-fields";
 import AssetSiteField from "../../_components/asset-site-field";
 
@@ -88,6 +89,7 @@ export default function CreatePartSection({
         record,
         toFormValues,
     });
+    const formLocked = editing && record?.lifecycleLock?.canEdit === false;
 
     const title = editing ? `Edit Part ${record.assetTag || "Untagged"}` : "Add Part";
     return (
@@ -97,6 +99,8 @@ export default function CreatePartSection({
             handleSubmit={handleSubmit}
             onSubmit={onSubmit}
             editing={editing}
+            formLocked={formLocked}
+            lockMessage={record?.lifecycleLock?.message}
             submitting={submitting}
             isSubmitting={isSubmitting}
             saveError={saveError}
@@ -108,28 +112,28 @@ export default function CreatePartSection({
         >
             <AssetFormSection title="Part information">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Input label={ASSET_FIELD_LABELS.assetTag} name="assetTag" error={errors.assetTag} {...register("assetTag")} />
-                    <Input label={ASSET_FIELD_LABELS.serialNumber} name="serialNumber" error={errors.serialNumber} {...register("serialNumber")} />
+                    <Input label={ASSET_FIELD_LABELS.assetTag} name="assetTag" error={errors.assetTag} disabled={isAssetFieldLocked(record, "asset_tag")} {...register("assetTag")} />
+                    <Input label={ASSET_FIELD_LABELS.serialNumber} name="serialNumber" error={errors.serialNumber} disabled={isAssetFieldLocked(record, "serial_number")} {...register("serialNumber")} />
                     <AssetSelectField control={control} errors={errors} name="type" label="Type *" options={PART_TYPES} currentValue={record?.partType} rules={{ required: "Select a type." }} />
                     <Input label={editing ? "Brand" : "Brand *"} name="brand" error={errors.brand} {...register("brand", { required: editing ? false : "Brand is required." })} />
                     <Input label="Part name *" name="name" error={errors.name} {...register("name", { required: "Part name is required." })} />
                 </div>
             </AssetFormSection>
             <AssetFormSection title="Status and condition">
-                <AssetSelectField control={control} errors={errors} name="status" label={`${ASSET_FIELD_LABELS.status} *`} options={PART_STATUSES} currentValue={record?.status} rules={{ required: "Select a status." }} />
-                <AssetConditionFields control={control} errors={errors} record={record} />
+                <AssetSelectField control={control} errors={errors} name="status" label={`${ASSET_FIELD_LABELS.status} *`} options={PART_STATUSES} currentValue={record?.status} disabled={isAssetFieldLocked(record, "status")} rules={{ required: "Select a status." }} />
+                <AssetConditionFields control={control} errors={errors} record={record} conditionDisabled={isAssetFieldLocked(record, "condition")} />
             </AssetFormSection>
             <AssetFormSection title="Stock">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Input label="Quantity in stock" name="quantity" type="number" min="0" error={errors.quantity} {...register("quantity", { required: "Quantity is required.", min: { value: 0, message: "Quantity cannot be negative." } })} />
+                    <Input label="Quantity in stock" name="quantity" type="number" min="0" error={errors.quantity} disabled={isAssetFieldLocked(record, "quantity")} {...register("quantity", { required: "Quantity is required.", min: { value: 0, message: "Quantity cannot be negative." } })} />
                     <Input label="Low-stock threshold" name="lowStockThreshold" type="number" min="0" error={errors.lowStockThreshold} {...register("lowStockThreshold", { required: "Threshold is required.", min: { value: 0, message: "Threshold cannot be negative." } })} />
                 </div>
             </AssetFormSection>
             <AssetFormSection title="Purchase information">
-                <AssetPurchaseFields register={register} errors={errors} />
+                <AssetPurchaseFields register={register} errors={errors} accountDisabled={isAssetFieldLocked(record, "account")} />
             </AssetFormSection>
             <AssetFormSection title="Location">
-                <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} />
+                <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} disabled={isAssetFieldLocked(record, "siteId", "site_id")} />
             </AssetFormSection>
             <AssetFormSection title="Notes">
                 <AssetNotesField register={register} errors={errors} />

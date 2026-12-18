@@ -15,6 +15,7 @@ import {
     AssetNotesField,
     AssetPurchaseFields,
     AssetSelectField,
+    isAssetFieldLocked,
 } from "../../_components/asset-form-fields";
 import AssetSiteField from "../../_components/asset-site-field";
 
@@ -87,6 +88,7 @@ export default function CreateOtherAssetSection({
         record,
         toFormValues,
     });
+    const formLocked = editing && record?.lifecycleLock?.canEdit === false;
 
     const title = editing ? `Edit Asset ${record.assetTag || "Untagged"}` : "Add Other Asset";
     return (
@@ -96,6 +98,8 @@ export default function CreateOtherAssetSection({
             handleSubmit={handleSubmit}
             onSubmit={onSubmit}
             editing={editing}
+            formLocked={formLocked}
+            lockMessage={record?.lifecycleLock?.message}
             submitting={submitting}
             isSubmitting={isSubmitting}
             saveError={saveError}
@@ -107,22 +111,22 @@ export default function CreateOtherAssetSection({
         >
             <AssetFormSection title="Asset information">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Input label={ASSET_FIELD_LABELS.assetTag} name="assetTag" error={errors.assetTag} {...register("assetTag")} />
-                    <Input label={ASSET_FIELD_LABELS.serialNumber} name="serialNumber" error={errors.serialNumber} {...register("serialNumber")} />
+                    <Input label={ASSET_FIELD_LABELS.assetTag} name="assetTag" error={errors.assetTag} disabled={isAssetFieldLocked(record, "asset_tag")} {...register("assetTag")} />
+                    <Input label={ASSET_FIELD_LABELS.serialNumber} name="serialNumber" error={errors.serialNumber} disabled={isAssetFieldLocked(record, "serial_number")} {...register("serialNumber")} />
                     <Input label="Asset name *" name="name" error={errors.name} {...register("name", { required: "Asset name is required.", minLength: { value: 2, message: "Asset name is too short." } })} />
                     <AssetSelectField control={control} errors={errors} name="category" label="Category *" options={ASSET_CATEGORIES} currentValue={record?.category} rules={{ required: "Select a category." }} />
                 </div>
             </AssetFormSection>
             <AssetFormSection title="Status and condition">
-                <AssetSelectField control={control} errors={errors} name="status" label={`${ASSET_FIELD_LABELS.status} *`} options={ASSET_STATUSES} currentValue={record?.status} rules={{ required: "Select a status." }} />
-                <AssetConditionFields control={control} errors={errors} record={record} />
+                <AssetSelectField control={control} errors={errors} name="status" label={`${ASSET_FIELD_LABELS.status} *`} options={ASSET_STATUSES} currentValue={record?.status} disabled={isAssetFieldLocked(record, "status")} rules={{ required: "Select a status." }} />
+                <AssetConditionFields control={control} errors={errors} record={record} conditionDisabled={isAssetFieldLocked(record, "condition")} />
             </AssetFormSection>
             <AssetFormSection title="Purchase information">
-                <AssetPurchaseFields register={register} errors={errors} priceName="purchasePrice" />
+                <AssetPurchaseFields register={register} errors={errors} priceName="purchasePrice" accountDisabled={isAssetFieldLocked(record, "account")} />
             </AssetFormSection>
             <AssetFormSection title="Location and assignment">
-                <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} />
-                <Input label="Assigned to" name="assignedTo" error={errors.assignedTo} {...register("assignedTo")} />
+                <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} disabled={isAssetFieldLocked(record, "siteId", "site_id")} />
+                <Input label="Assigned to" name="assignedTo" error={errors.assignedTo} disabled={isAssetFieldLocked(record, "assigned_to")} {...register("assignedTo")} />
             </AssetFormSection>
             <AssetFormSection title="Details and notes">
                 <TextArea label="Details" name="details" rows={3} error={errors.details?.message} {...register("details")} />

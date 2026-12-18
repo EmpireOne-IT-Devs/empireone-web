@@ -18,6 +18,12 @@ export function AssetFormSection({ title, children }) {
     );
 }
 
+export function isAssetFieldLocked(record, ...fields) {
+    if (record?.lifecycleLock?.canEdit === false) return true;
+    const lockedFields = record?.lifecycleLock?.lockedFields ?? [];
+    return fields.some((field) => lockedFields.includes(field));
+}
+
 export function AssetSelectField({
     control,
     currentValue,
@@ -26,6 +32,7 @@ export function AssetSelectField({
     name,
     options,
     rules,
+    disabled = false,
 }) {
     return (
         <Controller
@@ -41,13 +48,14 @@ export function AssetSelectField({
                     value={field.value}
                     onChange={field.onChange}
                     error={errors[name]}
+                    disabled={disabled}
                 />
             )}
         />
     );
 }
 
-export function AssetConditionFields({ control, errors, record, includeNature = true }) {
+export function AssetConditionFields({ control, errors, record, includeNature = true, conditionDisabled = false }) {
     return (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <AssetSelectField
@@ -57,6 +65,7 @@ export function AssetConditionFields({ control, errors, record, includeNature = 
                 label="Condition"
                 options={ASSET_CONDITIONS}
                 currentValue={record?.condition}
+                disabled={conditionDisabled}
             />
             {includeNature && (
                 <AssetSelectField
@@ -78,6 +87,7 @@ export function AssetPurchaseFields({
     priceName = "price",
     pricePlaceholder = "e.g. ₱2,250",
     register,
+    accountDisabled = false,
 }) {
     return (
         <>
@@ -107,6 +117,7 @@ export function AssetPurchaseFields({
                 label="Account"
                 name="account"
                 error={errors.account}
+                disabled={accountDisabled}
                 {...register("account")}
             />
         </>

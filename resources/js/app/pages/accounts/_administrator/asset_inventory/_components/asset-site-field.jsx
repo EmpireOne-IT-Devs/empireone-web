@@ -83,7 +83,7 @@ export function AssetSiteSelect({ lookup, record, required = false, disabled = f
     );
 }
 
-export default function AssetSiteField({ control, lookup, record, error }) {
+export default function AssetSiteField({ control, lookup, record, error, disabled = false }) {
     const [selectionChanged, setSelectionChanged] = useState(false);
     const required = !record || selectionChanged;
     return (
@@ -92,7 +92,7 @@ export default function AssetSiteField({ control, lookup, record, error }) {
             control={control}
             rules={{ required: required ? "Select a location and site." : false }}
             render={({ field: { ref, ...field } }) => (
-                <AssetSiteSelect {...field} inputRef={ref} required={required} lookup={lookup} record={record} error={error}
+                <AssetSiteSelect {...field} inputRef={ref} required={required} lookup={lookup} record={record} error={error} disabled={disabled}
                     onLocationChange={() => setSelectionChanged(true)} />
             )}
         />

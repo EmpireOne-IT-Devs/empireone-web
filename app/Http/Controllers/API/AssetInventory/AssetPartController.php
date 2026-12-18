@@ -11,10 +11,11 @@ use App\Services\AssetSiteService;
 use App\Services\AssetUsageGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\DB;
 
 class AssetPartController extends Controller
 {
-    public function get_all(Request $request, AssetInventorySearch $inventorySearch)
+    public function get_all(Request $request, AssetInventorySearch $inventorySearch, AssetUsageGuard $guard)
     {
         Gate::authorize('viewAny', AssetPart::class);
 
@@ -35,6 +36,7 @@ class AssetPartController extends Controller
 
         $perPage = min((int) $request->query('per_page', 10), 100);
         $parts = $query->paginate($perPage)->appends($request->query());
+        $guard->attachProtection($parts->getCollection());
         $inventorySearch->attachCurrentRecipients($parts->getCollection(), 'parts');
 
         return AssetPartResource::collection($parts);
@@ -56,16 +58,23 @@ class AssetPartController extends Controller
     public function update_device(StoreAssetPartRequest $request, AssetPart $assetPart, AssetUsageGuard $guard, AssetSiteService $sites)
     {
         Gate::authorize('update', $assetPart);
-        $guard->ensureEditable($assetPart);
-        $assetPart->update($sites->attributes($request->validated(), $assetPart));
-        return new AssetPartResource($assetPart->fresh());
+        $values = $request->validated();
+        return DB::transaction(function () use ($assetPart, $guard, $sites, $values) {
+            $asset = AssetPart::query()->lockForUpdate()->findOrFail($assetPart->getKey());
+            $guard->ensureEditable($asset, $values);
+            $asset->update($sites->attributes($values, $asset));
+            return new AssetPartResource($asset->fresh());
+        }, 3);
     }
 
     public function delete_device(AssetPart $assetPart, AssetUsageGuard $guard)
     {
         Gate::authorize('delete', $assetPart);
-        $guard->ensureDeletable($assetPart);
-        $assetPart->delete();
+        DB::transaction(function () use ($assetPart, $guard) {
+            $asset = AssetPart::query()->lockForUpdate()->findOrFail($assetPart->getKey());
+            $guard->ensureDeletable($asset);
+            $asset->delete();
+        }, 3);
         return response()->json(null, 204);
     }
 }

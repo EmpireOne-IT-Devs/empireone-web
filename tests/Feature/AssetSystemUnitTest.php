@@ -215,7 +215,7 @@ class AssetSystemUnitTest extends TestCase
         $unit = $this->unit(['cpu' => null, 'ram' => null, 'storage' => null, 'os' => null, 'location' => null, 'serial_number' => 'SN-7']);
         $url = self::API.'/'.$unit->uuid;
         $changes = [
-            'name' => 'Front Desk PC', 'type' => 'Workstation', 'status' => 'Assigned',
+            'name' => 'Front Desk PC', 'type' => 'Workstation', 'status' => 'Available',
             'station' => 'Station 02', 'serial_number' => 'SN-8', 'condition' => 'Second Hand',
             'nature' => 'Dedicated', 'purchase_date' => '2025-02-14', 'account' => 'IT Operations',
         ];
@@ -235,7 +235,7 @@ class AssetSystemUnitTest extends TestCase
 
         $this->putJson($url, [...$changes, 'asset_tag' => 'SU-9999', 'cpu' => 'Intel Core i7'])->assertOk()
             ->assertJsonPath('data.name', 'Front Desk PC')->assertJsonPath('data.type', 'Workstation')
-            ->assertJsonPath('data.status', 'Assigned')->assertJsonPath('data.station', 'Station 02')
+            ->assertJsonPath('data.status', 'Available')->assertJsonPath('data.station', 'Station 02')
             ->assertJsonPath('data.cpu', 'Intel Core i7')
             ->assertJsonPath('data.id', 'SU-9999')->assertJsonPath('data.serialNumber', 'SN-8')
             ->assertJsonPath('data.condition', 'Second Hand')

@@ -28,6 +28,7 @@ class AssetInventorySearchResource extends JsonResource
             'receivedBy' => $this->received_by,
             'locationId' => $this->location_id === null ? null : (int) $this->location_id,
             'locationName' => $this->location_name,
+            'lifecycleLock' => $this->lifecycle_lock,
         ];
     }
 }

@@ -15,6 +15,7 @@ import {
     AssetNotesField,
     AssetPurchaseFields,
     AssetSelectField,
+    isAssetFieldLocked,
 } from "../../_components/asset-form-fields";
 import AssetSiteField from "../../_components/asset-site-field";
 
@@ -99,6 +100,7 @@ export default function CreateMonitorSection({
         record,
         toFormValues,
     });
+    const formLocked = editing && record?.lifecycleLock?.canEdit === false;
     const requiredOnAdd = (message) => (editing ? false : message);
     const mark = (label) => (editing ? label : `${label} *`);
 
@@ -110,6 +112,8 @@ export default function CreateMonitorSection({
             handleSubmit={handleSubmit}
             onSubmit={onSubmit}
             editing={editing}
+            formLocked={formLocked}
+            lockMessage={record?.lifecycleLock?.message}
             submitting={submitting}
             isSubmitting={isSubmitting}
             saveError={saveError}
@@ -121,8 +125,8 @@ export default function CreateMonitorSection({
         >
             <AssetFormSection title="Monitor information">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Input label={ASSET_FIELD_LABELS.assetTag} name="assetTag" error={errors.assetTag} {...register("assetTag")} />
-                    <Input label={ASSET_FIELD_LABELS.serialNumber} name="serialNumber" error={errors.serialNumber} {...register("serialNumber")} />
+                    <Input label={ASSET_FIELD_LABELS.assetTag} name="assetTag" error={errors.assetTag} disabled={isAssetFieldLocked(record, "asset_tag")} {...register("assetTag")} />
+                    <Input label={ASSET_FIELD_LABELS.serialNumber} name="serialNumber" error={errors.serialNumber} disabled={isAssetFieldLocked(record, "serial_number")} {...register("serialNumber")} />
                     <Input label="Brand *" name="brand" error={errors.brand} {...register("brand", { required: "Brand is required." })} />
                     <Input label={mark("Model")} name="model" error={errors.model} {...register("model", { required: requiredOnAdd("Model is required.") })} />
                     <Input label={mark("Screen size")} name="screenSize" error={errors.screenSize} {...register("screenSize", { required: requiredOnAdd("Screen size is required.") })} />
@@ -132,20 +136,20 @@ export default function CreateMonitorSection({
             </AssetFormSection>
             <AssetFormSection title="Status and condition">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <AssetSelectField control={control} errors={errors} name="status" label={`${ASSET_FIELD_LABELS.status} *`} options={MONITOR_STATUSES} currentValue={record?.status} rules={{ required: "Select a status." }} />
-                    <AssetSelectField control={control} errors={errors} name="availability" label={`${ASSET_FIELD_LABELS.availability} *`} options={AVAILABILITY} currentValue={record?.availability} rules={{ required: "Select availability." }} />
+                    <AssetSelectField control={control} errors={errors} name="status" label={`${ASSET_FIELD_LABELS.status} *`} options={MONITOR_STATUSES} currentValue={record?.status} disabled={isAssetFieldLocked(record, "status")} rules={{ required: "Select a status." }} />
+                    <AssetSelectField control={control} errors={errors} name="availability" label={`${ASSET_FIELD_LABELS.availability} *`} options={AVAILABILITY} currentValue={record?.availability} disabled={isAssetFieldLocked(record, "availability")} rules={{ required: "Select availability." }} />
                 </div>
-                <AssetConditionFields control={control} errors={errors} record={record} />
+                <AssetConditionFields control={control} errors={errors} record={record} conditionDisabled={isAssetFieldLocked(record, "condition")} />
             </AssetFormSection>
             <AssetFormSection title="Purchase information">
-                <AssetPurchaseFields register={register} errors={errors} />
+                <AssetPurchaseFields register={register} errors={errors} accountDisabled={isAssetFieldLocked(record, "account")} />
             </AssetFormSection>
             <AssetFormSection title="Location and assignment">
-                <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} />
+                <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} disabled={isAssetFieldLocked(record, "siteId", "site_id")} />
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Input label={ASSET_FIELD_LABELS.station} name="station" error={errors.station} {...register("station")} />
-                    <Input label={ASSET_FIELD_LABELS.issuedTo} name="issuedTo" error={errors.issuedTo} {...register("issuedTo")} />
-                    <Input label={ASSET_FIELD_LABELS.receivedBy} name="receivedBy" error={errors.receivedBy} {...register("receivedBy")} />
+                    <Input label={ASSET_FIELD_LABELS.station} name="station" error={errors.station} disabled={isAssetFieldLocked(record, "site", "station")} {...register("station")} />
+                    <Input label={ASSET_FIELD_LABELS.issuedTo} name="issuedTo" error={errors.issuedTo} disabled={isAssetFieldLocked(record, "issued_to")} {...register("issuedTo")} />
+                    <Input label={ASSET_FIELD_LABELS.receivedBy} name="receivedBy" error={errors.receivedBy} disabled={isAssetFieldLocked(record, "received_by")} {...register("receivedBy")} />
                 </div>
             </AssetFormSection>
             <AssetFormSection title="Notes">

@@ -10,10 +10,11 @@ use App\Services\AssetSiteService;
 use App\Services\AssetUsageGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\DB;
 
 class AssetMonitorController extends Controller
 {
-    public function get_all(Request $request)
+    public function get_all(Request $request, AssetUsageGuard $guard)
     {
         Gate::authorize('viewAny', AssetMonitor::class);
 
@@ -33,7 +34,10 @@ class AssetMonitorController extends Controller
         }
 
         $perPage = min((int) $request->query('per_page', 10), 100);
-        return AssetMonitorResource::collection($query->paginate($perPage)->appends($request->query()));
+        $monitors = $query->paginate($perPage)->appends($request->query());
+        $guard->attachProtection($monitors->getCollection());
+
+        return AssetMonitorResource::collection($monitors);
     }
 
     public function create_device(StoreAssetMonitorRequest $request, AssetSiteService $sites)
@@ -52,16 +56,23 @@ class AssetMonitorController extends Controller
     public function update_device(StoreAssetMonitorRequest $request, AssetMonitor $assetMonitor, AssetUsageGuard $guard, AssetSiteService $sites)
     {
         Gate::authorize('update', $assetMonitor);
-        $guard->ensureEditable($assetMonitor);
-        $assetMonitor->update($sites->attributes($request->validated(), $assetMonitor));
-        return new AssetMonitorResource($assetMonitor->fresh());
+        $values = $request->validated();
+        return DB::transaction(function () use ($assetMonitor, $guard, $sites, $values) {
+            $asset = AssetMonitor::query()->lockForUpdate()->findOrFail($assetMonitor->getKey());
+            $guard->ensureEditable($asset, $values);
+            $asset->update($sites->attributes($values, $asset));
+            return new AssetMonitorResource($asset->fresh());
+        }, 3);
     }
 
     public function delete_device(AssetMonitor $assetMonitor, AssetUsageGuard $guard)
     {
         Gate::authorize('delete', $assetMonitor);
-        $guard->ensureDeletable($assetMonitor);
-        $assetMonitor->delete();
+        DB::transaction(function () use ($assetMonitor, $guard) {
+            $asset = AssetMonitor::query()->lockForUpdate()->findOrFail($assetMonitor->getKey());
+            $guard->ensureDeletable($asset);
+            $asset->delete();
+        }, 3);
         return response()->json(null, 204);
     }
 }

@@ -13,6 +13,7 @@ import {
     AssetFormSection,
     AssetPurchaseFields,
     AssetSelectField,
+    isAssetFieldLocked,
 } from "../../_components/asset-form-fields";
 import AssetSiteField from "../../_components/asset-site-field";
 
@@ -84,6 +85,7 @@ export default function CreateSystemUnitSection({
         record,
         toFormValues,
     });
+    const formLocked = editing && record?.lifecycleLock?.canEdit === false;
     // Imported units have no specs or location, so an edit does not insist on them.
     const requiredOnAdd = (message) => (editing ? false : message);
     const mark = (label) => (editing ? label : `${label} *`);
@@ -99,6 +101,8 @@ export default function CreateSystemUnitSection({
             handleSubmit={handleSubmit}
             onSubmit={submit}
             editing={editing}
+            formLocked={formLocked}
+            lockMessage={record?.lifecycleLock?.message}
             submitting={submitting}
             isSubmitting={isSubmitting}
             saveError={saveError}
@@ -111,8 +115,8 @@ export default function CreateSystemUnitSection({
         >
             <AssetFormSection title="System information">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Input label={ASSET_FIELD_LABELS.assetTag} name="assetTag" error={errors.assetTag} {...register("assetTag")} />
-                    <Input label={ASSET_FIELD_LABELS.serialNumber} name="serialNumber" error={errors.serialNumber} {...register("serialNumber")} />
+                    <Input label={ASSET_FIELD_LABELS.assetTag} name="assetTag" error={errors.assetTag} disabled={isAssetFieldLocked(record, "asset_tag")} {...register("assetTag")} />
+                    <Input label={ASSET_FIELD_LABELS.serialNumber} name="serialNumber" error={errors.serialNumber} disabled={isAssetFieldLocked(record, "serial_number")} {...register("serialNumber")} />
                     <Input label="System name *" name="name" error={errors.name} {...register("name", { required: "System name is required.", minLength: { value: 2, message: "System name is too short." } })} />
                     <AssetSelectField control={control} errors={errors} name="type" label="Type *" options={SYSTEM_TYPES} currentValue={record?.type} rules={{ required: "Select a type." }} />
                     <Input label={mark("CPU")} name="cpu" error={errors.cpu} {...register("cpu", { required: requiredOnAdd("CPU is required.") })} />
@@ -122,15 +126,15 @@ export default function CreateSystemUnitSection({
                 </div>
             </AssetFormSection>
             <AssetFormSection title="Status and condition">
-                <AssetSelectField control={control} errors={errors} name="status" label={`${ASSET_FIELD_LABELS.status} *`} options={SYSTEM_STATUSES} currentValue={record?.status} rules={{ required: "Select a status." }} />
-                <AssetConditionFields control={control} errors={errors} record={record} />
+                <AssetSelectField control={control} errors={errors} name="status" label={`${ASSET_FIELD_LABELS.status} *`} options={SYSTEM_STATUSES} currentValue={record?.status} disabled={isAssetFieldLocked(record, "status")} rules={{ required: "Select a status." }} />
+                <AssetConditionFields control={control} errors={errors} record={record} conditionDisabled={isAssetFieldLocked(record, "condition")} />
             </AssetFormSection>
             <AssetFormSection title="Purchase information">
-                <AssetPurchaseFields register={register} errors={errors} includePrice={false} />
+                <AssetPurchaseFields register={register} errors={errors} includePrice={false} accountDisabled={isAssetFieldLocked(record, "account")} />
             </AssetFormSection>
             <AssetFormSection title="Location and assignment">
-                <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} />
-                <Input label={ASSET_FIELD_LABELS.station} name="station" error={errors.station} {...register("station")} />
+                <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} disabled={isAssetFieldLocked(record, "siteId", "site_id")} />
+                <Input label={ASSET_FIELD_LABELS.station} name="station" error={errors.station} disabled={isAssetFieldLocked(record, "station")} {...register("station")} />
             </AssetFormSection>
         </AssetFormModal>
     );

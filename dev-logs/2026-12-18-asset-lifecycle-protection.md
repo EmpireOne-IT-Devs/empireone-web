@@ -1,0 +1,43 @@
+### Phase 1A: Asset lifecycle protection and inspection integrity
+
+- **Timestamp:** 2026-12-18
+- **Mode:** Agent
+- **Persona(s) Active:** 🏗️ Tech Lead, ⚙️ Backend, 🖥️ Frontend, 🎨 UI/UX, 🧪 QA
+- **Files Modified/Created:**
+  - `app/Services/AssetUsageGuard.php` — Enforced lifecycle, placement, Account, disposal, legacy assignment, and deletion safeguards; added batched protection metadata.
+  - `app/Services/AssetReturnService.php` — Preserved purchase condition, rejected damaged-asset restocking, and left disposal candidates in a non-final review state.
+  - `app/Services/AssetSiteService.php` — Preserved existing linked Site and Location values when an edit does not change the Site.
+  - `app/Services/AssetInventorySearch.php` — Attached batched lifecycle state to combined inventory search results.
+  - `app/Http/Controllers/API/AssetInventory/AssetDeviceController.php` — Applied transactional edit/delete guards and batched list protection metadata.
+  - `app/Http/Controllers/API/AssetInventory/AssetMonitorController.php` — Applied transactional edit/delete guards and batched list protection metadata.
+  - `app/Http/Controllers/API/AssetInventory/AssetPartController.php` — Applied transactional edit/delete guards and batched list protection metadata.
+  - `app/Http/Controllers/API/AssetInventory/AssetPeripheralController.php` — Applied transactional edit/delete guards and batched list protection metadata.
+  - `app/Http/Controllers/API/AssetInventory/AssetOtherAssetController.php` — Applied transactional edit/delete guards and batched list protection metadata.
+  - `app/Http/Controllers/API/AssetInventory/AssetSystemUnitController.php` — Added transactional edit/delete protection and preserved legacy assigned units.
+  - `app/Http/Resources/AssetInventory/AssetDeviceResource.php` — Exposed lifecycle-lock metadata.
+  - `app/Http/Resources/AssetInventory/AssetMonitorResource.php` — Exposed lifecycle-lock metadata.
+  - `app/Http/Resources/AssetInventory/AssetPeripheralResource.php` — Exposed lifecycle-lock metadata.
+  - `app/Http/Resources/AssetInventory/AssetPartResource.php` — Exposed lifecycle-lock metadata.
+  - `app/Http/Resources/AssetInventory/AssetOtherAssetResource.php` — Exposed lifecycle-lock metadata.
+  - `app/Http/Resources/AssetInventory/AssetSystemUnitResource.php` — Exposed lifecycle-lock metadata.
+  - `app/Http/Resources/AssetInventory/AssetInventorySearchResource.php` — Included lifecycle-lock metadata in combined search results.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/_components/asset-form-fields.jsx` — Added field-lock handling for shared controls.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/_components/asset-site-field.jsx` — Disabled Site and Location selectors when protected.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/_components/asset-form-modal.jsx` — Added locked-form messaging and disabled save behavior.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/_components/asset-row-actions.jsx` — Allowed independent edit and delete restrictions.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/_components/asset-table.jsx` — Applied lifecycle action restrictions to standard asset tables.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/system_unit/sections/table-section.jsx` — Applied lifecycle action restrictions to System Units.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/devices/sections/create-device-section.jsx` — Locked assigned lifecycle, identity, placement, condition and Account fields.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/monitors/sections/create-monitor-section.jsx` — Locked assigned lifecycle, identity, placement, station and Account fields.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/peripherals/sections/create-peripheral-section.jsx` — Locked assigned stock, identity, placement, status and Account fields.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/parts_and_accessories/sections/create-part-section.jsx` — Locked assigned stock, identity, placement, status and Account fields.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/other_assets/sections/create-other-asset-section.jsx` — Locked assigned lifecycle, identity, placement and Account fields.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/system_unit/sections/create-system-unit-section.jsx` — Locked legacy assigned System Unit forms and protected lifecycle fields.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/device_return/sections/inspect-return-section.jsx` — Removed automatic restock selection and clarified disposal review.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/device_return/page.jsx` — Reported disposal review as pending formal approval.
+  - `tests/Feature/AssetReturnInspectionTest.php` — Added dedicated inventory return and inspection protection coverage.
+  - `tests/Feature/AssetSystemUnitTest.php` — Kept the standard edit/delete regression case in an Available state; legacy assigned protection is tested separately.
+- **Issues Encountered:** The initial focused run found an overly broad placement lock that blocked valid edits to Available assets.
+- **Resolution:** Restricted Site and Location locks to protected lifecycle states, preserved unchanged values through Site resolution, and reran the focused suites successfully.
+- **QA Checklist Result:** ✅ 46 focused inventory and return feature tests passed (737 assertions). ✅ PHP syntax checks passed for changed backend and test files. ✅ `npm run build` passed. ✅ No production database records or migrations were changed. Code-level ✅ — keyboard, focus-trap and responsive behavior require browser verification. Excluded module tests were not run or modified; their existing assertions for inspection condition overwrite and immediate disposal remain incompatible with the revised Phase 1A behavior.
+- **Next Steps:** Phase 1A implementation and focused QA complete. Stop here; Phase 1B, Phase 1C and Phase 2 require separate approval.

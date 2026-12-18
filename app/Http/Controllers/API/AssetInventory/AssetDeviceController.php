@@ -12,10 +12,11 @@ use App\Services\AssetSiteService;
 use App\Services\AssetUsageGuard;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AssetDeviceController extends Controller
 {
-    public function get_all(Request $request)
+    public function get_all(Request $request, AssetUsageGuard $guard)
     {
         Gate::authorize('viewAny', AssetDevice::class);
 
@@ -49,6 +50,7 @@ class AssetDeviceController extends Controller
 
         $perPage = min((int) $request->query('per_page', 10), 100);
         $devices = $query->paginate($perPage)->appends($request->query());
+        $guard->attachProtection($devices->getCollection());
 
         return AssetDeviceResource::collection($devices)->additional([
             'stats' => $stats,
@@ -76,19 +78,25 @@ class AssetDeviceController extends Controller
     public function update_device(StoreAssetDeviceRequest $request, AssetDevice $assetDevice, AssetUsageGuard $guard, AssetSiteService $sites)
     {
         Gate::authorize('update', $assetDevice);
-        $guard->ensureEditable($assetDevice);
+        $values = $request->validated();
 
-        $assetDevice->update($sites->attributes($request->validated(), $assetDevice));
+        return DB::transaction(function () use ($assetDevice, $guard, $sites, $values) {
+            $asset = AssetDevice::query()->lockForUpdate()->findOrFail($assetDevice->getKey());
+            $guard->ensureEditable($asset, $values);
+            $asset->update($sites->attributes($values, $asset));
 
-        return new AssetDeviceResource($assetDevice->fresh());
+            return new AssetDeviceResource($asset->fresh());
+        }, 3);
     }
 
     public function delete_device(AssetDevice $assetDevice, AssetUsageGuard $guard)
     {
         Gate::authorize('delete', $assetDevice);
-        $guard->ensureDeletable($assetDevice);
-
-        $assetDevice->delete();
+        DB::transaction(function () use ($assetDevice, $guard) {
+            $asset = AssetDevice::query()->lockForUpdate()->findOrFail($assetDevice->getKey());
+            $guard->ensureDeletable($asset);
+            $asset->delete();
+        }, 3);
 
         return response()->json(null, 204);
     }

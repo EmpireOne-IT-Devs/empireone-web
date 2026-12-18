@@ -14,6 +14,7 @@ import {
     AssetNotesField,
     AssetPurchaseFields,
     AssetSelectField,
+    isAssetFieldLocked,
 } from "../../_components/asset-form-fields";
 import AssetSiteField from "../../_components/asset-site-field";
 
@@ -91,6 +92,7 @@ export default function CreateDeviceSection({
         record,
         toFormValues,
     });
+    const formLocked = editing && record?.lifecycleLock?.canEdit === false;
 
     return (
         <AssetFormModal
@@ -99,6 +101,8 @@ export default function CreateDeviceSection({
             handleSubmit={handleSubmit}
             onSubmit={onSubmit}
             editing={editing}
+            formLocked={formLocked}
+            lockMessage={record?.lifecycleLock?.message}
             submitting={submitting}
             isSubmitting={isSubmitting}
             saveError={saveError}
@@ -112,12 +116,14 @@ export default function CreateDeviceSection({
                     <Input
                         label={ASSET_FIELD_LABELS.assetTag}
                         name="assetTag"
+                        disabled={isAssetFieldLocked(record, "asset_tag")}
                         error={errors.assetTag}
                         {...register("assetTag")}
                     />
                     <Input
                         label={ASSET_FIELD_LABELS.serialNumber}
                         name="serialNumber"
+                        disabled={isAssetFieldLocked(record, "serial_number")}
                         error={errors.serialNumber}
                         {...register("serialNumber")}
                     />
@@ -139,20 +145,21 @@ export default function CreateDeviceSection({
             </AssetFormSection>
             <AssetFormSection title="Status and condition">
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <AssetSelectField control={control} errors={errors} name="status" label="Status *" options={DEVICE_STATUSES} currentValue={record?.status} rules={{ required: "Select a status." }} />
-                    <AssetSelectField control={control} errors={errors} name="availability" label="Availability *" options={AVAILABILITY} currentValue={record?.availability} rules={{ required: "Select availability." }} />
+                    <AssetSelectField control={control} errors={errors} name="status" label="Status *" options={DEVICE_STATUSES} currentValue={record?.status} disabled={isAssetFieldLocked(record, "status")} rules={{ required: "Select a status." }} />
+                    <AssetSelectField control={control} errors={errors} name="availability" label="Availability *" options={AVAILABILITY} currentValue={record?.availability} disabled={isAssetFieldLocked(record, "availability")} rules={{ required: "Select availability." }} />
                 </div>
-                <AssetConditionFields control={control} errors={errors} record={record} />
+                <AssetConditionFields control={control} errors={errors} record={record} conditionDisabled={isAssetFieldLocked(record, "condition")} />
             </AssetFormSection>
             <AssetFormSection title="Purchase information">
-                <AssetPurchaseFields register={register} errors={errors} />
+                <AssetPurchaseFields register={register} errors={errors} accountDisabled={isAssetFieldLocked(record, "account")} />
             </AssetFormSection>
             <AssetFormSection title="Location and assignment">
-                <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} />
+                <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} disabled={isAssetFieldLocked(record, "siteId", "site_id")} />
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <Input
                         label={ASSET_FIELD_LABELS.issuedTo}
                         name="issuedTo"
+                        disabled={isAssetFieldLocked(record, "issued_to")}
                         error={errors.issuedTo}
                         {...register("issuedTo")}
                     />
@@ -162,6 +169,7 @@ export default function CreateDeviceSection({
                     <Input
                         label={ASSET_FIELD_LABELS.receivedBy}
                         name="receivedBy"
+                        disabled={isAssetFieldLocked(record, "received_by")}
                         error={errors.receivedBy}
                         {...register("receivedBy")}
                     />

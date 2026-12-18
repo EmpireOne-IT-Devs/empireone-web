@@ -112,7 +112,9 @@ export default function Page() {
                 open: true,
                 type: "success",
                 title: "Inspection completed",
-                message: `${response.data.assetTag || "Asset"} is now ${response.data.status.toLowerCase()}.`,
+                message: response.data.status === "For Disposal"
+                    ? `${response.data.assetTag || "Asset"} was flagged for disposal review. It remains visible and company-owned pending formal approval.`
+                    : `${response.data.assetTag || "Asset"} is now ${response.data.status.toLowerCase()}.`,
             }),
         );
         setReturnToInspect(null);
