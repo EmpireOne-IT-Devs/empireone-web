@@ -14,7 +14,6 @@ class AssetDevice extends Model
     protected $table = 'asset_devices';
 
     protected $fillable = [
-        'uuid',
         'asset_tag',
         'serial_number',
         'device_type',
@@ -46,9 +45,11 @@ class AssetDevice extends Model
     protected static function booted(): void
     {
         static::creating(function (AssetDevice $device) {
-            if (empty($device->uuid)) {
-                $device->uuid = (string) Str::uuid();
-            }
+            $device->uuid = (string) Str::uuid();
+        });
+
+        static::updating(function (AssetDevice $device) {
+            $device->uuid = $device->getOriginal('uuid');
         });
     }
 

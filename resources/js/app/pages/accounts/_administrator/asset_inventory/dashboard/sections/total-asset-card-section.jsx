@@ -50,11 +50,11 @@ export default function TotalAssetCardSection({ data, currency }) {
             <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-100 bg-amber-50/80 p-3">
                 <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                 <p className="text-xs leading-relaxed text-amber-900">
-                    Excludes issued stock and{" "}
+                    Includes company-owned stock and issued, inspection and disposal units.{" "}
                     <span className="font-bold">
                         {data.missingPrices.toLocaleString()}
                     </span>{" "}
-                    current units without a recorded price, including system units.
+                    of {data.ownedUnits?.toLocaleString() ?? "all"} owned units have no recorded price, including system units.
                 </p>
             </div>
 

@@ -41,7 +41,7 @@ export const commit_import_thunk = createAsyncThunk(
         try {
             for (const [module, payload] of Object.entries(modules)) {
                 const rows = payload.rows || [];
-                const moduleSummary = { imported: 0, skipped: [] };
+                const moduleSummary = { imported: 0, skipped: [], rows: [] };
                 for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
                     const chunk = rows.slice(i, i + CHUNK_SIZE);
                     const result = await commit_import_service({
@@ -50,6 +50,7 @@ export const commit_import_thunk = createAsyncThunk(
                     const mod = result.modules?.[module];
                     moduleSummary.imported += mod?.imported ?? 0;
                     moduleSummary.skipped.push(...(mod?.skipped ?? []));
+                    moduleSummary.rows.push(...(mod?.rows ?? []));
                 }
                 summary[module] = moduleSummary;
             }

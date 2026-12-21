@@ -9,7 +9,8 @@ import {
     UserCheck,
     AlertTriangle,
     Info,
-    Clock,
+    Inspect,
+    Trash2,
 } from "lucide-react";
 import Card from "@/app/_components/card";
 import { formatMoney } from "../../devices/sections/device-helpers";
@@ -48,9 +49,9 @@ const categoryColors = [
 ];
 
 export default function StatisticCardSection({ data, currency }) {
-    const total = data.categories.reduce(
-        (sum, item) => sum + item.count,
-        0
+    const total = data.ownedUnits ?? data.categories.reduce(
+        (sum, item) => sum + (item.owned ?? item.count),
+        0,
     );
 
     const recordedValues = [
@@ -77,22 +78,22 @@ export default function StatisticCardSection({ data, currency }) {
         },
         {
             label: "Issued Stock Value",
-            value: "Unavailable",
+            value: formatMoney(data.issuedStockValue ?? 0, currency),
             icon: Boxes,
             color: "text-purple-600",
             bg: "bg-purple-50",
         },
         {
-            label: "Purchases This Month",
-            value: "Unavailable",
-            icon: Wallet,
+            label: "Pending Inspection",
+            value: formatMoney(data.pendingInspectionValue ?? 0, currency),
+            icon: Inspect,
             color: "text-pink-600",
             bg: "bg-pink-50",
         },
         {
-            label: "Month-Start Change",
-            value: "Unavailable",
-            icon: Clock,
+            label: "Pending Disposal",
+            value: formatMoney(data.pendingDisposalValue ?? 0, currency),
+            icon: Trash2,
             color: "text-cyan-600",
             bg: "bg-cyan-50",
         },
@@ -123,7 +124,7 @@ export default function StatisticCardSection({ data, currency }) {
 
                 <div className="mt-5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 p-4 text-white">
                     <p className="text-xs font-medium text-purple-100">
-                        Total Current Units
+                        Total Company-Owned Units
                     </p>
                     <div className="mt-1 flex items-end justify-between">
                         <h3 className="text-3xl font-bold">
@@ -135,8 +136,9 @@ export default function StatisticCardSection({ data, currency }) {
 
                 <div className="mt-5 space-y-4">
                     {data.categories.map((item, index) => {
+                        const owned = item.owned ?? item.count;
                         const percentage = total
-                            ? Math.round((item.count / total) * 100)
+                            ? Math.round((owned / total) * 100)
                             : 0;
 
                         const color =
@@ -154,7 +156,7 @@ export default function StatisticCardSection({ data, currency }) {
                                     </span>
 
                                     <span className="text-sm font-bold text-gray-900">
-                                        {item.count.toLocaleString()}
+                                        {owned.toLocaleString()}
                                         <span className="ml-1 text-xs font-normal text-gray-400">
                                             ({percentage}%)
                                         </span>
@@ -175,7 +177,7 @@ export default function StatisticCardSection({ data, currency }) {
                 </div>
 
                 <p className="mt-5 border-t border-gray-100 pt-3 text-xs text-gray-400">
-                    Stock categories use quantities.
+                    Owned counts include issued, inspection and disposal units.
                 </p>
             </Card>
 

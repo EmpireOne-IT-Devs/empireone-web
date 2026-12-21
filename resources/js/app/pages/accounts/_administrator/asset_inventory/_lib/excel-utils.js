@@ -14,15 +14,17 @@ export async function readWorkbook(file) {
             const headers = (grid[0] || []).map((h) => String(h ?? "").trim());
             const rows = grid
                 .slice(1)
-                .map((cells) => {
+                .map((cells, index) => {
                     const row = {};
                     headers.forEach((header, i) => {
                         if (header) row[header] = cells[i];
                     });
-                    return row;
+                    return { ...row, sourceRow: index + 2 };
                 })
                 .filter((row) =>
-                    Object.values(row).some((v) => String(v ?? "").trim() !== ""),
+                    Object.entries(row).some(
+                        ([key, value]) => key !== "sourceRow" && String(value ?? "").trim() !== "",
+                    ),
                 );
             return { headers: headers.filter(Boolean), rows };
         },

@@ -48,6 +48,7 @@ const ROW_STATUS_VARIANTS = {
     ready: "success",
     invalid: "danger",
     unknown: "warning",
+    review: "warning",
 };
 
 /**
@@ -124,8 +125,10 @@ export default function SmartImportModal({
             const rawRows = sheetData.rows.map((raw) => {
                 const row = {};
                 Object.entries(raw).forEach(([header, value]) => {
+                    if (header === "sourceRow") return;
                     row[cleanCell(header).toLowerCase().replace(/\s+/g, "_")] = cleanCell(value);
                 });
+                row.sourceRow = raw.sourceRow;
                 return row;
             });
             const result = await onAnalyze(rawRows);
@@ -174,10 +177,32 @@ export default function SmartImportModal({
             analysis.rows.forEach((row) => {
                 if (row.status !== "ready" || !row.module || !row.payload) return;
                 if (!modules[row.module]) modules[row.module] = { rows: [] };
-                modules[row.module].rows.push(row.payload);
+                modules[row.module].rows.push({
+                    ...row.payload,
+                    sourceRow: row.sourceRow,
+                });
             });
             const result = await onImport(modules, Number(siteId));
-            setSummary({ ok: true, modules: result });
+            const offsets = {};
+            const report = analysis.rows.map((row, index) => {
+                if (row.status !== "ready" || !row.module) {
+                    return {
+                        sourceRow: row.sourceRow ?? index + 2,
+                        category: row.category ?? row.module ?? "unknown",
+                        result: ["review", "unknown"].includes(row.status) ? "review" : "invalid",
+                        reason: row.warnings?.join(" ") || "This row was not imported.",
+                    };
+                }
+                const rowIndex = offsets[row.module] ?? 0;
+                offsets[row.module] = rowIndex + 1;
+                return result[row.module]?.rows?.[rowIndex] ?? {
+                    sourceRow: row.sourceRow ?? index + 2,
+                    category: row.category ?? row.module,
+                    result: "failed",
+                    reason: "The import service did not return a result for this row.",
+                };
+            });
+            setSummary({ ok: true, modules: result, rows: report });
             onDone?.(result);
         } catch (error) {
             if (error?.errors?.siteId) {
@@ -368,7 +393,7 @@ export default function SmartImportModal({
                                             >
                                                 <div className="min-w-0 flex-1">
                                                     <span className="font-mono text-xs text-gray-900">
-                                                        {row.payload?.asset_tag || `Row ${row.index + 2}`}
+                                                        {row.payload?.asset_tag || `Row ${row.sourceRow ?? row.index + 2}`}
                                                     </span>
                                                     {row.warnings?.length > 0 && (
                                                         <div className="mt-0.5 text-[11px] text-amber-600">
@@ -467,6 +492,15 @@ export default function SmartImportModal({
                                                         </p>
                                                     ),
                                                 )}
+                                                <div className="mt-3 max-h-56 space-y-1 overflow-auto border-t border-green-200 pt-2">
+                                                    {(summary.rows ?? []).map((row, index) => (
+                                                        <p key={`${row.sourceRow}-${index}`} className="text-xs text-green-800">
+                                                            Row {row.sourceRow} · {MODULE_LABELS[row.category] ?? row.category}:{" "}
+                                                            <span className="font-medium">{row.result}</span>
+                                                            {row.reason ? ` — ${row.reason}` : ""}
+                                                        </p>
+                                                    ))}
+                                                </div>
                                             </div>
                                         ) : (
                                             <p className="mt-1 text-sm text-red-700">

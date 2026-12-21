@@ -14,7 +14,7 @@ class AssetOtherAsset extends Model
     protected $table = 'asset_other_assets';
 
     protected $fillable = [
-        'uuid', 'asset_tag', 'serial_number', 'name', 'category', 'details',
+        'asset_tag', 'serial_number', 'name', 'category', 'details',
         'status', 'condition', 'nature', 'price', 'purchase_date', 'account',
         'assigned_to', 'location', 'site', 'notes', 'imported_at',
         'site_id', 'location_id',
@@ -29,9 +29,11 @@ class AssetOtherAsset extends Model
     protected static function booted(): void
     {
         static::creating(function (AssetOtherAsset $model) {
-            if (empty($model->uuid)) {
-                $model->uuid = (string) Str::uuid();
-            }
+            $model->uuid = (string) Str::uuid();
+        });
+
+        static::updating(function (AssetOtherAsset $model) {
+            $model->uuid = $model->getOriginal('uuid');
         });
     }
 

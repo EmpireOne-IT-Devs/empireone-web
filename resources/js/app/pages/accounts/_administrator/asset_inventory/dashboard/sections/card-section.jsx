@@ -59,13 +59,18 @@ export default function CardSection({ categories, stations }) {
             animate="visible"
             className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
         >
-            {cards.map(({ label, count = 0, assigned, href, icon: Icon, themeKey }) => {
+            {cards.map(({ label, count = 0, owned, assigned, issued, legacyAssigned, href, icon: Icon, themeKey }) => {
                 const theme = CARD_THEMES[themeKey] ?? CARD_THEMES.monitors;
+                const displayCount = owned ?? count;
                 const badgeText =
                     label === "Stations"
                         ? "Distinct station names"
+                        : label === "System Units" && legacyAssigned
+                          ? `${legacyAssigned.toLocaleString()} legacy assigned`
+                        : issued !== undefined && issued !== null
+                          ? `${issued.toLocaleString()} issued · ${displayCount.toLocaleString()} owned`
                         : assigned === null
-                          ? "In stock · issued N/A"
+                          ? `${displayCount.toLocaleString()} owned`
                           : `${assigned.toLocaleString()} assigned`;
 
                 return (
@@ -89,7 +94,7 @@ export default function CardSection({ categories, stations }) {
                                             {label}
                                         </h2>
                                         <p className="mt-2 text-3xl font-bold text-gray-900">
-                                            {count.toLocaleString()}
+                                            {displayCount.toLocaleString()}
                                         </p>
                                     </div>
                                     <div className={`rounded-xl p-3 ${theme.iconWrap}`}>

@@ -12,6 +12,7 @@ use App\Models\AssetInventory\AssetSystemUnit;
 use App\Services\AssetImportAiAdvisor;
 use App\Services\AssetImportClassifier;
 use App\Services\AssetImportService;
+use App\Services\AssetImportRowValidator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
@@ -29,13 +30,19 @@ class AssetImportController extends Controller
     /**
      * Route + validate + warn. No DB write.
      */
-    public function analyze(Request $request, AssetImportClassifier $classifier, AssetImportAiAdvisor $ai)
+    public function analyze(
+        Request $request,
+        AssetImportClassifier $classifier,
+        AssetImportAiAdvisor $ai,
+        AssetImportRowValidator $validator,
+    )
     {
         $this->extendExecutionTime();
         Gate::authorize('import', AssetDevice::class);
 
         $request->validate([
             'rows' => ['required', 'array', 'min:1', 'max:500'],
+            'rows.*' => ['required', 'array'],
         ]);
 
         $rows = $request->input('rows');
@@ -44,25 +51,40 @@ class AssetImportController extends Controller
         $aiUsed = false;
 
         foreach ($rows as $index => $row) {
+            [$sourceRow, $sourceRowError] = $validator->sourceRowInfo($row['sourceRow'] ?? null, $index + 2);
             $module = $classifier->route($row);
 
             if ($module === null) {
                 $advisoryCandidates[$index] = $row;
                 $results[$index] = [
                     'module' => null,
-                    'status' => 'unknown',
-                    'warnings' => ['Unrecognized unit — needs review'],
+                    'category' => 'unknown',
+                    'sourceRow' => $sourceRow,
+                    'status' => $sourceRowError ? 'invalid' : 'unknown',
+                    'warnings' => array_values(array_filter([
+                        'Unrecognized unit — needs review',
+                        $sourceRowError,
+                    ])),
                     'payload' => null,
                 ];
                 continue;
             }
 
-            [$payload, $errors] = $classifier->normalize($module, $row);
+            [$payload, $errors, $warnings] = $classifier->normalize($module, $row);
+            $checked = $validator->inspect(
+                self::MODULE_MODELS[$module],
+                [...$payload, 'sourceRow' => $row['sourceRow'] ?? null],
+                $index + 2,
+            );
+            $errors = array_values(array_unique([...$errors, ...$checked['errors']]));
+            $warnings = array_values(array_unique([...$warnings, ...($checked['review'] ? [$checked['review']] : [])]));
 
             $results[$index] = [
                 'module' => $module,
-                'status' => empty($errors) ? 'ready' : 'invalid',
-                'warnings' => $errors,
+                'category' => $module,
+                'sourceRow' => $checked['sourceRow'],
+                'status' => ! empty($errors) ? 'invalid' : ($checked['review'] ? 'review' : 'ready'),
+                'warnings' => [...$errors, ...$warnings],
                 'payload' => $payload,
             ];
 
@@ -82,11 +104,24 @@ class AssetImportController extends Controller
                 $currentModule = $results[$index]['module'] ?? null;
 
                 if ($currentModule === null && $module && isset(self::MODULE_MODELS[$module])) {
-                    [$payload, $errors] = $classifier->normalize($module, $row);
-                    $warnings = array_merge($errors, $warning ? [$warning] : []);
+                    [$payload, $errors, $statusWarnings] = $classifier->normalize($module, $row);
+                    $checked = $validator->inspect(
+                        self::MODULE_MODELS[$module],
+                        [...$payload, 'sourceRow' => $row['sourceRow'] ?? null],
+                        $index + 2,
+                    );
+                    $errors = array_values(array_unique([...$errors, ...$checked['errors']]));
+                    $warnings = array_merge(
+                        $errors,
+                        $statusWarnings,
+                        $checked['review'] ? [$checked['review']] : [],
+                        $warning ? [$warning] : [],
+                    );
                     $results[$index] = [
                         'module' => $module,
-                        'status' => empty($errors) ? 'ready' : 'invalid',
+                        'category' => $module,
+                        'sourceRow' => $checked['sourceRow'],
+                        'status' => ! empty($errors) ? 'invalid' : ($checked['review'] ? 'review' : 'ready'),
                         'warnings' => $warnings,
                         'payload' => $payload,
                         'ai' => true,
@@ -102,7 +137,7 @@ class AssetImportController extends Controller
                 }
 
                 if ($warning) {
-                    $results[$index]['warnings'][] = $warning;
+                    array_unshift($results[$index]['warnings'], $warning);
                 }
 
                 if ($currentModule !== null && $module && $module !== $currentModule && isset(self::MODULE_MODELS[$module])) {
@@ -138,8 +173,9 @@ class AssetImportController extends Controller
 
         $request->validate([
             'siteId' => ['required', 'integer', 'exists:sites,id'],
-            'modules' => ['required', 'array'],
+            'modules' => ['required', 'array:devices,monitors,parts,other_assets,peripherals,system_units'],
             'modules.*.rows' => ['required', 'array', 'min:1', 'max:500'],
+            'modules.*.rows.*' => ['required', 'array'],
         ]);
 
         $summary = [];

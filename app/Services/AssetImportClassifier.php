@@ -36,17 +36,6 @@ class AssetImportClassifier
         'camera' => 'webcam',
     ];
 
-    const STATUS_MAP = [
-        'good' => 'Working',
-        'working' => 'Working',
-        'new' => 'New',
-        'damage' => 'Defective',
-        'damaged' => 'Defective',
-        'defective' => 'Defective',
-        'for repair' => 'For Repair',
-        'repair' => 'For Repair',
-    ];
-
     const CONDITION_MAP = [
         'brandnew' => 'Brandnew',
         'brand new' => 'Brandnew',
@@ -102,44 +91,114 @@ class AssetImportClassifier
             }
         }
 
-        $statusKey = $this->statusKey($row['status'] ?? null);
-        return $statusKey !== '' && !isset(self::STATUS_MAP[$statusKey]);
+        [, $statusErrors] = $this->statusForModule($module, $row['status'] ?? null);
+
+        return ! empty($statusErrors)
+            || in_array($this->statusKey($row['status'] ?? null), ['assigned', 'available', 'stock', 'in stock'], true);
     }
 
     public function status(?string $value): string
     {
+        [$status] = $this->statusForModule('devices', $value);
+
+        return $status ?? '';
+    }
+
+    /**
+     * @return array{0: string|null, 1: array<int, string>, 2: array<int, string>}
+     */
+    private function statusForModule(string $module, mixed $value): array
+    {
         $key = $this->statusKey($value);
-        return self::STATUS_MAP[$key] ?? 'Working';
+        if ($key === '') {
+            return [null, [], ['Status is required']];
+        }
+
+        $maps = [
+            'devices' => [
+                'new' => 'New', 'working' => 'Working', 'good' => 'Working',
+                'defective' => 'Defective', 'damage' => 'Defective', 'damaged' => 'Defective',
+                'for repair' => 'For Repair', 'repair' => 'For Repair',
+                'assigned' => 'Working', 'available' => 'Working', 'stock' => 'Working', 'in stock' => 'Working',
+            ],
+            'parts' => [
+                'new' => 'New', 'working' => 'Working', 'good' => 'Working',
+                'defective' => 'Defective', 'damage' => 'Defective', 'damaged' => 'Defective',
+                'for repair' => 'For Repair', 'repair' => 'For Repair',
+                'assigned' => 'Working', 'available' => 'Working', 'stock' => 'Working', 'in stock' => 'Working',
+            ],
+            'monitors' => [
+                'deployed' => 'Deployed', 'available' => 'Available',
+                'out of service' => 'Out of Service', 'for repair' => 'For Repair',
+                'new' => 'Available', 'working' => 'Available', 'good' => 'Available',
+                'defective' => 'Out of Service', 'damage' => 'Out of Service', 'damaged' => 'Out of Service',
+                'repair' => 'For Repair', 'assigned' => 'Available', 'stock' => 'Available', 'in stock' => 'Available',
+            ],
+            'peripherals' => [
+                'active' => 'Active', 'inactive' => 'Inactive', 'retired' => 'Retired',
+                'new' => 'Active', 'working' => 'Active', 'good' => 'Active',
+                'defective' => 'Defective', 'damage' => 'Defective', 'damaged' => 'Defective',
+                'for repair' => 'For Repair', 'repair' => 'For Repair',
+                'assigned' => 'Active', 'available' => 'Active', 'stock' => 'Active', 'in stock' => 'Active',
+            ],
+            'other_assets' => [
+                'available' => 'Available', 'assigned' => 'Assigned',
+                'in maintenance' => 'In Maintenance', 'retired' => 'Retired',
+                'new' => 'Available', 'working' => 'Available', 'good' => 'Available',
+                'defective' => 'In Maintenance', 'damage' => 'In Maintenance', 'damaged' => 'In Maintenance',
+                'for repair' => 'In Maintenance', 'repair' => 'In Maintenance',
+                'stock' => 'Available', 'in stock' => 'Available',
+            ],
+            'system_units' => [
+                'available' => 'Available', 'assigned' => 'Assigned',
+                'maintenance' => 'Maintenance', 'retired' => 'Retired',
+                'new' => 'Available', 'working' => 'Available', 'good' => 'Available',
+                'defective' => 'Maintenance', 'damage' => 'Maintenance', 'damaged' => 'Maintenance',
+                'for repair' => 'Maintenance', 'repair' => 'Maintenance',
+                'stock' => 'Available', 'in stock' => 'Available',
+            ],
+        ];
+
+        $map = $maps[$module] ?? [];
+        if (! array_key_exists($key, $map)) {
+            return [null, [], ["Status '{$this->text($value)}' is not valid for {$module}."]];
+        }
+
+        $warnings = in_array($key, ['assigned', 'available', 'stock', 'in stock'], true)
+            ? ["Status '{$value}' describes inventory ownership, not asset condition; mapped to {$map[$key]}."]
+            : [];
+
+        return [$map[$key], $warnings, []];
     }
 
-    public function statusKey(?string $value): string
+    public function statusKey(mixed $value): string
     {
-        return strtolower(trim((string) $value));
+        return strtolower($this->text($value));
     }
 
-    public function condition(?string $value): ?string
+    public function condition(mixed $value): ?string
     {
-        $key = strtolower(trim((string) $value));
+        $key = strtolower($this->text($value));
         return self::CONDITION_MAP[$key] ?? null;
     }
 
-    public function nature(?string $value): ?string
+    public function nature(mixed $value): ?string
     {
-        $key = strtolower(trim((string) $value));
+        $key = strtolower($this->text($value));
         return self::NATURE_MAP[$key] ?? null;
     }
 
-    public function isStock(?string $account): bool
+    public function isStock(mixed $account): bool
     {
-        return strtolower(trim((string) $account)) === 'stock';
+        return strtolower($this->text($account)) === 'stock';
     }
 
     /**
      * Sheets write "None" or "N/A" where a value is missing; treat both as empty.
      */
-    public function text($value): string
+    public function text(mixed $value): string
     {
-        $text = trim((string) $value);
+        $text = is_scalar($value) ? trim((string) $value) : '';
 
         return in_array(strtolower($text), ['none', 'n/a'], true) ? '' : $text;
     }
@@ -171,24 +230,34 @@ class AssetImportClassifier
 
     /**
      * Build the normalized payload for a module from a raw row.
-     * Returns [payload, errors[]].
+     * Returns [payload, errors[], warnings[]].
      */
     public function normalize(string $module, array $row): array
     {
         $assetTag = $this->text($row['asset_tag'] ?? '');
         $serial = $this->text($row['serial_number'] ?? $row['sn'] ?? '');
         $serial = $serial === '' ? null : $serial;
-        $brand = trim((string) ($row['brand'] ?? $row['model'] ?? ''));
-        $status = $this->status($row['status'] ?? null);
+        $brand = $this->text($row['brand'] ?? $row['model'] ?? '');
+        [$status, $statusWarnings, $statusErrors] = $this->statusForModule($module, $row['status'] ?? null);
         $condition = $this->condition($row['condition'] ?? null);
         $nature = $this->nature($row['nature'] ?? null);
-        $account = trim((string) ($row['account'] ?? $row['remarks'] ?? '')) ?: null;
-        $purchaseDate = $this->date($row['purchase_date'] ?? $row['date_purchased'] ?? null);
-        $isStock = $this->isStock($account);
+        $account = $this->text($row['account'] ?? $row['remarks'] ?? '') ?: null;
+        $rawPurchaseDate = $row['purchase_date'] ?? $row['date_purchased'] ?? null;
+        $purchaseDate = $this->date($rawPurchaseDate);
 
         $errors = [];
+        array_push($errors, ...$statusErrors);
         if ($assetTag === '' && $serial === null) {
             $errors[] = 'Asset tag or serial number is required';
+        }
+        if (isset($row['condition']) && $this->text($row['condition']) !== '' && $condition === null) {
+            $errors[] = "Condition '{$this->text($row['condition'])}' is not valid.";
+        }
+        if (isset($row['nature']) && $this->text($row['nature']) !== '' && $nature === null) {
+            $errors[] = "Nature '{$this->text($row['nature'])}' is not valid.";
+        }
+        if ($this->text($rawPurchaseDate) !== '' && $purchaseDate === null) {
+            $errors[] = "Purchase date '{$this->text($rawPurchaseDate)}' is not valid.";
         }
 
         $base = [
@@ -213,14 +282,12 @@ class AssetImportClassifier
                     'serial_number' => $serial,
                     'name' => $name !== '' ? $name : 'PC',
                     'system_type' => 'Desktop',
-                    'status' => $status !== 'Working' && $status !== 'New'
-                        ? 'Maintenance'
-                        : ($isStock ? 'Available' : 'Assigned'),
+                    'status' => $status,
                     'condition' => $condition,
                     'nature' => $nature,
                     'purchase_date' => $purchaseDate,
                     'account' => $account,
-                ], $errors];
+                ], $errors, $statusWarnings];
 
             case 'devices':
                 if ($brand === '' || strtoupper($brand) === 'N/A') {
@@ -233,18 +300,18 @@ class AssetImportClassifier
                     'brand' => $brand,
                     'model' => null,
                     'status' => $status,
-                    'availability' => $isStock ? 'Available' : 'Assigned',
+                    'availability' => in_array($status, ['Defective', 'For Repair'], true) ? 'Unavailable' : 'Available',
                     'condition' => $condition,
                     'nature' => $nature,
                     'price' => null,
                     'purchase_date' => $purchaseDate,
                     'account' => $account,
-                    'issued_to' => $isStock ? null : $account,
+                    'issued_to' => null,
                     'received_by' => null,
                     'location' => null,
                     'site' => null,
                     'notes' => null,
-                ], $errors];
+                ], $errors, $statusWarnings];
 
             case 'monitors':
                 if ($brand === '' || strtoupper($brand) === 'N/A') {
@@ -256,11 +323,11 @@ class AssetImportClassifier
                     'screen_size' => null,
                     'resolution' => null,
                     'monitor_type' => null,
-                    'availability' => $isStock ? 'Available' : 'Assigned',
+                    'availability' => in_array($status, ['Out of Service', 'For Repair'], true) ? 'Unavailable' : 'Available',
                     'nature' => $nature,
-                    'issued_to' => $isStock ? null : $account,
+                    'issued_to' => null,
                     'received_by' => null,
-                ]), $errors];
+                ]), $errors, $statusWarnings];
 
             case 'parts':
                 $unit = $this->unit($row);
@@ -272,7 +339,7 @@ class AssetImportClassifier
                     'quantity' => 1,
                     'low_stock_threshold' => 0,
                     'nature' => $nature,
-                ]), $errors];
+                ]), $errors, $statusWarnings];
 
             case 'other_assets':
                 return [array_merge($base, [
@@ -280,8 +347,8 @@ class AssetImportClassifier
                     'category' => 'Appliance',
                     'details' => 'UPS (Uninterruptible Power Supply)',
                     'nature' => $nature,
-                    'assigned_to' => $isStock ? null : $account,
-                ]), $errors];
+                    'assigned_to' => null,
+                ]), $errors, $statusWarnings];
 
             case 'peripherals':
                 $unit = $this->unit($row);
@@ -296,10 +363,10 @@ class AssetImportClassifier
                     'description' => null,
                     'quantity' => 1,
                     'low_stock_threshold' => 0,
-                ]), $errors];
+                ]), $errors, $statusWarnings];
 
             default:
-                return [[], ['Unknown module']];
+                return [[], ['Unknown module'], []];
         }
     }
 }

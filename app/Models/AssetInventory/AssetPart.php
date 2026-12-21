@@ -14,7 +14,7 @@ class AssetPart extends Model
     protected $table = 'asset_parts';
 
     protected $fillable = [
-        'uuid', 'asset_tag', 'serial_number', 'name', 'brand', 'part_type',
+        'asset_tag', 'serial_number', 'name', 'brand', 'part_type',
         'quantity', 'low_stock_threshold', 'status', 'condition', 'nature',
         'price', 'purchase_date', 'account', 'location', 'site', 'notes',
         'imported_at',
@@ -30,9 +30,11 @@ class AssetPart extends Model
     protected static function booted(): void
     {
         static::creating(function (AssetPart $model) {
-            if (empty($model->uuid)) {
-                $model->uuid = (string) Str::uuid();
-            }
+            $model->uuid = (string) Str::uuid();
+        });
+
+        static::updating(function (AssetPart $model) {
+            $model->uuid = $model->getOriginal('uuid');
         });
     }
 

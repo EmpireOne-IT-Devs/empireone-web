@@ -1,0 +1,425 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AssetInventory\AssetDevice;
+use App\Models\AssetInventory\AssetMonitor;
+use App\Models\AssetInventory\AssetOtherAsset;
+use App\Models\AssetInventory\AssetPart;
+use App\Models\AssetInventory\AssetPeripheral;
+use App\Models\AssetInventory\AssetSystemUnit;
+use App\Models\Location;
+use App\Models\Site;
+use App\Services\AssetImportClassifier;
+use App\Services\AssetImportAiAdvisor;
+use App\Services\AssetImportService;
+use App\Services\AssetDeviceImportService;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+class AssetImportIntegrityTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'database.default' => 'asset_import_testing',
+            'database.connections.asset_import_testing' => [
+                'driver' => 'sqlite', 'database' => ':memory:', 'foreign_key_constraints' => true,
+            ],
+        ]);
+
+        Schema::create('users', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->string('email')->unique();
+            $table->timestamp('email_verified_at')->nullable();
+            $table->string('password');
+            $table->unsignedTinyInteger('role');
+            $table->timestamps();
+        });
+        (require database_path('migrations/2026_01_15_115932_create_locations_table.php'))->up();
+        (require database_path('migrations/2026_02_05_070127_create_sites_table.php'))->up();
+        foreach (glob(database_path('migrations'.DIRECTORY_SEPARATOR.'2026_11_10_*_create_asset_*_table.php')) as $path) {
+            (require $path)->up();
+        }
+        (require database_path('migrations/2026_11_23_100000_create_asset_system_units_table.php'))->up();
+        (require database_path('migrations/2026_11_24_000000_add_import_fields_to_asset_system_units.php'))->up();
+        (require database_path('migrations/2026_12_04_000000_add_site_and_location_to_asset_tables.php'))->up();
+    }
+
+    public function test_classifier_maps_statuses_to_existing_category_values(): void
+    {
+        $classifier = app(AssetImportClassifier::class);
+        $cases = [
+            ['devices', 'Laptop', 'Good', 'Working'],
+            ['monitors', 'Monitor', 'Damaged', 'Out of Service'],
+            ['parts', 'Laptop', 'For Repair', 'For Repair'],
+            ['peripherals', 'Mouse', 'Working', 'Active'],
+            ['other_assets', 'UPS', 'Damaged', 'In Maintenance'],
+            ['system_units', 'PC', 'Good', 'Available'],
+        ];
+
+        foreach ($cases as [$module, $unit, $sourceStatus, $expectedStatus]) {
+            [$payload, $errors] = $classifier->normalize($module, [
+                'unit' => $unit,
+                'asset_tag' => 'TAG-'.$module,
+                'brand' => 'Example',
+                'status' => $sourceStatus,
+                'account' => 'Stock',
+            ]);
+
+            $this->assertSame([], $errors, $module);
+            $this->assertSame($expectedStatus, $payload['status'], $module);
+        }
+    }
+
+    public function test_ai_advisor_sends_only_minimized_classification_data(): void
+    {
+        config([
+            'services.ai.api_key' => 'test-key',
+            'services.ai.base_url' => 'https://ai.example.test',
+            'services.ai.model' => 'test-model',
+        ]);
+        Http::fake([
+            '*chat/completions' => Http::response([
+                'choices' => [[
+                    'message' => ['content' => '{"7":{"module":"devices","warning":null}}'],
+                ]],
+            ]),
+        ]);
+
+        $result = app(AssetImportAiAdvisor::class)->advise([
+            7 => [
+                'unit' => 'Laptop',
+                'item' => 'ThinkPad',
+                'device_type' => 'Laptop',
+                'asset_type' => 'Computer',
+                'type' => 'Notebook',
+                'brand' => 'Example',
+                'model' => str_repeat('M', 180),
+                'status' => 'Working',
+                'account' => 'Operations',
+                'asset_tag' => 'PRIVATE-ASSET-TAG',
+                'serial_number' => 'PRIVATE-SERIAL',
+                'issued_to' => 'PRIVATE-EMPLOYEE',
+                'received_by' => 'PRIVATE-RECIPIENT',
+                'remarks' => 'PRIVATE-REMARKS',
+                'sourceRow' => 80,
+            ],
+        ]);
+
+        $this->assertSame([7 => ['module' => 'devices', 'warning' => null]], $result);
+        Http::assertSent(function (HttpRequest $request): bool {
+            $data = $request->data();
+            $messages = $data['messages'] ?? [];
+            $prompt = $messages[1]['content'] ?? '';
+            $rowsOffset = strpos($prompt, "Rows:\n");
+            $rows = $rowsOffset === false
+                ? null
+                : json_decode(substr($prompt, $rowsOffset + strlen("Rows:\n")), true);
+
+            if (! is_array($rows) || ! isset($rows['7'])) {
+                return false;
+            }
+
+            $safeRow = $rows['7'];
+            $this->assertSame([
+                'unit', 'item', 'device_type', 'asset_type', 'type', 'brand', 'model', 'status',
+                'in_stock', 'has_asset_tag', 'has_serial_number',
+            ], array_keys($safeRow));
+            $this->assertSame(150, strlen($safeRow['model']));
+            $this->assertFalse($safeRow['in_stock']);
+            $this->assertTrue($safeRow['has_asset_tag']);
+            $this->assertTrue($safeRow['has_serial_number']);
+
+            foreach (['PRIVATE-ASSET-TAG', 'PRIVATE-SERIAL', 'PRIVATE-EMPLOYEE', 'PRIVATE-RECIPIENT', 'PRIVATE-REMARKS', 'Operations'] as $privateValue) {
+                $this->assertStringNotContainsString($privateValue, $request->body());
+            }
+
+            return true;
+        });
+    }
+
+    public function test_import_keeps_valid_rows_and_reports_invalid_and_duplicate_rows(): void
+    {
+        $site = $this->site();
+        $result = app(AssetImportService::class)->import(AssetPeripheral::class, [
+            [
+                'asset_tag' => 'IMPORT-VALID',
+                'serial_number' => 'SERIAL-VALID',
+                'peripheral_type' => 'Mouse',
+                'quantity' => 1,
+                'status' => 'Active',
+                'account' => 'Stock',
+                'uuid' => 'client-controlled-uuid',
+                'sourceRow' => 8,
+                'site_id' => 99999,
+                'location_id' => 99999,
+                'location' => 'Untrusted location',
+            ],
+            [
+                'asset_tag' => 'IMPORT-INVALID',
+                'quantity' => 1,
+                'status' => 'Active',
+                'account' => 'Stock',
+                'sourceRow' => 10,
+            ],
+            [
+                'asset_tag' => 'IMPORT-VALID',
+                'peripheral_type' => 'Mouse',
+                'quantity' => 1,
+                'status' => 'Active',
+                'account' => 'Stock',
+                'sourceRow' => 12,
+            ],
+        ], $site->id);
+
+        $this->assertSame(1, $result['imported']);
+        $this->assertSame(['imported', 'invalid', 'skipped'], array_column($result['rows'], 'result'));
+        $this->assertSame([8, 10, 12], array_column($result['rows'], 'sourceRow'));
+        $this->assertSame('peripherals', $result['rows'][0]['category']);
+        $this->assertSame('Duplicate asset tag', $result['rows'][2]['reason']);
+
+        $asset = AssetPeripheral::sole();
+        $this->assertNotSame('client-controlled-uuid', $asset->uuid);
+        $this->assertSame((string) $site->id, (string) $asset->site_id);
+        $this->assertSame((string) $site->location_id, (string) $asset->location_id);
+        $this->assertSame('Import Location', $asset->location);
+    }
+
+    public function test_device_import_keeps_valid_rows_and_reports_invalid_and_duplicate_rows(): void
+    {
+        $site = $this->site();
+        $result = app(AssetDeviceImportService::class)->import([
+            [
+                'asset_tag' => 'DEVICE-VALID',
+                'serial_number' => 'DEVICE-SERIAL-1',
+                'device_type' => 'Laptop',
+                'brand' => 'Example',
+                'status' => 'Working',
+                'availability' => 'Available',
+                'account' => 'Stock',
+                'site' => 'Desk A',
+                'location' => 'Untrusted location',
+                'site_id' => 99999,
+                'location_id' => 99999,
+                'sourceRow' => 8,
+            ],
+            [
+                'asset_tag' => '',
+                'serial_number' => '',
+                'device_type' => 'Laptop',
+                'brand' => 'Example',
+                'status' => 'Working',
+                'availability' => 'Available',
+                'account' => 'Stock',
+                'sourceRow' => 10,
+            ],
+            [
+                'asset_tag' => 'DEVICE-VALID',
+                'device_type' => 'Laptop',
+                'brand' => 'Example',
+                'status' => 'Working',
+                'availability' => 'Available',
+                'account' => 'Stock',
+                'sourceRow' => 12,
+            ],
+            [
+                'asset_tag' => 'DEVICE-SECOND',
+                'device_type' => 'Laptop',
+                'brand' => 'Example',
+                'status' => 'Working',
+                'availability' => 'Available',
+                'account' => 'Stock',
+                'sourceRow' => 14,
+            ],
+        ], $site->id);
+
+        $this->assertSame(2, $result['imported']);
+        $this->assertSame(['imported', 'invalid', 'skipped', 'imported'], array_column($result['rows'], 'result'));
+        $this->assertSame([8, 10, 12, 14], array_column($result['rows'], 'sourceRow'));
+        $this->assertSame(['devices', 'devices', 'devices', 'devices'], array_column($result['rows'], 'category'));
+        $this->assertSame('Duplicate asset tag', $result['rows'][2]['reason']);
+        $this->assertSame(2, AssetDevice::count());
+
+        $asset = AssetDevice::where('asset_tag', 'DEVICE-VALID')->firstOrFail();
+        $this->assertSame('Desk A', $asset->site);
+        $this->assertSame('Import Location', $asset->location);
+        $this->assertSame((string) $site->id, (string) $asset->site_id);
+        $this->assertSame((string) $site->location_id, (string) $asset->location_id);
+    }
+
+    public function test_non_stock_assignments_and_defective_stock_are_held_for_review(): void
+    {
+        $service = app(AssetImportService::class);
+        $system = $service->import(AssetSystemUnit::class, [[
+            'asset_tag' => 'SYSTEM-ASSIGNED',
+            'name' => 'Desktop',
+            'system_type' => 'Desktop',
+            'status' => 'Assigned',
+            'account' => 'Operations',
+            'sourceRow' => 4,
+        ]]);
+        $device = $service->import(AssetDevice::class, [[
+            'asset_tag' => 'DEVICE-NON-STOCK',
+            'device_type' => 'Desktop',
+            'brand' => 'Example',
+            'status' => 'Working',
+            'availability' => 'Available',
+            'account' => 'Operations',
+            'sourceRow' => 5,
+        ]]);
+        $part = $service->import(AssetPart::class, [[
+            'asset_tag' => 'PART-DEFECTIVE',
+            'name' => 'Adapter',
+            'part_type' => 'Adapter',
+            'quantity' => 1,
+            'status' => 'Defective',
+            'account' => 'Stock',
+            'sourceRow' => 6,
+        ]]);
+        $peripheral = $service->import(AssetPeripheral::class, [[
+            'asset_tag' => 'PERIPHERAL-DEFECTIVE',
+            'peripheral_type' => 'Mouse',
+            'quantity' => 1,
+            'status' => 'Defective',
+            'account' => 'Stock',
+            'sourceRow' => 7,
+        ]]);
+
+        foreach ([$system, $device, $part, $peripheral] as $result) {
+            $this->assertSame(0, $result['imported']);
+            $this->assertSame('review', $result['rows'][0]['result']);
+            $this->assertNotEmpty($result['rows'][0]['reason']);
+        }
+        $this->assertSame(0, AssetSystemUnit::count());
+        $this->assertSame(0, AssetDevice::count());
+        $this->assertSame(0, AssetPart::count());
+        $this->assertSame(0, AssetPeripheral::count());
+    }
+
+    public function test_unknown_status_and_invalid_source_row_are_reported_without_importing(): void
+    {
+        $result = app(AssetImportService::class)->import(AssetMonitor::class, [[
+            'asset_tag' => 'BAD-MONITOR',
+            'brand' => 'Example',
+            'status' => 'Unknown state',
+            'availability' => 'Available',
+            'account' => 'Stock',
+            'sourceRow' => 1,
+            'uuid' => 'ignored',
+        ]]);
+
+        $this->assertSame(0, $result['imported']);
+        $this->assertSame('invalid', $result['rows'][0]['result']);
+        $this->assertSame(2, $result['rows'][0]['sourceRow']);
+        $this->assertStringContainsString('status', strtolower($result['rows'][0]['reason']));
+        $this->assertStringContainsString('Excel row number', $result['rows'][0]['reason']);
+        $this->assertSame(0, AssetMonitor::count());
+    }
+
+    public function test_serial_only_rows_pass_import_validation_without_trusting_uuid_or_site_fields(): void
+    {
+        $checked = app(\App\Services\AssetImportRowValidator::class)->inspect(AssetPeripheral::class, [
+            'asset_tag' => '',
+            'serial_number' => 'SERIAL-ONLY',
+            'peripheral_type' => 'Mouse',
+            'quantity' => 1,
+            'status' => 'Active',
+            'account' => 'Stock',
+            'uuid' => 'untrusted',
+            'site_id' => 99999,
+            'location_id' => 99999,
+            'sourceRow' => 14,
+        ], 2);
+
+        $this->assertSame([], $checked['errors']);
+        $this->assertNull($checked['attributes']['asset_tag']);
+        $this->assertSame('SERIAL-ONLY', $checked['attributes']['serial_number']);
+        $this->assertArrayNotHasKey('uuid', $checked['attributes']);
+        $this->assertArrayNotHasKey('site_id', $checked['attributes']);
+        $this->assertSame(14, $checked['sourceRow']);
+    }
+
+    public function test_asset_uuids_are_backend_generated_and_immutable_for_all_categories(): void
+    {
+        $assets = [
+            [AssetDevice::class, [
+                'asset_tag' => 'UUID-DEVICE',
+                'device_type' => 'Laptop',
+                'brand' => 'Example',
+                'status' => 'Working',
+                'availability' => 'Available',
+            ]],
+            [AssetMonitor::class, [
+                'asset_tag' => 'UUID-MONITOR',
+                'brand' => 'Example',
+                'status' => 'Available',
+                'availability' => 'Available',
+            ]],
+            [AssetPart::class, [
+                'asset_tag' => 'UUID-PART',
+                'name' => 'Adapter',
+                'part_type' => 'Adapter',
+                'status' => 'Working',
+            ]],
+            [AssetPeripheral::class, [
+                'asset_tag' => 'UUID-PERIPHERAL',
+                'peripheral_type' => 'Mouse',
+                'status' => 'Active',
+            ]],
+            [AssetOtherAsset::class, [
+                'asset_tag' => 'UUID-OTHER',
+                'name' => 'UPS',
+                'category' => 'Equipment',
+                'status' => 'Available',
+            ]],
+            [AssetSystemUnit::class, [
+                'asset_tag' => 'UUID-SYSTEM',
+                'name' => 'Desktop',
+                'system_type' => 'Desktop',
+                'cpu' => 'Example CPU',
+                'ram' => '8 GB',
+                'storage' => '256 GB',
+                'os' => 'Example OS',
+                'status' => 'Available',
+                'location' => 'Import Location',
+            ]],
+        ];
+
+        foreach ($assets as [$modelClass, $attributes]) {
+            $this->assertFalse((new $modelClass)->isFillable('uuid'), $modelClass);
+
+            $asset = $modelClass::create([
+                ...$attributes,
+                'uuid' => 'client-supplied-uuid',
+            ]);
+            $uuid = (string) $asset->uuid;
+
+            $this->assertNotSame('client-supplied-uuid', $uuid, $modelClass);
+            $this->assertNotSame('', $uuid, $modelClass);
+
+            $asset->update([
+                'asset_tag' => $attributes['asset_tag'].'-UPDATED',
+                'uuid' => 'client-update-uuid',
+            ]);
+            $this->assertSame($uuid, (string) $asset->fresh()->uuid, $modelClass);
+
+            $asset->uuid = 'direct-update-uuid';
+            $asset->save();
+            $this->assertSame($uuid, (string) $asset->fresh()->uuid, $modelClass);
+        }
+    }
+
+    private function site(): Site
+    {
+        $location = Location::create(['name' => 'Import Location']);
+
+        return Site::create(['name' => 'Import Site', 'location_id' => $location->id, 'status' => 'Active']);
+    }
+}

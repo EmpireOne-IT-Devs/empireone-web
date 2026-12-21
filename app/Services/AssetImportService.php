@@ -2,99 +2,174 @@
 
 namespace App\Services;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
-/**
- * Generic import service — duplicate-skip + insert for any asset module.
- */
 class AssetImportService
 {
-    public function __construct(private AssetSiteService $sites) {}
+    public function __construct(
+        private AssetSiteService $sites,
+        private AssetImportRowValidator $validator,
+    ) {}
 
     /**
-     * @param  class-string  $modelClass  Eloquent model with asset_tag / serial_number.
-     * @param  array<int, array<string, mixed>>  $rows  Normalized payloads.
-     * @return array{imported: int, skipped: array<int, array{row: int, asset_tag: ?string, reason: string}>}
+     * @param  class-string  $modelClass  An approved asset model.
+     * @param  array<int, array<string, mixed>>  $rows  Normalized import rows.
+     * @return array{imported: int, skipped: array, rows: array}
      */
     public function import(string $modelClass, array $rows, ?int $siteId = null): array
     {
-        $assignment = $siteId === null ? [] : $this->sites->attributes(['siteId' => $siteId]);
-        $rows = array_map(function (array $row): array {
-            $serial = isset($row['serial_number']) ? trim((string) $row['serial_number']) : '';
-            $tag = trim((string) ($row['asset_tag'] ?? ''));
-            $row['serial_number'] = $serial !== '' ? $serial : null;
-            $row['asset_tag'] = $tag !== '' ? $tag : null;
-
-            return $row;
-        }, $rows);
-
-        $assetTags = collect($rows)->pluck('asset_tag')->filter()->unique()->values();
-        $serials = collect($rows)->pluck('serial_number')->filter()->unique()->values();
-
-        $existingTags = $modelClass::withTrashed()
-            ->whereIn('asset_tag', $assetTags)
-            ->pluck('asset_tag')
-            ->flip();
-
-        $existingSerials = $serials->isEmpty()
-            ? collect()
-            : $modelClass::withTrashed()
-                ->whereIn('serial_number', $serials)
-                ->pluck('serial_number')
-                ->flip();
-
-        $now = now();
+        $siteAttributes = $siteId === null ? [] : $this->sites->attributes(['siteId' => $siteId]);
+        $category = AssetInventorySearch::categoryForModel($modelClass) ?? 'unknown';
+        $imported = 0;
+        $report = [];
         $skipped = [];
-        $seenTags = [];
-        $seenSerials = [];
-        $toInsert = [];
+        $supportsTransactions = $this->supportsTransactions($modelClass);
 
-        foreach ($rows as $index => $row) {
-            // Only the validated batch selection may assign a site or location ID.
-            unset($row['siteId'], $row['site_id'], $row['location_id'], $row['locationId']);
-            $row = [...$row, ...$assignment];
-            $tag = trim((string) ($row['asset_tag'] ?? ''));
-            $serial = isset($row['serial_number']) ? trim((string) $row['serial_number']) : null;
-            $serial = $serial === '' ? null : $serial;
+        foreach (array_values($rows) as $index => $row) {
+            $checked = $this->validator->inspect($modelClass, $row, $index + 2);
+            $attributes = $checked['attributes'];
+            $sourceRow = $checked['sourceRow'];
+            $assetTag = $attributes['asset_tag'] ?? null;
 
-            if ($tag === '' && $serial === null) {
-                $skipped[] = [
-                    'row' => $index + 1,
-                    'asset_tag' => null,
-                    'reason' => 'Asset tag or serial number is required',
-                ];
+            if ($checked['errors'] !== []) {
+                $rowResult = $this->rowResult(
+                    $sourceRow,
+                    $checked['category'],
+                    'invalid',
+                    implode(' ', $checked['errors']),
+                    $assetTag,
+                );
+                $report[] = $rowResult;
+                $skipped[] = $rowResult;
                 continue;
             }
 
-            if ($tag !== '' && (isset($existingTags[$tag]) || isset($seenTags[$tag]))) {
-                $skipped[] = ['row' => $index + 1, 'asset_tag' => $tag, 'reason' => 'Duplicate asset tag'];
+            if ($checked['review'] !== null) {
+                $rowResult = $this->rowResult(
+                    $sourceRow,
+                    $checked['category'],
+                    'review',
+                    $checked['review'],
+                    $assetTag,
+                );
+                $report[] = $rowResult;
+                $skipped[] = $rowResult;
                 continue;
             }
 
-            if ($serial !== null && (isset($existingSerials[$serial]) || isset($seenSerials[$serial]))) {
-                $skipped[] = ['row' => $index + 1, 'asset_tag' => $tag, 'reason' => 'Duplicate serial number'];
-                continue;
-            }
+            $serial = $attributes['serial_number'] ?? null;
+            $values = [
+                ...$attributes,
+                ...$siteAttributes,
+                'imported_at' => now(),
+            ];
 
-            if ($tag !== '') {
-                $seenTags[$tag] = true;
-            }
-            if ($serial !== null) {
-                $seenSerials[$serial] = true;
-            }
+            try {
+                $create = function () use ($modelClass, $assetTag, $serial, $values): ?string {
+                    $duplicate = $this->duplicateReason($modelClass, $assetTag, $serial);
+                    if ($duplicate !== null) {
+                        return $duplicate;
+                    }
 
-            $row['serial_number'] = $serial;
-            $row['imported_at'] = $now;
-            $toInsert[] = $row;
+                    $modelClass::create($values);
+
+                    return null;
+                };
+                if ($supportsTransactions) {
+                    $duplicate = $modelClass::query()->getConnection()->transaction($create);
+                } else {
+                    $duplicate = $create();
+                }
+
+                if ($duplicate !== null) {
+                    $rowResult = $this->rowResult($sourceRow, $category, 'skipped', $duplicate, $assetTag);
+                    $report[] = $rowResult;
+                    $skipped[] = $rowResult;
+                    continue;
+                }
+
+                $imported++;
+                $report[] = $this->rowResult($sourceRow, $category, 'imported', null, $assetTag);
+            } catch (QueryException $exception) {
+                $duplicate = $this->duplicateReason($modelClass, $assetTag, $serial);
+                if ($duplicate !== null) {
+                    $rowResult = $this->rowResult($sourceRow, $category, 'skipped', $duplicate, $assetTag);
+                    $report[] = $rowResult;
+                    $skipped[] = $rowResult;
+                    continue;
+                }
+
+                Log::error('Asset import row failed to save.', [
+                    'category' => $category,
+                    'source_row' => $sourceRow,
+                    'exception' => $exception->getMessage(),
+                ]);
+                $rowResult = $this->rowResult(
+                    $sourceRow,
+                    $category,
+                    'failed',
+                    'The database rejected this row.',
+                    $assetTag,
+                );
+                $report[] = $rowResult;
+                $skipped[] = $rowResult;
+            }
         }
 
-        DB::transaction(function () use ($modelClass, $toInsert) {
-            foreach ($toInsert as $attributes) {
-                $modelClass::create($attributes);
-            }
-        });
-
-        return ['imported' => count($toInsert), 'skipped' => $skipped];
+        return [
+            'imported' => $imported,
+            'skipped' => $skipped,
+            'rows' => $report,
+        ];
     }
 
+    private function duplicateReason(string $modelClass, ?string $assetTag, ?string $serial): ?string
+    {
+        if ($assetTag !== null && $modelClass::withTrashed()->where('asset_tag', $assetTag)->exists()) {
+            return 'Duplicate asset tag';
+        }
+
+        if ($serial !== null && $modelClass::withTrashed()->where('serial_number', $serial)->exists()) {
+            return 'Duplicate serial number';
+        }
+
+        return null;
+    }
+
+    private function supportsTransactions(string $modelClass): bool
+    {
+        $model = new $modelClass;
+        $connection = $model->getConnection();
+
+        if ($connection->getDriverName() !== 'mysql') {
+            return in_array($connection->getDriverName(), ['sqlite', 'pgsql', 'sqlsrv'], true);
+        }
+
+        $table = $model->getTable();
+        $engine = $connection->selectOne(
+            'SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
+            [$table],
+        );
+
+        return $engine !== null && in_array(strtolower((string) $engine->ENGINE), ['innodb', 'ndbcluster'], true);
+    }
+
+    private function rowResult(
+        int $sourceRow,
+        string $category,
+        string $result,
+        ?string $reason,
+        ?string $assetTag,
+    ): array {
+        return [
+            'sourceRow' => $sourceRow,
+            'category' => $category,
+            'result' => $result,
+            'reason' => $reason,
+            'asset_tag' => $assetTag,
+            'row' => $sourceRow,
+        ];
+    }
 }

@@ -14,7 +14,7 @@ class AssetMonitor extends Model
     protected $table = 'asset_monitors';
 
     protected $fillable = [
-        'uuid', 'asset_tag', 'serial_number', 'brand', 'model', 'screen_size',
+        'asset_tag', 'serial_number', 'brand', 'model', 'screen_size',
         'resolution', 'monitor_type', 'status', 'availability', 'condition',
         'nature', 'price', 'purchase_date', 'account', 'issued_to',
         'received_by', 'location', 'site', 'notes', 'imported_at',
@@ -30,9 +30,11 @@ class AssetMonitor extends Model
     protected static function booted(): void
     {
         static::creating(function (AssetMonitor $model) {
-            if (empty($model->uuid)) {
-                $model->uuid = (string) Str::uuid();
-            }
+            $model->uuid = (string) Str::uuid();
+        });
+
+        static::updating(function (AssetMonitor $model) {
+            $model->uuid = $model->getOriginal('uuid');
         });
     }
 

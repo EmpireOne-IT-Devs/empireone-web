@@ -31,9 +31,11 @@ class AssetSystemUnit extends Model
     protected static function booted(): void
     {
         static::creating(function (AssetSystemUnit $model) {
-            if (empty($model->uuid)) {
-                $model->uuid = (string) Str::uuid();
-            }
+            $model->uuid = (string) Str::uuid();
+        });
+
+        static::updating(function (AssetSystemUnit $model) {
+            $model->uuid = $model->getOriginal('uuid');
         });
     }
 

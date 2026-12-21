@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * AI advisor for asset imports. Sends sample rows for review and returns
@@ -14,6 +15,7 @@ class AssetImportAiAdvisor
 {
     const MODULES = 'system_units, devices, monitors, parts, other_assets, peripherals';
     const ALLOWED_MODULES = ['system_units', 'devices', 'monitors', 'parts', 'other_assets', 'peripherals'];
+    const CLASSIFICATION_FIELDS = ['unit', 'item', 'device_type', 'asset_type', 'type', 'brand', 'model', 'status'];
 
     public function enabled(): bool
     {
@@ -30,14 +32,33 @@ class AssetImportAiAdvisor
             return [];
         }
 
-        $sample = array_slice($candidateRows, 0, 40, true);
+        $sample = [];
+        foreach (array_slice($candidateRows, 0, 40, true) as $index => $row) {
+            $row = is_array($row) ? $row : [];
+            $safeRow = [];
+            foreach (self::CLASSIFICATION_FIELDS as $field) {
+                $value = $row[$field] ?? null;
+                if (is_scalar($value) && trim((string) $value) !== '') {
+                    $safeRow[$field] = Str::substr(trim((string) $value), 0, 150);
+                }
+            }
+
+            $account = $row['account'] ?? null;
+            $safeRow['in_stock'] = is_scalar($account)
+                && strtolower(trim((string) $account)) === 'stock';
+            $safeRow['has_asset_tag'] = is_scalar($row['asset_tag'] ?? null)
+                && trim((string) $row['asset_tag']) !== '';
+            $safeRow['has_serial_number'] = is_scalar($row['serial_number'] ?? null)
+                && trim((string) $row['serial_number']) !== '';
+            $sample[$index] = $safeRow;
+        }
 
         $prompt = "You are classifying IT asset inventory rows into modules: " . self::MODULES . ".\n" .
             "Rules: PC/Desktop→system_units, Monitor→monitors, UPS→other_assets, Cellphone/Laptop→parts, Mouse/Keyboard/Headset/Web Cam/Webcam→peripherals.\n" .
-            "Rows may use columns like unit, item, device_type, asset_type, type, status, account, remarks.\n" .
-            "For each row, return the best module and a short warning if the row has a data problem (missing asset tag, unknown brand, ambiguous unit, conflicting status/account, etc.).\n" .
+            "Rows contain only classification fields and the flags in_stock, has_asset_tag, and has_serial_number. Never infer or request excluded employee or asset details.\n" .
+            "For each row, return the best module and a short warning if the row has a data problem (missing identifiers, unknown brand, ambiguous unit, non-stock item, etc.).\n" .
             "Respond with ONLY a JSON object keyed by row index: {\"0\":{\"module\":\"devices\",\"warning\":null}, ...}.\n\n" .
-            "Rows:\n" . json_encode($sample);
+            "Rows:\n" . json_encode($sample, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 
         try {
             $response = Http::withToken(config('services.ai.api_key'))

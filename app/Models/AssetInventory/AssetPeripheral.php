@@ -14,7 +14,7 @@ class AssetPeripheral extends Model
     protected $table = 'asset_peripherals';
 
     protected $fillable = [
-        'uuid', 'asset_tag', 'serial_number', 'peripheral_type', 'brand',
+        'asset_tag', 'serial_number', 'peripheral_type', 'brand',
         'model', 'description', 'quantity', 'low_stock_threshold', 'status',
         'condition', 'price', 'purchase_date', 'account', 'location', 'site',
         'notes', 'imported_at',
@@ -30,9 +30,11 @@ class AssetPeripheral extends Model
     protected static function booted(): void
     {
         static::creating(function (AssetPeripheral $model) {
-            if (empty($model->uuid)) {
-                $model->uuid = (string) Str::uuid();
-            }
+            $model->uuid = (string) Str::uuid();
+        });
+
+        static::updating(function (AssetPeripheral $model) {
+            $model->uuid = $model->getOriginal('uuid');
         });
     }
 
