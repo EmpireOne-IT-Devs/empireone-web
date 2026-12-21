@@ -1,0 +1,5 @@
+<<<<<<<< HEAD:public/build/assets/pagination-section-B-pJam00.js
+import{b as n,j as t}from"./app-jXu0mJzZ.js";import{P as r}from"./pagination-CR6Ftqw0.js";import"./iconBase-BXIRvHVN.js";function m(){const{job_requisitions:i}=n(o=>o.job_requisitions);return t.jsx(t.Fragment,{children:t.jsx(r,{data:i})})}export{m as default};
+========
+import{b as n,j as t}from"./app-s-pGJYVJ.js";import{P as r}from"./pagination-C0ClJSUl.js";import"./iconBase-CHLvmww2.js";function m(){const{job_requisitions:i}=n(o=>o.job_requisitions);return t.jsx(t.Fragment,{children:t.jsx(r,{data:i})})}export{m as default};
+>>>>>>>> 91949c6b5e6afd9527884a0902b0ffc3f79cb831:public/build/assets/pagination-section-C5TkGXTa.js

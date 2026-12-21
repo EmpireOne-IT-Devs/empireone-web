@@ -10,13 +10,196 @@ use App\Models\ER\ERLeader;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Validator;
 
 class PMEvaluationController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
+
+    public function sign_the_evaluation(Request $request)
+    {
+        $user = Auth::user();
+
+        if (!$user) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Unauthenticated.',
+            ], 401);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'id'       => 'required|integer',
+            'role'     => 'required|in:supervisor,manager,hr',
+            'decision' => 'nullable|in:Regularize,Extend-Probation,None-Regularize',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => $validator->errors()->first(),
+            ], 422);
+        }
+
+        $evaluation = PMEvaluation::find((int) $request->input('id'));
+
+        if (!$evaluation) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Evaluation not found.',
+            ], 404);
+        }
+
+        $role = $request->input('role');
+        $isFifthMonth = strtolower(trim((string) $evaluation->evaluation_type)) === '5th month';
+
+        if ($role === 'hr' && !$isFifthMonth) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'HR approval is only required for 5th month evaluations.',
+            ], 422);
+        }
+
+        $roleColumns = [
+            'supervisor' => [
+                'user_id'   => 'supervisor_user_id',
+                'email'     => 'supervisor_email',
+                'approved'  => 'is_supervisor_approved',
+                'signature' => 'supervisor_signature',
+                'label'     => 'Immediate Supervisor',
+            ],
+            'manager' => [
+                'user_id'   => 'manager_user_id',
+                'email'     => 'manager_email',
+                'approved'  => 'is_manager_approved',
+                'signature' => 'manager_signature',
+                'label'     => 'Next Level Manager',
+            ],
+            'hr' => [
+                'user_id'   => 'hr_user_id',
+                'email'     => 'hr_email',
+                'approved'  => 'is_hr_approved',
+                'signature' => 'hr_signature',
+                'label'     => 'HR Representative',
+            ],
+        ];
+
+        $config = $roleColumns[$role];
+
+        // Verify the signed-in user matches the assigned signer (by user_id, falling back to email)
+        $assignedUserId = $evaluation->{$config['user_id']};
+        $assignedEmail  = $evaluation->{$config['email']};
+
+        $isAuthorized = false;
+        if (!empty($assignedUserId)) {
+            $isAuthorized = (int) $assignedUserId === (int) $user->id;
+        } elseif (!empty($assignedEmail) && !empty($user->email)) {
+            $isAuthorized = strtolower(trim($assignedEmail)) === strtolower(trim($user->email));
+        }
+
+        if (!$isAuthorized) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => "You are not authorized to sign as {$config['label']}.",
+            ], 403);
+        }
+
+        // Prevent double signing
+        if ($evaluation->{$config['approved']} && !empty($evaluation->{$config['signature']})) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => "{$config['label']} has already signed this evaluation.",
+            ], 409);
+        }
+
+        // Enforce signing sequence: Supervisor -> Manager -> HR (5th month only)
+        if ($role === 'manager' && !$evaluation->is_supervisor_approved) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Immediate Supervisor must sign before the Manager.',
+            ], 422);
+        }
+
+        if ($role === 'hr' && !$evaluation->is_manager_approved) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Next Level Manager must sign before HR.',
+            ], 422);
+        }
+
+        // Require a recommendation/decision when the Manager approves a 5th month evaluation
+        $requiresDecision = $role === 'manager' && $isFifthMonth;
+        if ($requiresDecision && !$request->filled('decision')) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Please select a recommendation / decision before approving.',
+            ], 422);
+        }
+
+        $signature = $user->account_employee?->signature;
+
+        if (empty($signature)) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'No saved signature found for your account.',
+            ], 422);
+        }
+
+        $evaluation->{$config['approved']}  = true;
+        $evaluation->{$config['signature']} = $signature;
+
+        if ($requiresDecision) {
+            $evaluation->decision = $request->input('decision');
+        }
+
+        $evaluation->save();
+
+        $freshEvaluation = $evaluation->fresh();
+        $mailSent = true;
+
+        if ($requiresDecision) {
+            $hrEmail = trim((string) $freshEvaluation->hr_email);
+
+            try {
+                $mail = Mail::to('webdev@empireonegroup.com');
+
+                if ($hrEmail !== '' && filter_var($hrEmail, FILTER_VALIDATE_EMAIL)) {
+                    $mail->cc($hrEmail);
+                }
+
+                $mail->send(new EvaluationSubmittedMail($freshEvaluation));
+            } catch (\Throwable $e) {
+                $mailSent = false;
+                Log::error('Failed to send EvaluationSubmittedMail.', [
+                    'evaluation_id' => $freshEvaluation->id,
+                    'hr_email'      => $hrEmail ?: null,
+                    'error'         => $e->getMessage(),
+                ]);
+            }
+        } elseif ($role === 'hr') {
+            if ($freshEvaluation->decision) {
+                # code...
+            }
+        }
+
+        if ($requiresDecision) {
+            $message = $mailSent
+                ? "Evaluation approved by {$config['label']} ({$freshEvaluation->decision}) and routed to HR."
+                : "Evaluation approved by {$config['label']} ({$freshEvaluation->decision}), but the email notification could not be sent.";
+        } elseif ($role === 'hr') {
+            $message = $mailSent
+                ? "Evaluation approved by {$config['label']} and final notification sent."
+                : "Evaluation approved by {$config['label']}, but the final email notification could not be sent.";
+        } else {
+            $message = "{$config['label']} signature recorded successfully.";
+        }
+
+        return response()->json([
+            'status'  => 'success',
+            'message' => $message,
+            'data'    => $freshEvaluation,
+        ], 200);
+    }
     public function show($id)
     {
         $evaluation = PMEvaluation::find($id);
@@ -33,15 +216,16 @@ class PMEvaluationController extends Controller
     public function index(Request $request)
     {
         $locationId = $request->query('location_id');
+        $query = PMEvaluation::query()->where('status', '<>', 'Pending');
 
-        // 1. Initialize the base query with your conditions and eager loaded relationships
-        $query = PMEvaluation::whereIn('recommendation', [
-            'Mid-Probationary',
-            'Regular',
-            'Probationary',
-            'Extended Probationary',
-            'End of Contract'
-        ])->with(['supervisor', 'user', 'employee', 'applicant', 'evaluation_form']);
+        // If 'all' is not true AND no specific supervisor_id filter is selected, restrict to logged-in user
+        if (!$request->boolean('all') && !$request->filled('supervisor_id')) {
+            $userId = Auth::id();
+            $query->where(function ($q) use ($userId) {
+                $q->where('supervisor_user_id', $userId)
+                    ->orWhere('manager_user_id', $userId);
+            });
+        }
 
         // 2. Apply the location filter dynamically if location_id is present
         if ($locationId) {

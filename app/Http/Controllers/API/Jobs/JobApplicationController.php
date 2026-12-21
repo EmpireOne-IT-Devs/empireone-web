@@ -96,10 +96,11 @@ class JobApplicationController extends Controller
                 // Group the OR conditions together
                 $query->whereHas('user', function ($q) use ($request) {
                     $q->where('email', $request->email);
-                })->orWhereHas('personal_information', function ($q) use ($request) {
-                    $q->where('first_name', $request->first_name);
-                    $q->where('last_name', $request->last_name);
                 });
+                // ->orWhereHas('personal_information', function ($q) use ($request) {
+                //     $q->where('first_name', $request->first_name);
+                //     $q->where('last_name', $request->last_name);
+                // });
             })
             // Eager load nested relationship to prevent lazy-loading errors
             ->with(['job_posting.job_requisition'])

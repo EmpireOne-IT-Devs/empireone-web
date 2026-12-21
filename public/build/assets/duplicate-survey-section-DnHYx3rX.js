@@ -1,0 +1,5 @@
+<<<<<<<< HEAD:public/build/assets/duplicate-survey-section-C3bKbnac.js
+import{j as t}from"./app-jXu0mJzZ.js";import{W as n}from"./index-BS4iOA3M.js";import"./iconBase-BXIRvHVN.js";function p({survey:e,createSurveyRef:r,onAction:o}){const a=()=>{r?.current?.openDuplicate(e),o?.()};return t.jsxs("button",{type:"button",onClick:a,className:"flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-normal text-gray-700 hover:bg-gray-50 hover:text-gray-900",children:[t.jsx(n,{size:16,className:"shrink-0 text-blue-500"}),"Duplicate"]})}export{p as default};
+========
+import{j as t}from"./app-s-pGJYVJ.js";import{W as n}from"./index-Bk8-1687.js";import"./iconBase-CHLvmww2.js";function p({survey:e,createSurveyRef:r,onAction:o}){const a=()=>{r?.current?.openDuplicate(e),o?.()};return t.jsxs("button",{type:"button",onClick:a,className:"flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-normal text-gray-700 hover:bg-gray-50 hover:text-gray-900",children:[t.jsx(n,{size:16,className:"shrink-0 text-blue-500"}),"Duplicate"]})}export{p as default};
+>>>>>>>> 91949c6b5e6afd9527884a0902b0ffc3f79cb831:public/build/assets/duplicate-survey-section-DnHYx3rX.js

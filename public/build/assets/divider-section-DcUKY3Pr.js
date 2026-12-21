@@ -1,4 +1,8 @@
+<<<<<<<< HEAD:public/build/assets/divider-section-DcUKY3Pr.js
 import{j as e}from"./app-jXu0mJzZ.js";function r(){return e.jsxs(e.Fragment,{children:[e.jsx("style",{children:`
+========
+import{j as e}from"./app-s-pGJYVJ.js";function r(){return e.jsxs(e.Fragment,{children:[e.jsx("style",{children:`
+>>>>>>>> 91949c6b5e6afd9527884a0902b0ffc3f79cb831:public/build/assets/divider-section-DWG8_4ph.js
                 @keyframes gradientSlide {
                     0%   { background-position: 0% 50%; }
                     100% { background-position: 200% 50%; }

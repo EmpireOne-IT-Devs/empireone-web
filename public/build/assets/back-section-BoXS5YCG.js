@@ -1,4 +1,8 @@
+<<<<<<<< HEAD:public/build/assets/back-section-BoXS5YCG.js
 import{j as e,i as r}from"./app-jXu0mJzZ.js";function o(){const n=()=>{r.visit("/accounts/administrator/human_resources/leads")};return e.jsx("div",{className:"flex items-center w-full px-6 ",children:e.jsxs("button",{onClick:n,"aria-label":"Go back",className:`
+========
+import{j as e,i as r}from"./app-s-pGJYVJ.js";function o(){const n=()=>{r.visit("/accounts/administrator/human_resources/leads")};return e.jsx("div",{className:"flex items-center w-full px-6 ",children:e.jsxs("button",{onClick:n,"aria-label":"Go back",className:`
+>>>>>>>> 91949c6b5e6afd9527884a0902b0ffc3f79cb831:public/build/assets/back-section-BoIKRaAJ.js
           group flex items-center gap-2 px-4 py-2 
           text-[15px] font-semibold text-blue-600 
           bg-transparent border  rounded-lg 

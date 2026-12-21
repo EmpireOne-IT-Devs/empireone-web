@@ -1,4 +1,8 @@
+<<<<<<<< HEAD:public/build/assets/ask-cocd-BfJB4e2O.js
 import{r as n,j as r}from"./app-jXu0mJzZ.js";import{w as _}from"./index-BS4iOA3M.js";import{g as y}from"./human-resources-service-VloL0U_n.js";import"./iconBase-BXIRvHVN.js";function N({isOpen:p,messages:f,setMessages:i}){const[l,m]=n.useState(""),[a,x]=n.useState(!1),d=n.useRef(null),c=n.useRef(null);n.useEffect(()=>{p&&d.current&&setTimeout(()=>d.current.focus(),100)},[p]),n.useEffect(()=>{c.current&&c.current.scrollIntoView({behavior:"smooth"})},[f,a]);const b=t=>{if(t?.offenses&&t.offenses.length>0){const s=t.offenses.map((e,o)=>{const u=e.sanctions_ladder?`
+========
+import{r as n,j as r}from"./app-s-pGJYVJ.js";import{w as _}from"./index-Bk8-1687.js";import{g as y}from"./human-resources-service-DFzGKA0c.js";import"./iconBase-CHLvmww2.js";function N({isOpen:p,messages:f,setMessages:i}){const[l,m]=n.useState(""),[a,x]=n.useState(!1),d=n.useRef(null),c=n.useRef(null);n.useEffect(()=>{p&&d.current&&setTimeout(()=>d.current.focus(),100)},[p]),n.useEffect(()=>{c.current&&c.current.scrollIntoView({behavior:"smooth"})},[f,a]);const b=t=>{if(t?.offenses&&t.offenses.length>0){const s=t.offenses.map((e,o)=>{const u=e.sanctions_ladder?`
+>>>>>>>> 91949c6b5e6afd9527884a0902b0ffc3f79cb831:public/build/assets/ask-cocd-BTQwN65E.js
   - 1st: ${e.sanctions_ladder["1st"]||"N/A"}
   - 2nd: ${e.sanctions_ladder["2nd"]||"N/A"}
   - 3rd: ${e.sanctions_ladder["3rd"]||"N/A"}
