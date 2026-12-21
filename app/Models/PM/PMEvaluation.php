@@ -2,8 +2,10 @@
 
 namespace App\Models\PM;
 
+use App\Models\Account\AccountEmployee;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class PMEvaluation extends Model
 {
@@ -51,4 +53,9 @@ class PMEvaluation extends Model
         'is_hr_approved' => 'boolean',
         'started_at' => 'date',
     ];
+
+    public function employee(): HasOne
+    {
+        return $this->hasOne(AccountEmployee::class, 'employee_id', 'employee_id');
+    }
 }

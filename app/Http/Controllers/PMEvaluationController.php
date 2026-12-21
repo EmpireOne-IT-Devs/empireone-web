@@ -215,28 +215,41 @@ class PMEvaluationController extends Controller
     }
     public function index(Request $request)
     {
-        $locationId = $request->query('location_id');
         $query = PMEvaluation::query()->where('status', '<>', 'Pending');
 
-        // If 'all' is not true AND no specific supervisor_id filter is selected, restrict to logged-in user
-        if (!$request->boolean('all') && !$request->filled('supervisor_id')) {
+        if ($request->filled('supervisor_id')) {
+            $query->where('supervisor_user_id', $request->input('supervisor_id'));
+        } elseif (!$request->boolean('all')) {
             $userId = Auth::id();
             $query->where(function ($q) use ($userId) {
                 $q->where('supervisor_user_id', $userId)
-                    ->orWhere('manager_user_id', $userId);
+                    ->orWhere('manager_user_id', $userId)
+                    ->orWhere('hr_user_id', $userId);
             });
         }
 
-        // 2. Apply the location filter dynamically if location_id is present
-        if ($locationId) {
-            // Assuming the location_id belongs to the related 'employee' record. 
-            // If it belongs to 'user' instead, change 'employee' to 'user' below.
-            $query->whereHas('employee', function ($q) use ($locationId) {
-                $q->where('location_id', $locationId);
+        if ($request->filled('decision')) {
+            $query->where('decision', $request->input('decision'));
+        }
+
+        if ($request->filled('location_id')) {
+            $query->whereHas('employee', function ($q) use ($request) {
+                $q->where('location_id', $request->input('location_id'));
             });
         }
 
-        // 3. Execute with pagination
+        $query->orderByRaw("
+        CASE
+            WHEN LOWER(TRIM(evaluation_type)) = '5th month'
+                AND (is_hr_approved IS NULL OR is_hr_approved = 0)
+                AND is_supervisor_approved = 1
+                AND is_manager_approved = 1 THEN 0
+            WHEN LOWER(TRIM(evaluation_type)) = '5th month'
+                AND (is_hr_approved IS NULL OR is_hr_approved = 0) THEN 1
+            ELSE 2
+        END ASC
+    ")->latest();
+
         $evaluations = $query->paginate();
 
         return response()->json($evaluations, 200);

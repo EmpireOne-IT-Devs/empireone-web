@@ -1,5 +1,0 @@
-<<<<<<<< HEAD:public/build/assets/transfer-supervisor-section-IkF5QRra.js
-import{j as e}from"./app-jXu0mJzZ.js";function i({rows:t,selectedIds:o}){const s=()=>{const n=t.filter(r=>o.includes(r.id));console.log("Selected Employee IDs:",o),console.log("Selected Employees:",n)};return e.jsx(e.Fragment,{children:e.jsx("button",{type:"button",onClick:s,className:"rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 transition-colors cursor-pointer",children:"Bulk Transfer - (Supervisor)"})})}export{i as default};
-========
-import{j as e}from"./app-s-pGJYVJ.js";function i({rows:t,selectedIds:o}){const s=()=>{const n=t.filter(r=>o.includes(r.id));console.log("Selected Employee IDs:",o),console.log("Selected Employees:",n)};return e.jsx(e.Fragment,{children:e.jsx("button",{type:"button",onClick:s,className:"rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700 transition-colors cursor-pointer",children:"Bulk Transfer - (Supervisor)"})})}export{i as default};
->>>>>>>> 91949c6b5e6afd9527884a0902b0ffc3f79cb831:public/build/assets/transfer-supervisor-section-QIDcCQsd.js

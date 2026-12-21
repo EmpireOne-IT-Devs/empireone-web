@@ -12,10 +12,9 @@ const DECISION_STYLES = {
 
 const DECISION_OPTIONS = [
     { label: "All Decisions", value: "" },
-    { label: "Regularized", value: "REGULARIZED" },
-    { label: "Non-Regularized", value: "NON-REGULARIZED" },
-    { label: "Extended", value: "EXTENDED" },
-    { label: "Pending", value: "PENDING" },
+    { label: "Regularized", value: "Regularize" },
+    { label: "Non-Regularized", value: "None-Regularize" },
+    { label: "Extended", value: "Extend" },
 ];
 
 const normalizeDecision = (decision) =>
@@ -25,23 +24,34 @@ const getDecisionBadgeClass = (decision) =>
     DECISION_STYLES[normalizeDecision(decision)] ||
     "bg-slate-100 text-slate-800 ring-1 ring-slate-200";
 
-const ApprovalPill = ({ label, approved, title }) => (
-    <span
-        title={title}
-        className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-full ring-1 ${
-            approved
-                ? "bg-emerald-100 text-emerald-800 ring-emerald-200"
-                : "bg-slate-100 text-slate-500 ring-slate-200"
-        }`}
-    >
+const ApprovalPill = ({ label, approved, urgent = false, title }) => {
+    const styleClass = approved
+        ? "bg-emerald-100 text-emerald-800 ring-emerald-200"
+        : urgent
+          ? "bg-red-100 text-red-700 ring-red-400 animate-pulse"
+          : "bg-slate-100 text-slate-500 ring-slate-200";
+
+    return (
         <span
-            className={`h-1.5 w-1.5 rounded-full ${
-                approved ? "bg-emerald-500" : "bg-slate-400"
-            }`}
-        />
-        {label}
-    </span>
-);
+            title={title}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-full ring-1 ${styleClass}`}
+        >
+            {!approved && urgent ? (
+                <span className="relative flex h-1.5 w-1.5">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
+                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-600" />
+                </span>
+            ) : (
+                <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                        approved ? "bg-emerald-500" : "bg-slate-400"
+                    }`}
+                />
+            )}
+            {label}
+        </span>
+    );
+};
 
 export default function TableSection({ isloading }) {
     // Adjust slice/key name to match your Redux store
@@ -203,6 +213,12 @@ export default function TableSection({ isloading }) {
             );
         })
         .map((item) => {
+            const isThirdMonth =
+                String(item?.evaluation_type || "")
+                    .trim()
+                    .toLowerCase() === "3rd month";
+            const isHrApproved = Boolean(item?.is_hr_approved);
+            const needsHrAck = !isThirdMonth && !isHrApproved;
             const hrFullName =
                 [item?.hr_first_name, item?.hr_last_name]
                     .filter(Boolean)
@@ -260,11 +276,18 @@ export default function TableSection({ isloading }) {
                             approved={Boolean(item?.is_manager_approved)}
                             title={`Manager: ${item?.manager_name || "N/A"}`}
                         />
-                        <ApprovalPill
-                            label="HR"
-                            approved={Boolean(item?.is_hr_approved)}
-                            title={`HR: ${hrFullName}`}
-                        />
+                        {!isThirdMonth && (
+                            <ApprovalPill
+                                label="HR"
+                                approved={isHrApproved}
+                                urgent={needsHrAck}
+                                title={
+                                    needsHrAck
+                                        ? `Awaiting HR acknowledgement: ${hrFullName}`
+                                        : `HR: ${hrFullName}`
+                                }
+                            />
+                        )}
                     </div>
                 ),
                 decision: (

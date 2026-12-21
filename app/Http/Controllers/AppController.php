@@ -14,6 +14,7 @@ use App\Models\Jobs\JobPosition;
 use App\Models\Jobs\JobPosting;
 use App\Models\Location;
 use App\Models\PM\PMCorrectiveAction;
+use App\Models\PM\PMEvaluation;
 use App\Models\PM\PMPip;
 use App\Models\PM\PMReach;
 use App\Models\Site;
@@ -150,6 +151,14 @@ class AppController extends Controller
         $pipCount = PMPip::where('is_supervisor_final_approved', 1)->where('is_hr_final_approved', 0)->count();
         $coachingCount = PMReach::where('status', 'PENDING')->count();
         $accountDocumentCount = AccountDocument::where('status', 'Pending')->count();
+        $accountEvaluationCount = PMEvaluation::where('evaluation_type', '5th Month')
+            ->where(function ($q) {
+                $q->where('status', '<>', 'Pending');
+                $q->where('is_hr_approved', false)
+                    ->orWhereNull('is_hr_approved');
+            })
+            ->count();
+
 
         return response()->json([
             'user' => $userArray,
@@ -169,7 +178,8 @@ class AppController extends Controller
                 'corrective_action_count' => $correctiveActionCount,
                 'pip_count' => $pipCount,
                 'coaching_count' => $coachingCount,
-                'account_document_count' => $accountDocumentCount
+                'account_document_count' => $accountDocumentCount,
+                'evaluation_count' => $accountEvaluationCount,
             ]
         ], 200);
     }
