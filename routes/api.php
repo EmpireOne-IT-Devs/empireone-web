@@ -504,6 +504,7 @@ Route::prefix('')->middleware(['auth:sanctum'])->group(function () {
         Route::resource('subordinates', ERSubordinateController::class);
         // Route::resource('performance_evaluation', ERPerformanceEvaluationFormController::class);
         Route::resource('performance_evaluation', PMEvaluationController::class);
+        Route::post('sign_the_evaluation',  [PMEvaluationController::class, 'sign_the_evaluation']);
         Route::resource('employee_change_form', EREmployeeChangeFormController::class);
         Route::post('accept_employee_change_form',  [EREmployeeChangeFormController::class, 'accept_employee_change_form']);
         Route::post('export_change_form',  [EREmployeeChangeFormController::class, 'export_change_form']);

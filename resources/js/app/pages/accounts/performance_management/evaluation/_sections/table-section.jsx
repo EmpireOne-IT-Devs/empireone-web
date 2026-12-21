@@ -278,7 +278,7 @@ export default function TableSection({ isloading }) {
                 ),
                 action: (
                     <a
-                        href={`/pm/evaluations/${item.id}`}
+                        href={`/human-resources/evaluation/${item.id}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-blue-600 hover:underline font-medium"

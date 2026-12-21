@@ -4,15 +4,35 @@ import PerformanceManagementLayout from "./../layout";
 import store from "@/app/store/store";
 import { get_performance_evaluation_thunk } from "@/app/redux/employee-relation-thunk";
 import TableSection from "./_sections/table-section";
+
 export default function Page() {
+    const [loading, setLoading] = useState(true);
+
     useEffect(() => {
-        store.dispatch(get_performance_evaluation_thunk());
+        let isMounted = true;
+
+        const fetchEvaluations = async () => {
+            setLoading(true);
+            try {
+                await store.dispatch(get_performance_evaluation_thunk());
+            } finally {
+                if (isMounted) {
+                    setLoading(false);
+                }
+            }
+        };
+
+        fetchEvaluations();
+
+        return () => {
+            isMounted = false;
+        };
     }, []);
 
     return (
         <PerformanceManagementLayout>
             {/* <PerformanceEvaluationForm /> */}
-            <TableSection />
+            <TableSection isloading={loading} />
         </PerformanceManagementLayout>
     );
 }
