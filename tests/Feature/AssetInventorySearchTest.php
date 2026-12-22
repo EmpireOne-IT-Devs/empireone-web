@@ -45,6 +45,7 @@ class AssetInventorySearchTest extends TestCase
         foreach ([
             '2026_11_23_100000_create_asset_system_units_table.php',
             '2026_11_24_000000_add_import_fields_to_asset_system_units.php',
+            '2026_12_22_190000_add_price_to_asset_system_units.php',
             '2026_11_21_000000_create_asset_item_requests_tables.php',
             '2026_11_21_000001_create_asset_liability_forms_table.php',
         ] as $migration) {
@@ -61,7 +62,7 @@ class AssetInventorySearchTest extends TestCase
         AssetPeripheral::create(['asset_tag' => 'H1', 'peripheral_type' => 'Headset', 'status' => 'Active', 'quantity' => 3]);
         AssetPart::create(['asset_tag' => 'P1', 'name' => 'Adapter', 'part_type' => 'Adapter', 'status' => 'Working', 'quantity' => 2]);
         AssetOtherAsset::create(['asset_tag' => 'O1', 'name' => 'Chair', 'category' => 'Furniture', 'status' => 'Available']);
-        $unit = AssetSystemUnit::create(['asset_tag' => 'S1', 'name' => 'Workstation', 'system_type' => 'Desktop', 'status' => 'Maintenance', 'station' => 'Desk Alpha']);
+        $unit = AssetSystemUnit::create(['asset_tag' => 'S1', 'name' => 'Workstation', 'system_type' => 'Desktop', 'status' => 'Maintenance', 'station' => 'Desk Alpha', 'price' => 18000.25]);
         AssetSystemUnit::create(['asset_tag' => 'S2', 'name' => 'Deleted workstation', 'system_type' => 'Desktop', 'status' => 'Retired'])->delete();
 
         $categories = [];
@@ -77,7 +78,7 @@ class AssetInventorySearchTest extends TestCase
             ->assertOk()->assertJsonPath('meta.total', 1)
             ->assertJsonPath('data.0.id', 'system_units:'.$unit->uuid)
             ->assertJsonPath('data.0.assetTag', 'S1')->assertJsonPath('data.0.deviceType', 'Desktop')
-            ->assertJsonPath('data.0.name', 'Workstation')->assertJsonPath('data.0.price', null)
+            ->assertJsonPath('data.0.name', 'Workstation')->assertJsonPath('data.0.price', 18000.25)
             ->assertJsonPath('data.0.availability', null)->assertJsonPath('data.0.quantity', null);
         $this->getJson(self::API.'?search=Desk%20Alpha')
             ->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.category', 'system_units');

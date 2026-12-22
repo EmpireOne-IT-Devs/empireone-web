@@ -119,7 +119,7 @@ class AssetImportClassifier
                 'new' => 'New', 'working' => 'Working', 'good' => 'Working',
                 'defective' => 'Defective', 'damage' => 'Defective', 'damaged' => 'Defective',
                 'for repair' => 'For Repair', 'repair' => 'For Repair',
-                'assigned' => 'Working', 'available' => 'Working', 'stock' => 'Working', 'in stock' => 'Working',
+                'assigned' => 'Assigned', 'available' => 'Working', 'stock' => 'Working', 'in stock' => 'Working',
             ],
             'parts' => [
                 'new' => 'New', 'working' => 'Working', 'good' => 'Working',
@@ -132,7 +132,7 @@ class AssetImportClassifier
                 'out of service' => 'Out of Service', 'for repair' => 'For Repair',
                 'new' => 'Available', 'working' => 'Available', 'good' => 'Available',
                 'defective' => 'Out of Service', 'damage' => 'Out of Service', 'damaged' => 'Out of Service',
-                'repair' => 'For Repair', 'assigned' => 'Available', 'stock' => 'Available', 'in stock' => 'Available',
+                'repair' => 'For Repair', 'assigned' => 'Assigned', 'stock' => 'Available', 'in stock' => 'Available',
             ],
             'peripherals' => [
                 'active' => 'Active', 'inactive' => 'Inactive', 'retired' => 'Retired',
@@ -237,12 +237,31 @@ class AssetImportClassifier
         $assetTag = $this->text($row['asset_tag'] ?? '');
         $serial = $this->text($row['serial_number'] ?? $row['sn'] ?? '');
         $serial = $serial === '' ? null : $serial;
-        $brand = $this->text($row['brand'] ?? $row['model'] ?? '');
+        $brand = $this->text($row['brand'] ?? $row['model'] ?? $row['model_|_brand'] ?? '');
         [$status, $statusWarnings, $statusErrors] = $this->statusForModule($module, $row['status'] ?? null);
         $condition = $this->condition($row['condition'] ?? null);
         $nature = $this->nature($row['nature'] ?? null);
         $account = $this->text($row['account'] ?? $row['remarks'] ?? '') ?: null;
-        $rawPurchaseDate = $row['purchase_date'] ?? $row['date_purchased'] ?? null;
+        if (in_array($module, ['devices', 'monitors'], true)) {
+            $hasAssignment = $this->text($row['issued_to'] ?? '') !== ''
+                || $this->text($row['received_by'] ?? '') !== ''
+                || $this->text($row['assigned_to'] ?? '') !== ''
+                || $this->statusKey($row['availability'] ?? null) === 'assigned';
+            $availability = $hasAssignment ? 'Assigned' : (
+                ! $this->isStock($account)
+                || in_array($status, ['Defective', 'Out of Service', 'For Repair'], true)
+                || $this->statusKey($row['availability'] ?? null) === 'unavailable'
+                    ? 'Unavailable' : 'Available'
+            );
+            if ($brand === '') {
+                $brand = 'Unknown';
+                $statusWarnings[] = 'Missing brand; will register as Unknown.';
+            }
+        }
+        $rawPurchaseDate = $this->text($row['purchase_date'] ?? $row['date_purchased'] ?? null);
+        if (strtolower($rawPurchaseDate) === 'undetermined') {
+            $rawPurchaseDate = '';
+        }
         $purchaseDate = $this->date($rawPurchaseDate);
 
         $errors = [];
@@ -256,8 +275,8 @@ class AssetImportClassifier
         if (isset($row['nature']) && $this->text($row['nature']) !== '' && $nature === null) {
             $errors[] = "Nature '{$this->text($row['nature'])}' is not valid.";
         }
-        if ($this->text($rawPurchaseDate) !== '' && $purchaseDate === null) {
-            $errors[] = "Purchase date '{$this->text($rawPurchaseDate)}' is not valid.";
+        if ($rawPurchaseDate !== '' && $purchaseDate === null) {
+            $errors[] = "Purchase date '{$rawPurchaseDate}' is not valid.";
         }
 
         $base = [
@@ -290,9 +309,6 @@ class AssetImportClassifier
                 ], $errors, $statusWarnings];
 
             case 'devices':
-                if ($brand === '' || strtoupper($brand) === 'N/A') {
-                    $errors[] = 'Brand is required';
-                }
                 return [[
                     'asset_tag' => $assetTag,
                     'serial_number' => $serial,
@@ -300,7 +316,7 @@ class AssetImportClassifier
                     'brand' => $brand,
                     'model' => null,
                     'status' => $status,
-                    'availability' => in_array($status, ['Defective', 'For Repair'], true) ? 'Unavailable' : 'Available',
+                    'availability' => $availability,
                     'condition' => $condition,
                     'nature' => $nature,
                     'price' => null,
@@ -314,16 +330,13 @@ class AssetImportClassifier
                 ], $errors, $statusWarnings];
 
             case 'monitors':
-                if ($brand === '' || strtoupper($brand) === 'N/A') {
-                    $errors[] = 'Brand is required';
-                }
                 return [array_merge($base, [
                     'brand' => $brand,
                     'model' => null,
                     'screen_size' => null,
                     'resolution' => null,
                     'monitor_type' => null,
-                    'availability' => in_array($status, ['Out of Service', 'For Repair'], true) ? 'Unavailable' : 'Available',
+                    'availability' => $availability,
                     'nature' => $nature,
                     'issued_to' => null,
                     'received_by' => null,

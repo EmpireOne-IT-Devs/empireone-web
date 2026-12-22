@@ -56,6 +56,7 @@ class AssetSystemUnitTest extends TestCase
         (require database_path('migrations/2026_11_21_000000_create_asset_item_requests_tables.php'))->up();
         (require database_path('migrations/2026_11_21_000001_create_asset_liability_forms_table.php'))->up();
         (require database_path(self::OPTIONAL_TAGS_MIGRATION))->up();
+        (require database_path('migrations/2026_12_22_190000_add_price_to_asset_system_units.php'))->up();
         $location = Location::create(['name' => 'Main office']);
         $this->site = Site::create(['name' => 'Main site', 'location_id' => $location->id]);
     }
@@ -137,6 +138,23 @@ class AssetSystemUnitTest extends TestCase
         $this->getJson(self::API)->assertForbidden();
         $this->postJson(self::API, $this->values())->assertForbidden();
         $this->assertDatabaseCount('asset_system_units', 0);
+    }
+
+    public function test_price_is_optional_editable_and_limited_to_nonnegative_centavos(): void
+    {
+        $this->actingAs($this->user('admin'), 'sanctum');
+        foreach ([-1, '1.234', '10000000000'] as $invalid) {
+            $this->postJson(self::API, [...$this->values(), 'price' => $invalid])
+                ->assertUnprocessable()->assertJsonValidationErrors('price');
+        }
+
+        $uuid = $this->postJson(self::API, [...$this->values(), 'price' => 24500.75])
+            ->assertCreated()->assertJsonPath('data.price', 24500.75)->json('data.uuid');
+        $url = self::API.'/'.$uuid;
+        $this->getJson($url)->assertOk()->assertJsonPath('data.price', 24500.75);
+        $this->putJson($url, [...$this->values(), 'price' => 0])->assertOk()->assertJsonPath('data.price', 0);
+        $this->getJson(self::API)->assertOk()->assertJsonPath('data.0.price', 0);
+        $this->putJson($url, [...$this->values(), 'price' => null])->assertOk()->assertJsonPath('data.price', null);
     }
 
     public function test_create_accepts_optional_asset_tags_and_preserves_a_supplied_tag(): void

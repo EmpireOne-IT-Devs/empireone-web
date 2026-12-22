@@ -7,6 +7,7 @@ use App\Http\Requests\AssetInventory\StoreAssetPeripheralRequest;
 use App\Http\Resources\AssetInventory\AssetPeripheralResource;
 use App\Models\AssetInventory\AssetPeripheral;
 use App\Services\AssetInventorySearch;
+use App\Services\AssetInventoryStats;
 use App\Services\AssetSiteService;
 use App\Services\AssetUsageGuard;
 use Illuminate\Http\Request;
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 class AssetPeripheralController extends Controller
 {
-    public function get_all(Request $request, AssetInventorySearch $inventorySearch, AssetUsageGuard $guard)
+    public function get_all(Request $request, AssetInventorySearch $inventorySearch, AssetUsageGuard $guard, AssetInventoryStats $stats)
     {
         Gate::authorize('viewAny', AssetPeripheral::class);
 
@@ -34,19 +35,7 @@ class AssetPeripheralController extends Controller
             }
         }
 
-        $statsQuery = clone $query;
-        $stats = [
-            'total' => (clone $statsQuery)->count(),
-            'in_stock' => (clone $statsQuery)
-                ->where('quantity', '>', 0)
-                ->whereRaw('quantity >= COALESCE(low_stock_threshold, 0)')
-                ->count(),
-            'low' => (clone $statsQuery)
-                ->where('quantity', '>', 0)
-                ->whereRaw('quantity < COALESCE(low_stock_threshold, 0)')
-                ->count(),
-            'out' => (clone $statsQuery)->where('quantity', 0)->count(),
-        ];
+        $counts = $stats->stock($query);
 
         $perPage = min((int) $request->query('per_page', 10), 100);
         $peripherals = $query->paginate($perPage)->appends($request->query());
@@ -54,7 +43,7 @@ class AssetPeripheralController extends Controller
         $inventorySearch->attachCurrentRecipients($peripherals->getCollection(), 'peripherals');
 
         return AssetPeripheralResource::collection($peripherals)
-            ->additional(['stats' => $stats]);
+            ->additional(['stats' => $counts]);
     }
 
     public function create_device(StoreAssetPeripheralRequest $request, AssetSiteService $sites)

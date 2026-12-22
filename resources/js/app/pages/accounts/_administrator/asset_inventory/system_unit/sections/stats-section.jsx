@@ -35,13 +35,14 @@ const CARDS = [
 ];
 
 // `stats` holds inventory-wide counts from the API; it is null until the first load.
-export default function StatsSection({ stats = null }) {
+export default function StatsSection({ stats = null, loading }) {
     return (
         <motion.div
             variants={staggerContainer}
             initial="hidden"
             animate="visible"
-            className="grid grid-cols-2 gap-4 sm:grid-cols-4"
+            aria-busy={loading}
+            className="grid grid-cols-2 gap-4 sm:grid-cols-4 aria-busy:animate-pulse"
         >
             {CARDS.map((card) => {
                 const Icon = card.icon;

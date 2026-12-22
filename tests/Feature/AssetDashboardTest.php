@@ -49,6 +49,7 @@ class AssetDashboardTest extends TestCase
         foreach ([
             '2026_11_23_100000_create_asset_system_units_table.php',
             '2026_11_24_000000_add_import_fields_to_asset_system_units.php',
+            '2026_12_22_190000_add_price_to_asset_system_units.php',
             '2026_11_21_000000_create_asset_item_requests_tables.php',
             '2026_11_21_000001_create_asset_liability_forms_table.php',
             '2026_11_18_230000_create_asset_purchase_requests_tables.php',
@@ -339,6 +340,18 @@ class AssetDashboardTest extends TestCase
             ->assertJsonPath('data.ownedUnits', 4)
             ->assertJsonPath('data.value', 215);
         $this->assertClassValuesSumToTotal($response->json('data'));
+    }
+
+    public function test_system_unit_price_contributes_to_inventory_value(): void
+    {
+        $this->actingAs($this->user('admin', User::ROLE_ADMIN), 'sanctum');
+        AssetSystemUnit::create([
+            'asset_tag' => 'S1', 'name' => 'PC', 'system_type' => 'Desktop', 'status' => 'Available', 'price' => 12500.75,
+        ]);
+        $this->getJson('/api/asset_inventory/dashboard')->assertOk()
+            ->assertJsonPath('data.value', 12500.75)
+            ->assertJsonPath('data.categories.1.value', 12500.75)
+            ->assertJsonPath('data.missingPrices', 0);
     }
 
     public function test_legacy_system_units_are_identified_without_changing_their_records(): void

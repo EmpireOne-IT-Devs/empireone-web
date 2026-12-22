@@ -16,9 +16,10 @@ import { clearErrors } from "@/app/redux/asset-system-unit-slice";
 import { useAssetDelete, useAssetEditFromQuery } from "@/app/_hooks/use-asset-row-actions";
 import AssetDetailsModal from "../_components/asset-details-modal";
 import DeleteAssetDialog from "../_components/delete-asset-dialog";
-import { getAssetDetailFields, optionalText } from "../_lib/asset-helpers";
+import { getAssetDetailFields, optionalNumber, optionalText } from "../_lib/asset-helpers";
 import HeaderSection from "./sections/header-section";
 import StatsSection from "./sections/stats-section";
+import { useAssetRefresh } from "@/app/_hooks/use-asset-refresh";
 import CurrencyStrip from "./sections/currency-strip";
 import SearchSection from "./sections/search-section";
 import TableSection from "./sections/table-section";
@@ -38,13 +39,13 @@ export default function Page() {
     const [locationFilter, setLocationFilter] = useState("");
     const [currency, setCurrency] = useState("PHP");
     const [page, setPage] = useState(1);
-    const [reloadKey, setReloadKey] = useState(0);
     const [editRecord, setEditRecord] = useState(null);
     const [viewRow, setViewRow] = useState(null);
     const { items, meta, stats, loading, error, saving, errors, saveError } = useSelector(
         (state) => state.asset_system_units,
     );
     const lastSearch = useRef("");
+    const [reloadKey, setReloadKey] = useAssetRefresh(loading);
 
     // Typing in the search box waits briefly; filters, paging and reloads fetch straight away.
     useEffect(() => {
@@ -148,6 +149,7 @@ export default function Page() {
         status: values.status,
         condition: optionalText(values.condition),
         nature: optionalText(values.nature),
+        price: optionalNumber(values.price),
         purchase_date: optionalText(values.purchaseDate),
         account: optionalText(values.account),
         ...(values.siteId ? { siteId: Number(values.siteId) } : {}),
@@ -223,7 +225,7 @@ export default function Page() {
                         onImportClick={() => setIsImportOpen(true)}
                     />
 
-                    <StatsSection stats={stats} />
+                    <StatsSection stats={stats} loading={loading} />
 
                     <CurrencyStrip currency={currency} setCurrency={setCurrency} />
 
@@ -261,6 +263,7 @@ export default function Page() {
                     ) : (
                         <TableSection
                             data={items}
+                            currency={currency}
                             loading={loading}
                             meta={meta}
                             onPageChange={setPage}

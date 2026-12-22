@@ -11,7 +11,9 @@ export default function CurrencyStrip({ currency, setCurrency }) {
                     <FiInfo className="h-4 w-4" />
                 </div>
                 <span className="text-sm font-medium text-teal-900">
-                    All financial values are displayed in Philippine Pesos (₱).
+                    {currency === "USD"
+                        ? "Table prices are shown in US dollars. Enter purchase prices in Philippine pesos (₱)."
+                        : "All financial values are displayed in Philippine Pesos (₱)."}
                 </span>
             </div>
 

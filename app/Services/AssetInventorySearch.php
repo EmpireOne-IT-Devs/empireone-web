@@ -78,8 +78,7 @@ class AssetInventorySearch
             $query = $model::query()->select([
                 'id as asset_id', 'uuid', 'asset_tag', 'serial_number', 'status', 'condition',
             ]);
-            $key === 'system_units' ? $query->selectRaw('NULL as price') : $query->addSelect('price');
-            $query->addSelect('purchase_date', 'created_at', $type.' as asset_type')
+            $query->addSelect('price', 'purchase_date', 'created_at', $type.' as asset_type')
                 ->selectRaw('? as inventory_category', [$key]);
 
             foreach (['name', 'brand', 'model', 'availability', 'issued_to', 'received_by', 'quantity'] as $field) {

@@ -13,6 +13,7 @@ const initialState = {
     items: [],
     meta: null,
     stats: null,
+    statsRequestId: null,
     loading: false,
     saving: false,
     importing: false,
@@ -54,17 +55,21 @@ const assetDevicesSlice = createSlice({
                 state.inventory.loading = false;
                 state.inventory.error = action.payload ?? { message: "Unable to search inventory." };
             })
-            .addCase(get_asset_devices_thunk.pending, (state) => {
+            .addCase(get_asset_devices_thunk.pending, (state, action) => {
+                state.statsRequestId = action.meta.requestId;
                 state.loading = true;
                 state.error = null;
             })
             .addCase(get_asset_devices_thunk.fulfilled, (state, action) => {
+                if (state.statsRequestId !== action.meta.requestId) return;
                 state.loading = false;
                 state.items = action.payload.data ?? [];
                 state.meta = action.payload.meta ?? null;
                 state.stats = action.payload.stats ?? null;
             })
             .addCase(get_asset_devices_thunk.rejected, (state, action) => {
+                if (state.statsRequestId !== action.meta.requestId) return;
+                state.stats = null;
                 state.loading = false;
                 state.error = action.payload?.message || "Unable to load devices.";
             })

@@ -18,6 +18,7 @@ import DeleteAssetDialog from "../_components/delete-asset-dialog";
 import { getAssetDetailFields, optionalNumber, optionalText } from "../_lib/asset-helpers";
 import HeaderSection from "./sections/header-section";
 import StatsSection from "./sections/stats-section";
+import { useAssetRefresh } from "@/app/_hooks/use-asset-refresh";
 import CurrencyStrip from "./sections/currency-strip";
 import SearchSection from "./sections/search-section";
 import TableSection from "./sections/table-section";
@@ -37,11 +38,11 @@ export default function Page() {
     const [locationFilter, setLocationFilter] = useState("");
     const [currency, setCurrency] = useState("PHP");
     const [page, setPage] = useState(1);
-    const [reloadKey, setReloadKey] = useState(0);
     const [editRecord, setEditRecord] = useState(null);
     const [viewRow, setViewRow] = useState(null);
     const [formError, setFormError] = useState(null);
-    const { items, meta, stats, loading, saving, errors } = useSelector((state) => state.asset_peripherals);
+    const { items, meta, stats, loading, error, saving, errors } = useSelector((state) => state.asset_peripherals);
+    const [reloadKey, setReloadKey] = useAssetRefresh(loading);
 
     // Debounced server-side fetch on any filter/page change.
     // The peripherals API only supports search/status/condition — type, stock, and location remain client-side UI state.
@@ -91,13 +92,7 @@ export default function Page() {
         const total = Object.values(summary ?? {}).reduce((sum, m) => sum + (m.imported ?? 0), 0);
         dispatch(setAlert({ open: true, type: "success", title: "Import complete", message: ` ${total} assets imported. ` }));
         setIsImportOpen(false);
-        dispatch(
-            get_asset_peripherals_thunk({
-                page: 1,
-                per_page: 10,
-                search: searchQuery.trim() || undefined,
-            }),
-        );
+        setReloadKey((value) => value + 1);
         setPage(1);
     };
     const closeForm = () => {
@@ -157,13 +152,7 @@ export default function Page() {
                 message: `${values.brand} ${values.model} was added to stock.`,
             }),
         );
-        dispatch(
-            get_asset_peripherals_thunk({
-                page: 1,
-                per_page: 10,
-                search: searchQuery.trim() || undefined,
-            }),
-        );
+        setReloadKey((value) => value + 1);
         setPage(1);
     };
 
@@ -216,7 +205,8 @@ export default function Page() {
                 <div className="space-y-4">
                     <HeaderSection onCreateClick={openCreate} onImportClick={() => setIsImportOpen(true)} />
 
-                    <StatsSection items={items} stats={stats} />
+                    <StatsSection stats={stats} loading={loading} />
+                    {!stats && error && <p role="alert" className="text-sm text-red-700">{error}</p>}
 
                     <CurrencyStrip currency={currency} setCurrency={setCurrency} />
 

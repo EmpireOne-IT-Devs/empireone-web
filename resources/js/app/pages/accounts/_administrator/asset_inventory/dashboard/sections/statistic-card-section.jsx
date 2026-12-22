@@ -293,8 +293,8 @@ export default function StatisticCardSection({ data, currency }) {
                     <div className="flex items-start gap-2">
                         <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                         <p className="text-xs leading-relaxed text-amber-800">
-                            Values are partial and exclude missing prices
-                            and system units. Stock uses current quantity
+                            Values exclude assets with no recorded price.
+                            Stock uses current quantity
                             × unit price; assigned value excludes issued
                             stock.
                         </p>

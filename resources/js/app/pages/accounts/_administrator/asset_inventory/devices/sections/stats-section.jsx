@@ -60,13 +60,14 @@ const CARDS = [
     },
 ];
 
-export default function StatsSection({ stats = null }) {
+export default function StatsSection({ stats = null, loading }) {
     return (
         <motion.div
             variants={staggerContainer}
             initial="hidden"
             animate="visible"
-            className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6"
+            aria-busy={loading}
+            className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6 aria-busy:animate-pulse"
         >
             {CARDS.map((card) => {
                 const Icon = card.icon;
@@ -79,7 +80,7 @@ export default function StatsSection({ stats = null }) {
                         <div>
                             <p className="text-xs font-medium text-gray-600">{card.label}</p>
                             <p className="mt-1 text-2xl font-bold text-gray-900">
-                                    {card.value(stats)}
+                                    {stats ? card.value(stats) : "—"}
                             </p>
                         </div>
                         <span

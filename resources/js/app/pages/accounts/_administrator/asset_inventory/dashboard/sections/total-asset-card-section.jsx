@@ -54,7 +54,7 @@ export default function TotalAssetCardSection({ data, currency }) {
                     <span className="font-bold">
                         {data.missingPrices.toLocaleString()}
                     </span>{" "}
-                    of {data.ownedUnits?.toLocaleString() ?? "all"} owned units have no recorded price, including system units.
+                    of {data.ownedUnits?.toLocaleString() ?? "all"} owned units have no recorded price.
                 </p>
             </div>
 

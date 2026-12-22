@@ -128,7 +128,7 @@ export default function PersonalInfoSection({
                             label="Nationality *"
                             name="nationality"
                             {...register("nationality")}
-                            value={form.nationality}
+                            value={form.nationality ?? ""}
                             iconLeft={<User size={14} />}
                         />
                     </div>

@@ -5,6 +5,7 @@ import Badge from "@/app/_components/badge";
 import Button from "@/app/_components/button";
 import Pagination from "@/app/_components/pagination";
 import AssetRowActions from "../../_components/asset-row-actions";
+import { formatMoney } from "../../devices/sections/device-helpers";
 import {
     SYSTEM_STATUS_VARIANTS,
     SYSTEM_TYPE_VARIANTS,
@@ -50,6 +51,7 @@ function EmptyState({ hasFilters, onClearFilters, onCreate }) {
 
 export default function TableSection({
     data = [],
+    currency = "PHP",
     loading = false,
     meta = null,
     onPageChange,
@@ -110,6 +112,11 @@ export default function TableSection({
             header: "Operating System",
             accessor: "os",
             render: (row) => <span className="text-sm text-gray-700">{displayValue(row.os)}</span>,
+        },
+        {
+            header: "Price",
+            accessor: "price",
+            render: (row) => <span className="text-sm text-gray-700">{formatMoney(row.price, currency)}</span>,
         },
         {
             header: "Status",

@@ -29,6 +29,7 @@ const DEFAULT_VALUES = {
     status: "Available",
     condition: "",
     nature: "",
+    price: "",
     purchaseDate: "",
     account: "",
     siteId: "",
@@ -47,6 +48,7 @@ const toFormValues = (record) => ({
     status: record.status ?? "",
     condition: record.condition ?? "",
     nature: record.nature ?? "",
+    price: record.price ?? "",
     purchaseDate: record.purchaseDate ?? "",
     account: record.account ?? "",
     siteId: record.siteId == null ? "" : String(record.siteId),
@@ -130,7 +132,7 @@ export default function CreateSystemUnitSection({
                 <AssetConditionFields control={control} errors={errors} record={record} conditionDisabled={isAssetFieldLocked(record, "condition")} />
             </AssetFormSection>
             <AssetFormSection title="Purchase information">
-                <AssetPurchaseFields register={register} errors={errors} includePrice={false} accountDisabled={isAssetFieldLocked(record, "account")} />
+                <AssetPurchaseFields register={register} errors={errors} accountDisabled={isAssetFieldLocked(record, "account")} />
             </AssetFormSection>
             <AssetFormSection title="Location and assignment">
                 <AssetSiteField control={control} lookup={siteLookup} record={record} error={errors.siteId} disabled={isAssetFieldLocked(record, "siteId", "site_id")} />

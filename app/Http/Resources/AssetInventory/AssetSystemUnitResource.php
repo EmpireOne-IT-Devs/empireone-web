@@ -23,6 +23,7 @@ class AssetSystemUnitResource extends JsonResource
             'status' => $this->status,
             'condition' => $this->condition,
             'nature' => $this->nature,
+            'price' => $this->price !== null ? (float) $this->price : null,
             'purchaseDate' => $this->purchase_date?->toDateString(),
             'account' => $this->account,
             'location' => $this->location,

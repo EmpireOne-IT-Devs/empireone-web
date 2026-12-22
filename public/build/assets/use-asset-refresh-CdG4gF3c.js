@@ -1,0 +1,1 @@
+import{r as i}from"./app-BVYP2q7f.js";function c(t){const[s,r]=i.useState(0);return i.useEffect(()=>{if(t)return;const e=()=>{document.visibilityState==="visible"&&r(o=>o+1)},n=window.setInterval(e,3e4);return document.addEventListener("visibilitychange",e),()=>{window.clearInterval(n),document.removeEventListener("visibilitychange",e)}},[t]),[s,r]}export{c as u};

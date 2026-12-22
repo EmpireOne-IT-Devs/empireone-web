@@ -78,6 +78,69 @@ class AssetImportIntegrityTest extends TestCase
         }
     }
 
+    public function test_undetermined_purchase_dates_do_not_block_stock_or_bypass_review(): void
+    {
+        $classifier = app(AssetImportClassifier::class);
+        $validator = app(\App\Services\AssetImportRowValidator::class);
+        $row = [
+            'unit' => 'Monitor', 'asset_tag' => 'TEST-1', 'model' => 'HP',
+            'status' => 'Good', 'nature' => 'Dedicated', 'date_purchased' => ' Undetermined ',
+            'remarks' => 'Stock',
+        ];
+
+        foreach ([[], ['status' => 'Assigned'], ['issued_to' => 'Employee'], ['remarks' => 'Operations', 'status' => 'Deployed']] as $changes) {
+            [$payload, $errors] = $classifier->normalize('monitors', [...$row, ...$changes]);
+            $this->assertSame([], $errors);
+            $this->assertNull($payload['purchase_date']);
+            $checked = $validator->inspect(AssetMonitor::class, $payload, 2);
+            $this->assertSame([], $checked['errors']);
+            $this->assertSame($changes !== [], $checked['review'] !== null);
+        }
+
+        [, $errors] = $classifier->normalize('monitors', [...$row, 'date_purchased' => 'bad date']);
+        $this->assertContains("Purchase date 'bad date' is not valid.", $errors);
+    }
+
+    public function test_account_monitors_register_without_issuing_or_restocking_them(): void
+    {
+        $classifier = app(AssetImportClassifier::class);
+        $row = ['unit' => 'Monitor', 'asset_tag' => 'REG-1', 'sn' => 'SN-1', 'status' => 'Good',
+            'remarks' => 'Operations', 'nature' => 'Dedicated', 'date_purchased' => 'Undetermined'];
+        [$payload, $errors, $warnings] = $classifier->normalize('monitors', $row);
+        $this->assertSame([], $errors);
+        $this->assertStringContainsString('Unknown', implode(' ', $warnings));
+        [$damaged] = $classifier->normalize('monitors', [
+            ...$row, 'asset_tag' => 'REG-2', 'sn' => 'SN-2', 'remarks' => 'Stock', 'status' => 'Damage',
+        ]);
+        $site = $this->site();
+        $result = app(AssetImportService::class)->import(AssetMonitor::class, [
+            $payload, $damaged, [...$payload, 'asset_tag' => 'REG-3'],
+            [...$payload, 'availability' => 'Available'],
+            [...$payload, 'issued_to' => 'Employee'],
+            [...$damaged, 'availability' => 'Available'],
+        ], $site->id);
+        $this->assertSame(['imported', 'imported', 'skipped', 'review', 'review', 'review'], array_column($result['rows'], 'result'));
+        $this->assertSame('Duplicate serial number', $result['rows'][2]['reason']);
+        $monitor = AssetMonitor::where('asset_tag', 'REG-1')->sole();
+        $this->assertSame('Unknown', $monitor->brand);
+        $this->assertSame('Operations', $monitor->account);
+        $this->assertSame('Dedicated', $monitor->nature);
+        $this->assertSame((int) $site->id, (int) $monitor->site_id);
+        $this->assertNull($monitor->issued_to);
+        $this->assertNull($monitor->received_by);
+        $this->assertSame(2, AssetMonitor::where('availability', 'Unavailable')->count());
+        $this->assertSame('Out of Service', AssetMonitor::where('asset_tag', 'REG-2')->sole()->status);
+    }
+
+    public function test_peripheral_sheet_preserves_combined_brand_column(): void
+    {
+        $classifier = app(AssetImportClassifier::class);
+        $row = ['item' => 'Web Cam', 'asset_tag' => 'CAM-1', 'model_|_brand' => 'A4Tech', 'status' => 'Available'];
+        [$payload, $errors] = $classifier->normalize($classifier->route($row), $row);
+        $this->assertSame([], $errors);
+        $this->assertSame('A4Tech', $payload['brand']);
+    }
+
     public function test_ai_advisor_sends_only_minimized_classification_data(): void
     {
         config([

@@ -12,6 +12,7 @@ import Modal from "@/app/_components/modal";
 import Button from "@/app/_components/button";
 import Select from "@/app/_components/select";
 import Badge from "@/app/_components/badge";
+import Pagination from "@/app/_components/pagination";
 import Stepper from "@/app/_components/stepper";
 import ProgressBar from "@/app/_components/progressbar";
 import { cleanCell, readWorkbook } from "../_lib/excel-utils";
@@ -51,6 +52,8 @@ const ROW_STATUS_VARIANTS = {
     review: "warning",
 };
 
+const PAGE_SIZE = 10;
+
 /**
  * Smart multi-module Excel import modal.
  *
@@ -73,6 +76,7 @@ export default function SmartImportModal({
     const [fileName, setFileName] = useState("");
     const [sheetName, setSheetName] = useState("");
     const [analysis, setAnalysis] = useState(null);
+    const [previewPages, setPreviewPages] = useState({});
     const [analyzing, setAnalyzing] = useState(false);
     const [importing, setImporting] = useState(false);
     const [summary, setSummary] = useState(null);
@@ -82,7 +86,13 @@ export default function SmartImportModal({
 
     const sheetData = useMemo(() => {
         if (!workbook || !sheetName) return { headers: [], rows: [] };
-        return workbook.getRows(sheetName);
+        const data = workbook.getRows(sheetName);
+        const footer = data.rows.findIndex((row, index) =>
+            cleanCell(row.Agents) === `${sheetName} Inventory Summary` &&
+            cleanCell(data.rows[index + 1]?.Agents) === "Metric" &&
+            cleanCell(data.rows[index + 1]?.Item) === "Count"
+        );
+        return footer < 0 ? data : { ...data, rows: data.rows.slice(0, footer) };
     }, [workbook, sheetName]);
 
     const reset = () => {
@@ -110,7 +120,7 @@ export default function SmartImportModal({
         const wb = await readWorkbook(file);
         setWorkbook(wb);
         setFileName(file.name);
-        setSheetName(wb.sheetNames[0]);
+        setSheetName(wb.sheetNames.find((name) => name.toLowerCase() !== "summary") ?? wb.sheetNames[0]);
         setStep(1);
     };
 
@@ -132,6 +142,7 @@ export default function SmartImportModal({
                 return row;
             });
             const result = await onAnalyze(rawRows);
+            setPreviewPages({});
             setAnalysis(result);
             setStep(2);
         } catch (error) {
@@ -154,9 +165,19 @@ export default function SmartImportModal({
         return map;
     }, [analysis]);
 
-    const readyCount = useMemo(() => {
-        if (!analysis) return 0;
-        return analysis.rows.filter((r) => r.status === "ready").length;
+    const { readyCount, warningCount, reviewCount, invalidCount } = useMemo(() => {
+        const counts = { readyCount: 0, warningCount: 0, reviewCount: 0, invalidCount: 0 };
+        for (const row of analysis?.rows ?? []) {
+            if (row.status === "ready") {
+                counts.readyCount++;
+                if (row.warnings?.length) counts.warningCount++;
+            } else if (row.status === "invalid") {
+                counts.invalidCount++;
+            } else {
+                counts.reviewCount++;
+            }
+        }
+        return counts;
     }, [analysis]);
 
     const aiCount = useMemo(() => {
@@ -364,58 +385,76 @@ export default function SmartImportModal({
                                 />
                             ))}
                             <Badge label={`${readyCount} ready`} variant="success" />
+                            <Badge label={`${warningCount} ready with warnings`} variant="warning" />
+                            <Badge label={`${reviewCount} review`} variant="warning" />
+                            <Badge label={`${invalidCount} invalid`} variant="danger" />
                             {analysis.ai_used && (
                                 <Badge outlined label={`AI assisted (${aiCount})`} variant="purple" />
                             )}
                         </div>
 
+                        {(grouped.monitors || grouped.devices) && (
+                            <p className="text-sm text-gray-600">
+                                Account-held monitors and devices are registered as unavailable.
+                                This import does not assign them to employees. Duplicate tags or serial numbers will be skipped.
+                            </p>
+                        )}
                         <div className="max-h-72 space-y-3 overflow-auto">
-                            {Object.entries(grouped).map(([module, rows]) => (
-                                <div
-                                    key={module}
-                                    className="rounded-xl border border-gray-200"
-                                >
-                                    <div className="flex items-center justify-between border-b border-gray-100 bg-gray-50 px-3 py-2">
-                                        <span className="text-xs font-semibold text-gray-700">
-                                            {MODULE_LABELS[module] ?? module}
-                                        </span>
-                                        <Badge
-                                            outlined
-                                            label={`${rows.filter((r) => r.status === "ready").length} ready`}
-                                            variant="success"
-                                        />
-                                    </div>
-                                    <div className="divide-y divide-gray-100">
-                                        {rows.slice(0, 10).map((row) => (
-                                            <div
-                                                key={row.index}
-                                                className="flex items-center justify-between px-3 py-2"
-                                            >
-                                                <div className="min-w-0 flex-1">
-                                                    <span className="font-mono text-xs text-gray-900">
-                                                        {row.payload?.asset_tag || `Row ${row.sourceRow ?? row.index + 2}`}
-                                                    </span>
-                                                    {row.warnings?.length > 0 && (
-                                                        <div className="mt-0.5 text-[11px] text-amber-600">
-                                                            {row.warnings[0]}
-                                                        </div>
-                                                    )}
+                            {Object.entries(grouped).map(([module, rows]) => {
+                                const page = previewPages[module] ?? 1;
+                                return (
+                                    <div
+                                        key={module}
+                                        className="rounded-xl border border-gray-200"
+                                    >
+                                        <div className="flex items-center justify-between border-b border-gray-100 bg-gray-50 px-3 py-2">
+                                            <span className="text-xs font-semibold text-gray-700">
+                                                {MODULE_LABELS[module] ?? module}
+                                            </span>
+                                            <Badge
+                                                outlined
+                                                label={`${rows.filter((r) => r.status === "ready").length} ready`}
+                                                variant="success"
+                                            />
+                                        </div>
+                                        <div className="divide-y divide-gray-100">
+                                            {rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((row) => (
+                                                <div
+                                                    key={row.index}
+                                                    className="flex items-center justify-between px-3 py-2"
+                                                >
+                                                    <div className="min-w-0 flex-1">
+                                                        <span className="font-mono text-xs text-gray-900">
+                                                            {row.payload?.asset_tag || `Row ${row.sourceRow ?? row.index + 2}`}
+                                                        </span>
+                                                        {row.payload?.availability && (
+                                                            <span className="ml-2 text-xs text-gray-600">
+                                                                {row.payload.account} · {row.payload.availability}
+                                                            </span>
+                                                        )}
+                                                        {row.warnings?.length > 0 && (
+                                                            <div className="mt-0.5 text-[11px] text-amber-600">
+                                                                {row.warnings.join(" ")}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <Badge
+                                                        outlined
+                                                        label={row.ai ? `${row.status} · AI` : row.status}
+                                                        variant={ROW_STATUS_VARIANTS[row.status] ?? "secondary"}
+                                                    />
                                                 </div>
-                                                <Badge
-                                                    outlined
-                                                    label={row.ai ? `${row.status} · AI` : row.status}
-                                                    variant={ROW_STATUS_VARIANTS[row.status] ?? "secondary"}
+                                            ))}
+                                            {rows.length > PAGE_SIZE && (
+                                                <Pagination
+                                                    data={{ current_page: page, last_page: Math.ceil(rows.length / PAGE_SIZE) }}
+                                                    onPageChange={(next) => setPreviewPages((pages) => ({ ...pages, [module]: next }))}
                                                 />
-                                            </div>
-                                        ))}
-                                        {rows.length > 10 && (
-                                            <p className="px-3 py-2 text-xs text-gray-400">
-                                                + {rows.length - 10} more
-                                            </p>
-                                        )}
+                                            )}
+                                        </div>
                                     </div>
-                                </div>
-                            ))}
+                                );
+                            })}
                         </div>
 
                         <div className="flex justify-between border-t border-gray-100 pt-4">

@@ -7,6 +7,7 @@ use App\Http\Requests\AssetInventory\StoreAssetPartRequest;
 use App\Http\Resources\AssetInventory\AssetPartResource;
 use App\Models\AssetInventory\AssetPart;
 use App\Services\AssetInventorySearch;
+use App\Services\AssetInventoryStats;
 use App\Services\AssetSiteService;
 use App\Services\AssetUsageGuard;
 use Illuminate\Http\Request;
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 class AssetPartController extends Controller
 {
-    public function get_all(Request $request, AssetInventorySearch $inventorySearch, AssetUsageGuard $guard)
+    public function get_all(Request $request, AssetInventorySearch $inventorySearch, AssetUsageGuard $guard, AssetInventoryStats $stats)
     {
         Gate::authorize('viewAny', AssetPart::class);
 
@@ -34,12 +35,13 @@ class AssetPartController extends Controller
             }
         }
 
+        $counts = $stats->stock($query);
         $perPage = min((int) $request->query('per_page', 10), 100);
         $parts = $query->paginate($perPage)->appends($request->query());
         $guard->attachProtection($parts->getCollection());
         $inventorySearch->attachCurrentRecipients($parts->getCollection(), 'parts');
 
-        return AssetPartResource::collection($parts);
+        return AssetPartResource::collection($parts)->additional(['stats' => $counts]);
     }
 
     public function create_device(StoreAssetPartRequest $request, AssetSiteService $sites)

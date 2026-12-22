@@ -52,7 +52,7 @@ class AssetDashboardService
             }
             $owned = (int) $aggregate->owned;
             $priced = (int) $aggregate->priced;
-            $categoryValue = $key === 'system_units' || ($owned > 0 && $priced === 0) ? null : round(array_sum($classValues), 2);
+            $categoryValue = $owned > 0 && $priced === 0 ? null : round(array_sum($classValues), 2);
 
             $totals['value'] += array_sum($classValues);
             $totals[$stock ? 'stockValue' : 'unassignedValue'] += $classValues['available'];
@@ -192,8 +192,7 @@ class AssetDashboardService
         };
         $placeholders = implode(', ', array_fill(0, count($repairStatuses), '?'));
         $assets = $this->forLocation($model::query(), $location)
-            ->select('id')
-            ->selectRaw($key === 'system_units' ? 'NULL as price' : 'price')
+            ->select('id', 'price')
             ->selectRaw($stock ? 'COALESCE(quantity, 0) as quantity' : '1 as quantity')
             ->selectRaw($assignedCondition ? "CASE WHEN $assignedCondition THEN 1 ELSE 0 END as assigned_marker" : '0 as assigned_marker')
             ->selectRaw($repairStatuses ? "CASE WHEN status IN ($placeholders) THEN 1 ELSE 0 END as needs_attention" : '0 as needs_attention', $repairStatuses)

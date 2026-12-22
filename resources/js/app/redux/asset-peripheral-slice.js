@@ -10,6 +10,7 @@ const initialState = {
     items: [],
     meta: null,
     stats: null,
+    requestId: null,
     loading: false,
     saving: false,
     errors: {},
@@ -27,17 +28,21 @@ const assetPeripheralsSlice = createSlice({
     },
     extraReducers: (builder) => {
         builder
-            .addCase(get_asset_peripherals_thunk.pending, (state) => {
+            .addCase(get_asset_peripherals_thunk.pending, (state, action) => {
+                state.requestId = action.meta.requestId;
                 state.loading = true;
                 state.error = null;
             })
             .addCase(get_asset_peripherals_thunk.fulfilled, (state, action) => {
+                if (state.requestId !== action.meta.requestId) return;
                 state.loading = false;
                 state.items = action.payload.data ?? [];
                 state.meta = action.payload.meta ?? null;
                 state.stats = action.payload.stats ?? null;
             })
             .addCase(get_asset_peripherals_thunk.rejected, (state, action) => {
+                if (state.requestId !== action.meta.requestId) return;
+                state.stats = null;
                 state.loading = false;
                 state.error = action.payload?.message || null;
             })

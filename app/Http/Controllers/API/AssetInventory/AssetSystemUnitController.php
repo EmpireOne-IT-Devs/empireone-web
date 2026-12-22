@@ -100,7 +100,7 @@ class AssetSystemUnitController extends Controller
     {
         $columns = ['type' => 'system_type'];
         $attributes = [];
-        foreach (['asset_tag', 'serial_number', 'name', 'type', 'cpu', 'ram', 'storage', 'os', 'status', 'condition', 'nature', 'purchase_date', 'account', 'location', 'station', 'siteId'] as $key) {
+        foreach (['asset_tag', 'serial_number', 'name', 'type', 'cpu', 'ram', 'storage', 'os', 'status', 'condition', 'nature', 'price', 'purchase_date', 'account', 'location', 'station', 'siteId'] as $key) {
             // Only what was sent is written, so a partial update cannot blank the other columns.
             if (array_key_exists($key, $values)) {
                 $attributes[$columns[$key] ?? $key] = $values[$key];

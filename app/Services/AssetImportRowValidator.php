@@ -201,7 +201,11 @@ class AssetImportRowValidator
     {
         if (in_array($category, ['system_units', 'devices', 'monitors', 'other_assets'], true)) {
             $account = $attributes['account'] ?? null;
-            if (strtolower(is_scalar($account) ? trim((string) $account) : '') !== 'stock') {
+            $registrationOnly = in_array($category, ['monitors', 'devices'], true)
+                && ($attributes['availability'] ?? null) === 'Unavailable'
+                && is_string($account) && filled($account)
+                && ! $submittedAssignment;
+            if (! $registrationOnly && strtolower(is_scalar($account) ? trim((string) $account) : '') !== 'stock') {
                 return 'Non-stock assets need manual review and valid assignment documentation.';
             }
         }
@@ -215,11 +219,18 @@ class AssetImportRowValidator
         }
 
         if (in_array($category, ['devices', 'monitors'], true)
-            && (($attributes['status'] ?? null) === 'Assigned'
+            && ($submittedAssignment
+                || ($attributes['status'] ?? null) === 'Assigned'
                 || ($attributes['availability'] ?? null) === 'Assigned'
                 || filled($attributes['issued_to'] ?? null)
                 || filled($attributes['received_by'] ?? null))) {
             return 'Assigned assets need valid assignment documentation; no assignment was created.';
+        }
+
+        if (in_array($category, ['devices', 'monitors'], true)
+            && in_array($attributes['status'] ?? null, ['Defective', 'Out of Service', 'For Repair'], true)
+            && ($attributes['availability'] ?? null) !== 'Unavailable') {
+            return 'Damaged and repair assets must be unavailable.';
         }
 
         if ($category === 'other_assets'

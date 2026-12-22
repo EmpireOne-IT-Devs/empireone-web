@@ -7,7 +7,6 @@ import {
     FiArrowDownCircle,
 } from "react-icons/fi";
 import { fadeUp, staggerContainer } from "@/lib/animations";
-import { parseScreenSize } from "./monitor-helpers";
 
 const CARDS = [
     {
@@ -16,7 +15,6 @@ const CARDS = [
         icon: FiMonitor,
         surface: "border-gray-200 bg-gray-50/70",
         iconTile: "bg-gray-200 text-gray-600",
-        value: (monitors) => monitors.length,
     },
     {
         key: "deployed",
@@ -24,7 +22,6 @@ const CARDS = [
         icon: FiArrowUpCircle,
         surface: "border-green-100 bg-green-50/70",
         iconTile: "bg-green-100 text-green-600",
-        value: (monitors) => monitors.filter((m) => m.status === "Deployed").length,
     },
     {
         key: "available",
@@ -32,7 +29,13 @@ const CARDS = [
         icon: FiCheckCircle,
         surface: "border-amber-100 bg-amber-50/70",
         iconTile: "bg-amber-100 text-amber-600",
-        value: (monitors) => monitors.filter((m) => m.status === "Available").length,
+    },
+    {
+        key: "unavailable",
+        label: "Unavailable",
+        icon: FiMonitor,
+        surface: "border-gray-200 bg-gray-50/70",
+        iconTile: "bg-gray-200 text-gray-600",
     },
     {
         key: "out",
@@ -40,8 +43,6 @@ const CARDS = [
         icon: FiArrowDownCircle,
         surface: "border-red-100 bg-red-50/70",
         iconTile: "bg-red-100 text-red-600",
-        value: (monitors) =>
-            monitors.filter((m) => m.status === "Out of Service" || m.status === "For Repair").length,
     },
     {
         key: "small",
@@ -49,11 +50,6 @@ const CARDS = [
         icon: FiMonitor,
         surface: "border-purple-100 bg-purple-50/70",
         iconTile: "bg-purple-100 text-purple-600",
-        value: (monitors) =>
-            monitors.filter((m) => {
-                const size = parseScreenSize(m.screenSize);
-                return size !== null && size < 22;
-            }).length,
     },
     {
         key: "large",
@@ -61,21 +57,17 @@ const CARDS = [
         icon: FiMonitor,
         surface: "border-cyan-100 bg-cyan-50/70",
         iconTile: "bg-cyan-100 text-cyan-600",
-        value: (monitors) =>
-            monitors.filter((m) => {
-                const size = parseScreenSize(m.screenSize);
-                return size !== null && size > 22;
-            }).length,
     },
 ];
 
-export default function StatsSection({ monitors = [] }) {
+export default function StatsSection({ stats, loading }) {
     return (
         <motion.div
             variants={staggerContainer}
             initial="hidden"
             animate="visible"
-            className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6"
+            aria-busy={loading}
+            className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 2xl:grid-cols-7 aria-busy:animate-pulse"
         >
             {CARDS.map((card) => {
                 const Icon = card.icon;
@@ -88,7 +80,7 @@ export default function StatsSection({ monitors = [] }) {
                         <div>
                             <p className="text-xs font-medium text-gray-600">{card.label}</p>
                             <p className="mt-1 text-2xl font-bold text-gray-900">
-                                {card.value(monitors)}
+                                {stats?.[card.key] ?? "—"}
                             </p>
                         </div>
                         <span

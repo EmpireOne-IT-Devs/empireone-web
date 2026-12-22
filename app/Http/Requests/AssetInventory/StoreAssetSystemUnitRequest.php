@@ -36,6 +36,7 @@ class StoreAssetSystemUnitRequest extends FormRequest
             'status' => ['required', Rule::in(AssetSystemUnit::STATUSES)],
             'condition' => ['nullable', 'string', 'in:Brandnew,Second Hand'],
             'nature' => ['nullable', 'string', 'in:Dedicated,Shared'],
+            'price' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999.99'],
             'purchase_date' => ['nullable', 'date'],
             'account' => ['nullable', 'string', 'max:100'],
             'location' => [$this->filled('siteId') ? 'nullable' : $spec, 'string', 'max:150'],

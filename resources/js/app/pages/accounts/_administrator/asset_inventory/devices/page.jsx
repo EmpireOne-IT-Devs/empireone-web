@@ -6,6 +6,7 @@ import Button from "@/app/_components/button";
 import { setAlert } from "@/app/redux/app-slice";
 import HeaderSection from "./sections/header-section";
 import StatsSection from "./sections/stats-section";
+import { useAssetRefresh } from "@/app/_hooks/use-asset-refresh";
 import CurrencyStrip from "./sections/currency-strip";
 import SearchSection from "./sections/search-section";
 import TableSection from "./sections/table-section";
@@ -38,7 +39,7 @@ const nameOf = (row) =>
 
 export default function Page() {
     const dispatch = useDispatch();
-    const { inventory: { items, meta, loading, error }, stats, saving, errors } = useSelector(
+    const { inventory: { items, meta, loading, error }, stats, loading: statsLoading, error: statsError, saving, errors } = useSelector(
         (state) => state.asset_devices,
     );
 
@@ -53,7 +54,7 @@ export default function Page() {
     const [availabilityFilter, setAvailabilityFilter] = useState("");
     const [currency, setCurrency] = useState("PHP");
     const [page, setPage] = useState(1);
-    const [refresh, setRefresh] = useState(0);
+    const [refresh, setRefresh] = useAssetRefresh(loading || statsLoading);
     const [editRecord, setEditRecord] = useState(null);
     const [formError, setFormError] = useState(null);
     const [busyRowId, setBusyRowId] = useState(null);
@@ -263,7 +264,7 @@ export default function Page() {
         onDeleted: (row) => {
             // Deleting the only row on a later page would leave an empty page.
             if (items.length === 1 && page > 1) setPage(page - 1);
-            else setRefresh((value) => value + 1);
+            setRefresh((value) => value + 1);
             dispatch(
                 setAlert({
                     open: true,
@@ -295,7 +296,10 @@ export default function Page() {
                         onImportClick={() => setIsImportOpen(true)}
                     />
 
-                    {category === "devices" && <StatsSection stats={stats} />}
+                    {category === "devices" && <StatsSection stats={stats} loading={statsLoading} />}
+                    {category === "devices" && !stats && statsError && (
+                        <p role="alert" className="text-sm text-red-700">{statsError}</p>
+                    )}
 
                     <CurrencyStrip currency={currency} setCurrency={setCurrency} />
 

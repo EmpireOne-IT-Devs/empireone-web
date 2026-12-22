@@ -19,11 +19,12 @@ class AssetSystemUnit extends Model
 
     protected $fillable = [
         'asset_tag', 'serial_number', 'name', 'system_type', 'cpu', 'ram', 'storage', 'os', 'status',
-        'condition', 'nature', 'purchase_date', 'account', 'location', 'station', 'imported_at',
+        'condition', 'nature', 'price', 'purchase_date', 'account', 'location', 'station', 'imported_at',
         'site_id', 'location_id',
     ];
 
     protected $casts = [
+        'price' => 'decimal:2',
         'purchase_date' => 'date',
         'imported_at' => 'datetime',
     ];

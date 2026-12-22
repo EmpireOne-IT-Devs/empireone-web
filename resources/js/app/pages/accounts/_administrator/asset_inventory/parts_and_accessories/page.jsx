@@ -18,6 +18,7 @@ import DeleteAssetDialog from "../_components/delete-asset-dialog";
 import { getAssetDetailFields, optionalNumber, optionalText } from "../_lib/asset-helpers";
 import HeaderSection from "./sections/header-section";
 import StatsSection from "./sections/stats-section";
+import { useAssetRefresh } from "@/app/_hooks/use-asset-refresh";
 import CurrencyStrip from "./sections/currency-strip";
 import SearchSection from "./sections/search-section";
 import TableSection from "./sections/table-section";
@@ -36,11 +37,11 @@ export default function Page() {
     const [stockFilter, setStockFilter] = useState("");
     const [currency, setCurrency] = useState("PHP");
     const [page, setPage] = useState(1);
-    const [reloadKey, setReloadKey] = useState(0);
     const [editRecord, setEditRecord] = useState(null);
     const [viewRow, setViewRow] = useState(null);
     const [formError, setFormError] = useState(null);
-    const { items, meta, loading, saving, errors } = useSelector((state) => state.asset_parts);
+    const { items, meta, stats, loading, error, saving, errors } = useSelector((state) => state.asset_parts);
+    const [reloadKey, setReloadKey] = useAssetRefresh(loading);
 
     // Debounced server-side fetch on any filter/page change.
     // The parts API only supports search/status/condition — type, brand, location, and stock remain client-side UI state.
@@ -93,6 +94,8 @@ export default function Page() {
     };
 
     const handleImportDone = (summary) => {
+        setPage(1);
+        setReloadKey((value) => value + 1);
         const total = Object.values(summary ?? {}).reduce((sum, m) => sum + (m.imported ?? 0), 0);
         dispatch(setAlert({ open: true, type: "success", title: "Import complete", message: ` ${total} assets imported. ` }));
     };
@@ -153,7 +156,7 @@ export default function Page() {
                 message: `${values.name} was added to the inventory.`,
             }),
         );
-        dispatch(get_asset_parts_thunk({ page: 1, per_page: 10 }));
+        setReloadKey((value) => value + 1);
         setPage(1);
     };
 
@@ -206,8 +209,8 @@ export default function Page() {
                 <div className="space-y-4">
                     <HeaderSection onCreateClick={openCreate} onImportClick={() => setIsImportOpen(true)} />
 
-                    {/* Stats reflect the current page until the API exposes a stats block. */}
-                    <StatsSection items={items} />
+                    <StatsSection stats={stats} loading={loading} />
+                    {!stats && error && <p role="alert" className="text-sm text-red-700">{error}</p>}
 
                     <CurrencyStrip currency={currency} setCurrency={setCurrency} />
 

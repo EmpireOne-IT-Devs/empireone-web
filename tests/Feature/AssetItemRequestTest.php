@@ -96,6 +96,7 @@ class AssetItemRequestTest extends TestCase
         }
         (require database_path('migrations/2026_11_23_100000_create_asset_system_units_table.php'))->up();
         (require database_path('migrations/2026_11_24_000000_add_import_fields_to_asset_system_units.php'))->up();
+        (require database_path('migrations/2026_12_22_190000_add_price_to_asset_system_units.php'))->up();
         (require database_path('migrations/2026_02_24_104636_create_account_employees_table.php'))->up();
         (require database_path('migrations/2026_11_21_000000_create_asset_item_requests_tables.php'))->up();
         (require database_path('migrations/2026_11_21_000001_create_asset_liability_forms_table.php'))->up();
@@ -267,6 +268,47 @@ class AssetItemRequestTest extends TestCase
         $this->actingAs($this->user('inventory-admin'), 'sanctum')
             ->getJson(self::SEARCH_API.'?category=system_unit&per_page=101&page=0&search='.str_repeat('a', 151))
             ->assertUnprocessable()->assertJsonValidationErrors(['category', 'per_page', 'page', 'search']);
+    }
+
+    public function test_monitor_cards_count_all_matching_pages_and_refresh_after_changes(): void
+    {
+        $this->actingAs($this->user('inventory-admin'), 'sanctum');
+        $url = '/api/asset_inventory/monitors';
+        $base = ['brand' => 'Example', 'status' => 'Available', 'availability' => 'Available'];
+        foreach ([
+            ['screen_size' => '21.5 inches'],
+            ['screen_size' => '22"', 'availability' => 'Unavailable'],
+            ['screen_size' => '24"', 'availability' => 'Assigned'],
+            ['status' => 'Deployed'],
+            ['status' => 'For Repair', 'availability' => 'Unavailable'],
+            ['status' => 'Out of Service', 'screen_size' => 'Unknown'],
+        ] as $index => $attributes) {
+            AssetMonitor::create([...$base, ...$attributes, 'asset_tag' => "MON-$index"]);
+        }
+
+        $this->getJson($url.'?page=2&per_page=2')->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonPath('stats.total', 6)->assertJsonPath('stats.deployed', 2)
+            ->assertJsonPath('stats.available', 1)->assertJsonPath('stats.unavailable', 1)
+            ->assertJsonPath('stats.out', 2)->assertJsonPath('stats.small', 1)->assertJsonPath('stats.large', 1);
+
+        AssetMonitor::where('asset_tag', 'MON-0')->update(['availability' => 'Assigned']);
+        AssetMonitor::where('asset_tag', 'MON-2')->delete();
+        $this->getJson($url.'?availability=Assigned')->assertOk()->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('stats.total', 1)->assertJsonPath('stats.deployed', 1)->assertJsonPath('stats.available', 0);
+    }
+
+    public function test_part_cards_use_all_matching_stock_levels_not_page_length(): void
+    {
+        $this->actingAs($this->user('inventory-admin'), 'sanctum');
+        foreach ([0, 1, 2, 3] as $quantity) {
+            AssetPart::create([
+                'name' => 'Cable', 'part_type' => 'Cable', 'status' => 'Working',
+                'asset_tag' => "PART-$quantity", 'quantity' => $quantity, 'low_stock_threshold' => 2,
+            ]);
+        }
+        $this->getJson('/api/asset_inventory/parts?per_page=1')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('stats.total', 4)->assertJsonPath('stats.in_stock', 2)
+            ->assertJsonPath('stats.low', 1)->assertJsonPath('stats.out', 1);
     }
 
     public function test_peripheral_list_returns_live_stats_for_the_filtered_result_set(): void
