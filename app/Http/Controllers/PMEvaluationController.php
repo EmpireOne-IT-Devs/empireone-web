@@ -4,9 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\PM\PMEvaluation;
 use App\Http\Controllers\Controller;
+use App\Mail\ChangeFormEmail;
 use App\Mail\EvaluationSubmittedMail;
 use App\Models\Account\AccountEmployee;
+use App\Models\ER\EREmployeeChangeForm;
 use App\Models\ER\ERLeader;
+use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -177,8 +180,105 @@ class PMEvaluationController extends Controller
                 ]);
             }
         } elseif ($role === 'hr') {
-            if ($freshEvaluation->decision) {
-                # code...
+            if ($freshEvaluation->decision === 'Regularize') {
+                $employee = AccountEmployee::with(['user', 'personal_information'])
+                    ->when(
+                        !empty($freshEvaluation->employee_id),
+                        fn($q) => $q->where('employee_id', $freshEvaluation->employee_id)
+                    )
+                    ->with(['department'])
+                    ->first();
+
+                $effectiveDate = Carbon::parse($freshEvaluation->started_at)->addDays(180)->toDateString();
+                $erL = ERLeader::where('user_id', $freshEvaluation->supervisor_user_id)->first();
+                $ecf = EREmployeeChangeForm::create([
+                    'employee_id'                 => $employee?->employee_id,
+                    'p_m_evaluation_id' => $freshEvaluation->id,
+                    'prepaired_by_id'             => 58,
+                    'hire_date'                   => $freshEvaluation->started_at?->toDateString(),
+                    'effective_date'              => $effectiveDate,
+                    'position_level'              => $employee?->position_level,
+                    'position'                    =>  $employee->position,
+                    'department'                  => $employee?->department?->name,
+                    'account'                     => $employee?->account?->name,
+                    'reporting_to'                => $freshEvaluation->supervisor_name,
+                    'reason_for_change'           => 'Regularization',
+                    'notes'                       => 'Congratulations!
+
+After a review of your service record and work performance, you are hereby conferred the regular employment status. We are confident that you will perform your duties and responsibilities creditably, and wish you a successful career in EmpireOneCX.
+
+As a regular employee, you are entitled to the following benefits and privileges:
+1.	SIL credits up to a combined total of 5 days subject to the existing company rules on conversion and accrual. 
+2.	HMO coverage for work related emergency care, dental services, In-patient and outpatient 
+3.	Avail government loan programs, subject to the eligibility requirements and approval guidelines of the respective government agencies (e.g., SSS and Pag-IBIG).
+
+Please continue to familiarize yourself and observe with diligence our policies and procedures, the terms and conditions of your employment, as well as the future changes in the rules and regulations that the Company may enforce. 
+
+We would like to take special note of the policies on confidentiality of information and protection of property. 
+
+We encourage you to refer to matters of concern to you especially in the aforementioned areas to your service team manager or operations manager. Likewise, feel free to visit our Human Resource Department if you have any inquiries. 
+
+Again, we are pleased to welcome you to the EmpireOneCX FAMILY, and we trust that our relationship will be mutually beneficial. 
+
+HUMAN RESOURCES DEPARTMENT',
+
+                    // "From" Information
+                    'info_position_level_from'    => $employee?->position_level,
+                    'info_department_from'        => $employee?->department?->name,
+                    'info_department_id_from'     => $employee?->department?->id,
+                    'info_account_from'           => $employee?->account?->name,
+                    'info_account_id_from'        => $employee?->account?->id,
+                    'info_status_from'            => 'Probationary',
+                    'info_position_from'          => $employee?->position,
+                    'info_reporting_from'         => $freshEvaluation->supervisor_name,
+                    'info_reporting_id_from'      => $erL->id,
+                    'info_basic_pay_from'         => $employee?->basic_pay,
+                    'info_allowances_from'        => $employee?->allowance,
+                    'allowances'                  => $employee?->allowance,
+
+                    // "To" Information (Regularization keeps current role/scope unless overridden in $request)
+                    'info_position_level_to'      => $request->input('info_position_level_to', $employee?->position_level),
+                    'info_department_id_to'       => $request->input('info_department_id_to', $employee?->department?->id),
+                    'info_account_id_to'          => $request->input('info_account_id_to', $employee?->account?->id),
+                    'info_reporting_id_to'        => $request->input('info_reporting_id_to', $erL->id),
+                    'info_reporting_to'           => $request->input('info_reporting_to', $freshEvaluation->supervisor_name),
+                    'info_status_to'              => 'Regular',
+                    'info_position_to'            => $request->input('info_position_to', $employee?->position),
+                    'info_basic_pay_to'           => $request->input('info_basic_pay_to', $employee?->basic_pay),
+                    'info_allowances_to'          => $request->input('info_allowances_to', $employee?->allowance),
+
+                    // Checkboxes
+                    'regular'                     => true,
+                    'is_account_transfer'         => (bool) $request->boolean('is_account_transfer', false),
+                    'is_department_transfer'      => (bool) $request->boolean('is_department_transfer', false),
+                    'is_position_and_title'       => (bool) $request->boolean('is_position_and_title', false),
+                    'is_tiering'                  => (bool) $request->boolean('is_tiering', false),
+                    'status'                      => 'Pending',
+                ]);
+
+                $targetUser = $employee?->user;
+                $recipientEmail = $employee?->eogs_email ?: $targetUser?->email;
+                $url = url("/accounts/my_documents/{$ecf->id}/employee_change_form");
+
+                if ($targetUser && $recipientEmail && filter_var($recipientEmail, FILTER_VALIDATE_EMAIL)) {
+                    try {
+                        Mail::to($recipientEmail)->send(new ChangeFormEmail($targetUser, $url));
+                    } catch (\Throwable $e) {
+                        $mailSent = false;
+                        Log::error('Failed to send ChangeFormEmail.', [
+                            'evaluation_id' => $freshEvaluation->id,
+                            'ecf_id'        => $ecf->id,
+                            'recipient'     => $recipientEmail,
+                            'error'         => $e->getMessage(),
+                        ]);
+                    }
+                } else {
+                    $mailSent = false;
+                    Log::warning('Skipped ChangeFormEmail due to missing recipient or user.', [
+                        'evaluation_id' => $freshEvaluation->id,
+                        'ecf_id'        => $ecf->id,
+                    ]);
+                }
             }
         }
 

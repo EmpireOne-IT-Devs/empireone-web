@@ -119,6 +119,13 @@ export default function SendDocumentsSection({ data }) {
                                         checked={field.value === "probation_full_time"}
                                         onChange={() => field.onChange("probation_full_time")}
                                     />
+                                     <Radio
+                                        label="Fixed Term/Project-Based"
+                                        value="fixed_term"
+                                        checked={field.value === "fixed_term"}
+                                        onChange={() => field.onChange("fixed_term")}
+                                    />
+                                    
                                 </div>
                             )}
                         />

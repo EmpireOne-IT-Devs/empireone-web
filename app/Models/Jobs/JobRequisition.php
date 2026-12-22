@@ -40,6 +40,7 @@ class JobRequisition extends Model
         'priority',
         'salary_range',
         'target_start_date',
+        'end_date',
 
         // Classifications & Audiences
         'erf_classification',

@@ -9,6 +9,7 @@ import AgreeSection from "./_sections/agree-section";
 import moment from "moment";
 import FullTimeProbationaryContractSection from "./_sections/full-time-probationary-contract-section";
 import SendContractSection from "./_sections/send-contract-section";
+import FixedTermContract from "./_sections/fixed-term-contract";
 
 export default function Page({ auth }) {
     const { user, hr } = useSelector((store) => store.app);
@@ -43,6 +44,7 @@ export default function Page({ auth }) {
         position: `${user?.account_employee?.position}`,
         started_at: `${moment(user?.account_employee?.started_at).format("LL")}`,
         ended_at: `${moment(user?.account_employee?.started_at).add(179, "days").format("LL")}`,
+        end_at: `${moment(user?.job_offer?.job_application?.job_posting?.job_requisition?.end_date).format("LL")}`,
         salary: `${user?.job_offer?.salary}`,
         job_requisition:
             user?.job_offer?.job_application?.job_posting?.job_requisition,
@@ -70,6 +72,8 @@ export default function Page({ auth }) {
                         "probation_full_time") === "probation_full_time" && (
                         <FullTimeProbationaryContractSection data={data} />
                     )}
+                    {(user?.application?.contract_type ?? "fixed_term") ===
+                        "fixed_term" && <FixedTermContract data={data} />}
                     {user.id == auth?.user?.id &&
                         !user?.account_employee?.is_has_contract && (
                             <AgreeSection data={data} user={user} />

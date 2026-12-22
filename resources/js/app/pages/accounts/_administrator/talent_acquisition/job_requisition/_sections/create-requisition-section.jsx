@@ -53,6 +53,7 @@ export default function CreateJobRequisition({
             salary_range_from: "",
             salary_range_to: "",
             target_start_date: "",
+            end_date: "",
             erf_classification: "",
             target_audience: "",
             interviewer1: "",
@@ -77,16 +78,25 @@ export default function CreateJobRequisition({
     const watchedValues = watch();
     const positionType = watch("type");
     const existingPositionId = watch("existing_position_id");
+    const isFixedTerm =
+        watchedValues.employment_type === "Fixed Term/Project-Based";
 
     const selectedPosition = data?.position?.find(
         (res) => String(res.id) == String(existingPositionId),
     );
     console.log("selectedPosition", selectedPosition);
+
     useEffect(() => {
         if (String(watchedValues.department_id) !== "4") {
             setValue("account_id", "");
         }
     }, [watchedValues.department_id, setValue]);
+
+    useEffect(() => {
+        if (!isFixedTerm) {
+            setValue("end_date", "");
+        }
+    }, [isFixedTerm, setValue]);
 
     useEffect(() => {
         if (positionType === "Existing Position") {
@@ -106,6 +116,8 @@ export default function CreateJobRequisition({
             setValue("category", req?.category || "");
             setValue("wave", req?.wave || "");
             setValue("employment_type", req?.employment_type || "");
+            setValue("target_start_date", req?.target_start_date || "");
+            setValue("end_date", req?.end_date || "");
             setValue("erf_classification", req?.erf_classification || "");
             setValue("target_audience", req?.target_audience || "");
 
@@ -135,6 +147,8 @@ export default function CreateJobRequisition({
             setValue("department_id", "");
             setValue("location_id", "");
             setValue("employment_type", "");
+            setValue("target_start_date", "");
+            setValue("end_date", "");
             setValue("priority", "");
             setValue("account_id", "");
             setValue("number_of_positions", "");
@@ -529,12 +543,12 @@ export default function CreateJobRequisition({
                                                                 label: "Part-time",
                                                             },
                                                             {
-                                                                value: "Contract",
-                                                                label: "Contract",
-                                                            },
-                                                            {
                                                                 value: "Temporary",
                                                                 label: "Temporary",
+                                                            },
+                                                            {
+                                                                value: "Fixed Term/Project-Based",
+                                                                label: "Fixed Term/Project-Based",
                                                             },
                                                         ]}
                                                         error={
@@ -830,22 +844,52 @@ export default function CreateJobRequisition({
                                                     />
                                                 </div>
                                             </div>
-                                            <div className="flex mt-2">
-                                                <Input
-                                                    type="date"
-                                                    {...register(
-                                                        "target_start_date",
-                                                        {
-                                                            required:
-                                                                "Target Start Date is required",
-                                                        },
-                                                    )}
-                                                    error={
-                                                        errors.target_start_date
-                                                            ?.message
-                                                    }
-                                                    label="Target Start Date"
-                                                />
+                                            <div className="flex flex-col sm:flex-row gap-3 mt-2">
+                                                <div className="flex-1">
+                                                    <Input
+                                                        type="date"
+                                                        {...register(
+                                                            "target_start_date",
+                                                            {
+                                                                required:
+                                                                    "Target Start Date is required",
+                                                            },
+                                                        )}
+                                                        error={
+                                                            errors
+                                                                .target_start_date
+                                                                ?.message
+                                                        }
+                                                        label="Target Start Date"
+                                                    />
+                                                </div>
+
+                                                {isFixedTerm && (
+                                                    <div className="flex-1">
+                                                        <Input
+                                                            type="date"
+                                                            {...register(
+                                                                "end_date",
+                                                                {
+                                                                    required:
+                                                                        "End Date is required",
+                                                                    validate: (
+                                                                        value,
+                                                                    ) =>
+                                                                        !watchedValues.target_start_date ||
+                                                                        value >=
+                                                                            watchedValues.target_start_date ||
+                                                                        "End Date must be on or after Start Date",
+                                                                },
+                                                            )}
+                                                            error={
+                                                                errors.end_date
+                                                                    ?.message
+                                                            }
+                                                            label="End Date"
+                                                        />
+                                                    </div>
+                                                )}
                                             </div>
                                         </div>
                                     </div>

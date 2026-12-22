@@ -7,6 +7,7 @@ import AcceptJobOfferSection from "./_sections/accept-job-offer-section";
 import VerifySection from "./_sections/verify-section";
 import { get_user_by_id_thunk } from "@/app/redux/app-thunk";
 import ApprovedJOSection from "./jo_documents/approved-jo-section";
+import FixedTermJobOffer from "./jo_documents/fixed-term-job-offer";
 
 export default function Page({ auth }) {
     console.log("auth", auth?.user);
@@ -42,11 +43,27 @@ export default function Page({ auth }) {
         } else if (user?.account_employee?.signature != null) {
             return (
                 <>
-                    <AgentOfferLetterPreview
-                        name="Agent Offer"
-                        type="offer"
-                        applicant_signature={user?.account_employee?.signature}
-                    />
+                    {job_offer?.job_application?.job_posting?.job_requisition
+                        ?.employment_type == "Fixed Term/Project-Based" && (
+                        <FixedTermJobOffer
+                            name="Agent Offer"
+                            type="offer"
+                            applicant_signature={
+                                user?.account_employee?.signature
+                            }
+                        />
+                    )}
+                    {job_offer?.job_application?.job_posting?.job_requisition
+                        ?.employment_type != "Fixed Term/Project-Based" && (
+                        <AgentOfferLetterPreview
+                            name="Agent Offer"
+                            type="offer"
+                            applicant_signature={
+                                user?.account_employee?.signature
+                            }
+                        />
+                    )}
+
                     {job_offer?.user_id == auth?.user?.id &&
                         job_offer?.status == "Pending" && (
                             <AcceptJobOfferSection />
