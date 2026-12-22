@@ -45,7 +45,7 @@ class AssetSystemUnitController extends Controller
         // The stats cards describe the whole inventory, not the filtered page.
         $stats = [
             'total' => AssetSystemUnit::count(),
-            'available' => AssetSystemUnit::where('status', 'Available')->count(),
+            'available' => AssetSystemUnit::where('status', 'Available')->where('import_hold', false)->count(),
             'assigned' => AssetSystemUnit::where('status', 'Assigned')->count(),
             'custom' => AssetSystemUnit::whereRaw('LOWER(name) LIKE ?', ['%custom%'])->count(),
         ];

@@ -67,13 +67,17 @@ class AssetImportService
             ];
 
             try {
-                $create = function () use ($modelClass, $assetTag, $serial, $values): ?string {
+                $create = function () use ($modelClass, $assetTag, $serial, $values, $checked): ?string {
                     $duplicate = $this->duplicateReason($modelClass, $assetTag, $serial);
                     if ($duplicate !== null) {
                         return $duplicate;
                     }
 
-                    $modelClass::create($values);
+                    $asset = new $modelClass($values);
+                    $asset->import_hold = $checked['hold'];
+                    $asset->import_source = $checked['source'] === null
+                        ? null : json_encode($checked['source'], JSON_THROW_ON_ERROR);
+                    $asset->save();
 
                     return null;
                 };
@@ -123,6 +127,28 @@ class AssetImportService
             'skipped' => $skipped,
             'rows' => $report,
         ];
+    }
+
+    /** Batch preview lookups; commit checks again inside the transaction. */
+    public function existingDuplicates(string $modelClass, array $rows): array
+    {
+        $duplicates = [];
+        $insensitive = (new $modelClass)->getConnection()->getDriverName() === 'mysql';
+        $key = static fn ($value) => $insensitive ? mb_strtolower($value) : $value;
+        foreach (['asset_tag' => 'Duplicate asset tag', 'serial_number' => 'Duplicate serial number'] as $field => $reason) {
+            $values = array_filter(array_column($rows, $field), fn ($value) => filled($value));
+            if ($values === []) {
+                continue;
+            }
+            $existing = $modelClass::withTrashed()->whereIn($field, $values)->pluck($field)->map($key)->flip();
+            foreach ($rows as $index => $row) {
+                if (filled($row[$field] ?? null) && $existing->has($key($row[$field]))) {
+                    $duplicates[$index] ??= $reason;
+                }
+            }
+        }
+
+        return $duplicates;
     }
 
     private function duplicateReason(string $modelClass, ?string $assetTag, ?string $serial): ?string

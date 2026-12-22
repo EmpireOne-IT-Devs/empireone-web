@@ -107,6 +107,7 @@ class AssetItemRequestTest extends TestCase
         (require database_path('migrations/2026_12_11_000001_add_backfilled_to_asset_liability_form_assets.php'))->up();
         (require database_path('migrations/2026_12_11_000002_create_asset_returns_table.php'))->up();
         (require database_path('migrations/2026_12_15_000001_make_asset_tags_nullable.php'))->up();
+        (require database_path('migrations/2026_12_22_201500_add_historical_inventory_fields.php'))->up();
     }
 
     public function test_item_request_ids_continue_the_monthly_sequence_across_both_prefixes(): void
@@ -432,8 +433,8 @@ class AssetItemRequestTest extends TestCase
             'asset_tag' => '', 'serial_number' => null, 'peripheral_type' => 'Headset',
             'quantity' => 1, 'status' => 'Active',
         ]], null);
-        $this->assertSame(0, $result['imported']);
-        $this->assertSame('Asset tag or serial number is required', $result['skipped'][0]['reason']);
+        $this->assertSame(1, $result['imported']);
+        $this->assertSame(2, AssetPeripheral::distinct()->count('uuid'));
     }
 
     public function test_ordered_approvals_send_notices_after_response_without_a_worker(): void
@@ -1734,6 +1735,12 @@ class AssetItemRequestTest extends TestCase
             'items' => array_map(fn (array $item) => ['assetCategory' => $item[0], 'assetUuid' => $item[1]->uuid], $items),
         ]);
 
+        $historical = AssetSystemUnit::create(['name' => 'Account PC', 'system_type' => 'Desktop', 'status' => 'Available']);
+        $historical->forceFill(['import_hold' => true])->save();
+        $damaged = AssetPeripheral::create(['peripheral_type' => 'Mouse', 'quantity' => 1, 'status' => 'Defective']);
+        $record($profileId, ['system_units', $historical])->assertUnprocessable()->assertJsonValidationErrors('items.0.assetUuid');
+        $record($profileId, ['peripherals', $damaged])->assertUnprocessable()->assertJsonValidationErrors('items.0.assetUuid');
+        $this->assertSame(1, $damaged->refresh()->quantity);
         $record($profileId, ['devices', $free], ['devices', $taken])->assertUnprocessable()
             ->assertJsonPath('errors', ['items.1.assetUuid' => ['LT-TAKEN is already issued to Someone Else. Return or reassign it in inventory before recording this form.']]);
         $this->assertSame('Available', $free->refresh()->availability);

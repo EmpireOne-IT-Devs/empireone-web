@@ -57,6 +57,7 @@ class AssetSystemUnitTest extends TestCase
         (require database_path('migrations/2026_11_21_000001_create_asset_liability_forms_table.php'))->up();
         (require database_path(self::OPTIONAL_TAGS_MIGRATION))->up();
         (require database_path('migrations/2026_12_22_190000_add_price_to_asset_system_units.php'))->up();
+        (require database_path('migrations/2026_12_22_201500_add_historical_inventory_fields.php'))->up();
         $location = Location::create(['name' => 'Main office']);
         $this->site = Site::create(['name' => 'Main site', 'location_id' => $location->id]);
     }
@@ -79,21 +80,23 @@ class AssetSystemUnitTest extends TestCase
         ]])->assertOk()
             ->assertJsonPath('grouped.system_units', 3)
             ->assertJsonPath('rows.0.status', 'ready')
-            ->assertJsonPath('rows.0.payload', [
+            ->assertJsonPath('rows.0.held', true)
+            ->assertJsonPath('rows.0.payload.import_source.status', 'Good')
+            ->assertJsonPath('rows.0.payload', fn ($payload) => array_diff_assoc([
                 'asset_tag' => 'EOG001', 'serial_number' => 'SN-1', 'name' => 'HP', 'system_type' => 'Desktop',
-                'status' => 'Assigned', 'condition' => 'Brandnew', 'nature' => 'Dedicated',
+                'status' => 'Available', 'condition' => 'Brandnew', 'nature' => 'Dedicated',
                 'purchase_date' => '2024-01-01', 'account' => 'JTV',
-            ])
+            ], $payload) === [])
             ->assertJsonPath('rows.1.status', 'ready')
             ->assertJsonPath('rows.1.payload.asset_tag', '')
             ->assertJsonPath('rows.1.payload.serial_number', 'SN-2')
             ->assertJsonPath('rows.1.payload.name', 'PC')
             ->assertJsonPath('rows.1.payload.status', 'Maintenance')
-            ->assertJsonPath('rows.2.status', 'invalid')
-            ->assertJsonPath('rows.2.warnings.0', 'Asset tag or serial number is required')
+            ->assertJsonPath('rows.2.status', 'ready')
+            ->assertJsonPath('rows.2.warnings.0', fn ($warning) => str_contains($warning, 'UUID'))
             ->assertJsonPath('rows.3.module', 'monitors')
-            ->assertJsonPath('rows.3.status', 'invalid')
-            ->assertJsonPath('rows.3.warnings.0', 'Asset tag or serial number is required')
+            ->assertJsonPath('rows.3.status', 'ready')
+            ->assertJsonPath('rows.3.warnings.0', fn ($warning) => str_contains($warning, 'UUID'))
             ->assertJsonPath('rows.4.status', 'ready')
             ->assertJsonPath('rows.4.payload.serial_number', null)
             ->json('rows');
@@ -268,6 +271,47 @@ class AssetSystemUnitTest extends TestCase
         $this->assertSoftDeleted('asset_system_units', ['uuid' => $unit->uuid]);
         $this->getJson($url)->assertNotFound();
         $this->getJson(self::API)->assertOk()->assertJsonPath('meta.total', 0);
+    }
+
+    public function test_retry_and_rollback_preserve_pre_existing_prices_and_partial_inventory_fields(): void
+    {
+        $price = database_path('migrations/2026_12_22_190000_add_price_to_asset_system_units.php');
+        $history = database_path('migrations/2026_12_22_201500_add_historical_inventory_fields.php');
+        (require $history)->down();
+        (require $price)->down();
+        $this->assertFalse(Schema::hasColumn('asset_system_units', 'price'));
+
+        Schema::table('asset_system_units', function (Blueprint $table) {
+            $table->decimal('price', 12, 2)->nullable();
+            $table->boolean('import_hold')->default(false);
+        });
+        $unit = $this->unit(['price' => 199.95]);
+        $unit->forceFill(['import_hold' => true])->save();
+        foreach ([$price, $history, $price, $history] as $migration) {
+            (require $migration)->up();
+        }
+        $this->assertTrue(Schema::hasColumn('asset_system_units', 'import_source'));
+        $this->assertTrue(Schema::hasColumn('asset_monitors', 'import_hold'));
+        (require $history)->down();
+        (require $price)->down();
+        $this->assertFalse(Schema::hasColumn('asset_system_units', 'import_source'));
+        $this->assertFalse(Schema::hasColumn('asset_monitors', 'import_hold'));
+        $this->assertSame('199.95', $unit->refresh()->price);
+        $this->assertTrue((bool) $unit->import_hold);
+    }
+
+    public function test_incompatible_history_column_stops_before_any_table_is_changed(): void
+    {
+        $history = database_path('migrations/2026_12_22_201500_add_historical_inventory_fields.php');
+        (require $history)->down();
+        Schema::table('asset_peripherals', fn (Blueprint $table) => $table->string('import_hold'));
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('asset_peripherals.import_hold');
+        try {
+            (require $history)->up();
+        } finally {
+            $this->assertFalse(Schema::hasColumn('asset_devices', 'import_hold'));
+        }
     }
 
     public function test_migrations_are_reversible(): void

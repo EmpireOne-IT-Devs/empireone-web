@@ -14,6 +14,8 @@ use Illuminate\Validation\Rule;
 
 class AssetImportRowValidator
 {
+    public function __construct(private AssetImportClassifier $classifier) {}
+
     private const MAX_EXCEL_ROW = 1048576;
 
     private const FIELDS = [
@@ -51,13 +53,14 @@ class AssetImportRowValidator
     /**
      * Validate normalized row data. The source row is retained only as report metadata.
      *
-     * @return array{category: string, sourceRow: int, attributes: array, errors: array, review: ?string}
+     * @return array{category: string, sourceRow: int, attributes: array, errors: array, review: ?string, warnings: array, hold: bool, source: ?array}
      */
     public function inspect(string $modelClass, array $row, int $fallbackRow): array
     {
         $category = AssetInventorySearch::categoryForModel($modelClass);
         [$sourceRow, $sourceRowError] = $this->sourceRowInfo($row['sourceRow'] ?? null, $fallbackRow);
-        $submittedAssignment = filled($row['assigned_to'] ?? null);
+        $submittedAssignment = filled($row['assigned_to'] ?? null) || filled($row['issued_to'] ?? null)
+            || filled($row['received_by'] ?? null) || ($row['availability'] ?? null) === 'Assigned';
         unset($row['sourceRow']);
 
         if ($category === null || ! isset(self::FIELDS[$category])) {
@@ -67,6 +70,9 @@ class AssetImportRowValidator
                 'attributes' => [],
                 'errors' => ['Unsupported asset category.'],
                 'review' => null,
+                'warnings' => [],
+                'hold' => true,
+                'source' => null,
             ];
         }
 
@@ -80,10 +86,30 @@ class AssetImportRowValidator
         $rules = $this->rules($category);
         $messages = [];
 
+        $warnings = [];
         if ($attributes['asset_tag'] === null && $attributes['serial_number'] === null) {
-            $messages[] = 'Asset tag or serial number is required';
+            $warnings[] = 'No tag or serial number. A UUID will be generated; repeat imports cannot be detected.';
         }
-
+        $source = $row['import_source'] ?? null;
+        if ($source !== null) {
+            $sourceValidator = Validator::make(['source' => $source], [
+                'source' => ['array:account,status,brand,model,condition,nature,purchase_date,availability,assignment_requested'],
+                'source.status' => ['required', 'string', 'max:100'],
+                'source.assignment_requested' => ['sometimes', 'boolean'],
+                'source.*' => ['nullable', 'max:255'],
+            ]);
+            if ($sourceValidator->fails() || ! is_array($source) || array_filter($source, fn ($v) => is_array($v))) {
+                $messages[] = 'Invalid historical inventory fields.';
+                $source = null;
+            } else {
+                [$mappedStatus] = $this->classifier->statusForModule($category, $source['status']);
+                if ($mappedStatus === null || $mappedStatus !== ($attributes['status'] ?? null)
+                    || ($source['account'] ?? null) !== ($attributes['account'] ?? null)) {
+                    $messages[] = 'Historical account or status does not match the inventory row.';
+                }
+                $submittedAssignment = $submittedAssignment || ! empty($source['assignment_requested']);
+            }
+        }
         $validator = Validator::make($attributes, $rules);
         if ($validator->fails()) {
             array_push($messages, ...$validator->errors()->all());
@@ -92,7 +118,25 @@ class AssetImportRowValidator
             $messages[] = $sourceRowError;
         }
 
-        $review = $this->reviewReason($category, $attributes, $submittedAssignment);
+        $account = $attributes['account'] ?? null;
+        $sourceStatus = $this->classifier->statusKey($source['status'] ?? $attributes['status'] ?? null);
+        $stock = $this->classifier->isStock($account)
+            || (blank($account) && in_array($sourceStatus, ['stock', 'in stock'], true));
+        $damaged = in_array($attributes['status'] ?? null, AssetUsageGuard::NON_ISSUABLE_STATUSES, true);
+        $hold = $submittedAssignment || ! $stock || $damaged || in_array($sourceStatus, ['assigned', 'deployed'], true)
+            || $this->classifier->statusKey($source['availability'] ?? null) === 'unavailable'
+            || ($attributes['availability'] ?? null) === 'Unavailable';
+        if ($hold) {
+            $warnings[] = $damaged
+                ? 'Not issuable due to asset condition or lifecycle status.'
+                : 'Historical inventory only. Issuance is on hold; no employee assignment or liability form will be created.';
+        }
+        $review = null;
+        if ($submittedAssignment) {
+            $review = 'Employee issuance requires the assignment workflow.';
+        } elseif ($hold && ($attributes['availability'] ?? null) === 'Available') {
+            $review = 'Held or damaged assets cannot be marked available for issuance.';
+        }
 
         return [
             'category' => $category,
@@ -100,6 +144,9 @@ class AssetImportRowValidator
             'attributes' => $attributes,
             'errors' => array_values(array_unique($messages)),
             'review' => $review,
+            'warnings' => $warnings,
+            'hold' => $hold,
+            'source' => $source,
         ];
     }
 
@@ -161,7 +208,7 @@ class AssetImportRowValidator
                 'name' => ['required', 'string', 'max:150'],
                 'brand' => ['nullable', 'string', 'max:100'],
                 'part_type' => ['required', 'string', 'max:100'],
-                'quantity' => ['required', 'integer', 'min:0'],
+                'quantity' => ['required', 'integer', 'in:1'],
                 'low_stock_threshold' => ['nullable', 'integer', 'min:0'],
                 'status' => ['required', Rule::in(['Working', 'New', 'Defective', 'For Repair'])],
             ],
@@ -171,7 +218,7 @@ class AssetImportRowValidator
                 'brand' => ['nullable', 'string', 'max:100'],
                 'model' => ['nullable', 'string', 'max:150'],
                 'description' => ['nullable', 'string', 'max:2000'],
-                'quantity' => ['required', 'integer', 'min:0'],
+                'quantity' => ['required', 'integer', 'in:1'],
                 'low_stock_threshold' => ['nullable', 'integer', 'min:0'],
                 'status' => ['required', Rule::in(['Active', 'Inactive', 'Retired', 'Defective', 'For Repair'])],
             ],
@@ -197,59 +244,6 @@ class AssetImportRowValidator
         };
     }
 
-    private function reviewReason(string $category, array $attributes, bool $submittedAssignment): ?string
-    {
-        if (in_array($category, ['system_units', 'devices', 'monitors', 'other_assets'], true)) {
-            $account = $attributes['account'] ?? null;
-            $registrationOnly = in_array($category, ['monitors', 'devices'], true)
-                && ($attributes['availability'] ?? null) === 'Unavailable'
-                && is_string($account) && filled($account)
-                && ! $submittedAssignment;
-            if (! $registrationOnly && strtolower(is_scalar($account) ? trim((string) $account) : '') !== 'stock') {
-                return 'Non-stock assets need manual review and valid assignment documentation.';
-            }
-        }
-
-        if ($category === 'system_units' && ($attributes['status'] ?? null) === 'Assigned') {
-            return 'Assigned System Units need valid assignment documentation; no assignment was created.';
-        }
-
-        if ($category === 'monitors' && ($attributes['status'] ?? null) === 'Deployed') {
-            return 'Deployed monitors need valid assignment documentation; no assignment was created.';
-        }
-
-        if (in_array($category, ['devices', 'monitors'], true)
-            && ($submittedAssignment
-                || ($attributes['status'] ?? null) === 'Assigned'
-                || ($attributes['availability'] ?? null) === 'Assigned'
-                || filled($attributes['issued_to'] ?? null)
-                || filled($attributes['received_by'] ?? null))) {
-            return 'Assigned assets need valid assignment documentation; no assignment was created.';
-        }
-
-        if (in_array($category, ['devices', 'monitors'], true)
-            && in_array($attributes['status'] ?? null, ['Defective', 'Out of Service', 'For Repair'], true)
-            && ($attributes['availability'] ?? null) !== 'Unavailable') {
-            return 'Damaged and repair assets must be unavailable.';
-        }
-
-        if ($category === 'other_assets'
-            && (($attributes['status'] ?? null) === 'Assigned' || $submittedAssignment)) {
-            return 'Assigned assets need valid assignment documentation; no assignment was created.';
-        }
-
-        if ($category === 'peripherals'
-            && in_array($attributes['status'] ?? null, ['Defective', 'For Repair'], true)) {
-            return 'Defective or repair stock needs manual review and was not imported as issuable.';
-        }
-
-        if ($category === 'parts'
-            && in_array($attributes['status'] ?? null, ['Defective', 'For Repair'], true)) {
-            return 'Defective or repair stock needs manual review and was not imported as issuable.';
-        }
-
-        return null;
-    }
 
     private function validSourceRow(mixed $value): bool
     {

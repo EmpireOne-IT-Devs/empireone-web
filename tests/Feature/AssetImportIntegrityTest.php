@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AssetInventory\AssetDevice;
+use App\Models\AssetInventory\AssetItemRequest;
 use App\Models\AssetInventory\AssetMonitor;
 use App\Models\AssetInventory\AssetOtherAsset;
 use App\Models\AssetInventory\AssetPart;
@@ -13,6 +14,7 @@ use App\Models\Site;
 use App\Services\AssetImportClassifier;
 use App\Services\AssetImportAiAdvisor;
 use App\Services\AssetImportService;
+use App\Services\AssetUsageGuard;
 use App\Services\AssetDeviceImportService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -50,6 +52,10 @@ class AssetImportIntegrityTest extends TestCase
         (require database_path('migrations/2026_11_23_100000_create_asset_system_units_table.php'))->up();
         (require database_path('migrations/2026_11_24_000000_add_import_fields_to_asset_system_units.php'))->up();
         (require database_path('migrations/2026_12_04_000000_add_site_and_location_to_asset_tables.php'))->up();
+        (require database_path('migrations/2026_11_21_000000_create_asset_item_requests_tables.php'))->up();
+        (require database_path('migrations/2026_11_21_000001_create_asset_liability_forms_table.php'))->up();
+        (require database_path('migrations/2026_12_15_000001_make_asset_tags_nullable.php'))->up();
+        (require database_path('migrations/2026_12_22_201500_add_historical_inventory_fields.php'))->up();
     }
 
     public function test_classifier_maps_statuses_to_existing_category_values(): void
@@ -94,7 +100,8 @@ class AssetImportIntegrityTest extends TestCase
             $this->assertNull($payload['purchase_date']);
             $checked = $validator->inspect(AssetMonitor::class, $payload, 2);
             $this->assertSame([], $checked['errors']);
-            $this->assertSame($changes !== [], $checked['review'] !== null);
+            $this->assertSame(isset($changes['issued_to']), $checked['review'] !== null);
+            $this->assertSame($changes !== [], $checked['hold']);
         }
 
         [, $errors] = $classifier->normalize('monitors', [...$row, 'date_purchased' => 'bad date']);
@@ -303,12 +310,12 @@ class AssetImportIntegrityTest extends TestCase
             ],
         ], $site->id);
 
-        $this->assertSame(2, $result['imported']);
-        $this->assertSame(['imported', 'invalid', 'skipped', 'imported'], array_column($result['rows'], 'result'));
+        $this->assertSame(3, $result['imported']);
+        $this->assertSame(['imported', 'imported', 'skipped', 'imported'], array_column($result['rows'], 'result'));
         $this->assertSame([8, 10, 12, 14], array_column($result['rows'], 'sourceRow'));
         $this->assertSame(['devices', 'devices', 'devices', 'devices'], array_column($result['rows'], 'category'));
         $this->assertSame('Duplicate asset tag', $result['rows'][2]['reason']);
-        $this->assertSame(2, AssetDevice::count());
+        $this->assertSame(3, AssetDevice::count());
 
         $asset = AssetDevice::where('asset_tag', 'DEVICE-VALID')->firstOrFail();
         $this->assertSame('Desk A', $asset->site);
@@ -317,7 +324,7 @@ class AssetImportIntegrityTest extends TestCase
         $this->assertSame((string) $site->location_id, (string) $asset->location_id);
     }
 
-    public function test_non_stock_assignments_and_defective_stock_are_held_for_review(): void
+    public function test_historical_and_defective_assets_are_held_without_issuing(): void
     {
         $service = app(AssetImportService::class);
         $system = $service->import(AssetSystemUnit::class, [[
@@ -355,15 +362,66 @@ class AssetImportIntegrityTest extends TestCase
             'sourceRow' => 7,
         ]]);
 
-        foreach ([$system, $device, $part, $peripheral] as $result) {
-            $this->assertSame(0, $result['imported']);
-            $this->assertSame('review', $result['rows'][0]['result']);
-            $this->assertNotEmpty($result['rows'][0]['reason']);
+        foreach ([$system, $part, $peripheral] as $result) {
+            $this->assertSame(1, $result['imported']);
         }
-        $this->assertSame(0, AssetSystemUnit::count());
+        $this->assertSame('review', $device['rows'][0]['result']);
+        $this->assertTrue((bool) AssetSystemUnit::sole()->import_hold);
         $this->assertSame(0, AssetDevice::count());
-        $this->assertSame(0, AssetPart::count());
-        $this->assertSame(0, AssetPeripheral::count());
+        $this->assertTrue((bool) AssetPart::sole()->import_hold);
+        $this->assertTrue((bool) AssetPeripheral::sole()->import_hold);
+    }
+
+    public function test_historical_inventory_is_individual_and_never_becomes_issuable_by_omitting_identifiers(): void
+    {
+        $site = $this->site();
+        $classifier = app(AssetImportClassifier::class);
+        $service = app(AssetImportService::class);
+        $uuids = [];
+        foreach (['Tablet', 'PC', 'Monitor', 'UPS', 'Laptop', 'Headset'] as $unit) {
+            $module = $classifier->route(['unit' => $unit]);
+            $model = \App\Services\AssetInventorySearch::modelForCategory($module);
+            foreach ([['N/A', 'Good'], ['Operations', 'Good'], ['Stock', 'Damaged'], ['Stock', 'Good']] as [$account, $status]) {
+                [$payload, $errors] = $classifier->normalize($module, [
+                    'unit' => $unit, 'brand' => 'Example', 'model' => 'X1', 'account' => $account,
+                    'status' => $status, 'date_purchased' => '2025-02-01', 'condition' => 'Second Hand',
+                ]);
+                $this->assertSame([], $errors);
+                $result = $service->import($model, [[...$payload, 'import_hold' => false]], $site->id);
+                $this->assertSame(1, $result['imported'], json_encode($result['skipped']));
+                $asset = $model::latest('id')->firstOrFail();
+                $uuids[] = $asset->uuid;
+                $this->assertTrue(\Illuminate\Support\Str::isUuid($asset->uuid));
+                $this->assertSame($account, $asset->account);
+                $this->assertNull($asset->asset_tag);
+                $this->assertNull($asset->serial_number);
+                $this->assertEquals($payload['import_source'], json_decode($asset->import_source, true));
+                $held = $account !== 'Stock' || $status === 'Damaged';
+                $this->assertSame($held, AssetUsageGuard::hasNonIssuableStatus($asset));
+                if (isset(AssetItemRequest::ASSETS[$module])) {
+                    $this->assertSame(! $held, AssetItemRequest::availableAssets($module)->whereKey($asset->id)->exists());
+                }
+            }
+        }
+        $this->assertCount(24, array_unique($uuids));
+        $this->assertDatabaseCount('asset_liability_forms', 0);
+        $this->assertDatabaseCount('asset_item_requests', 0);
+    }
+
+    public function test_import_never_reuses_identifiers_from_deleted_inventory(): void
+    {
+        $service = app(AssetImportService::class);
+        $row = ['asset_tag' => 'OLD', 'serial_number' => 'SERIAL', 'name' => 'PC', 'system_type' => 'Desktop',
+            'status' => 'Available', 'account' => 'N/A'];
+        $service->import(AssetSystemUnit::class, [$row]);
+        $unit = AssetSystemUnit::sole();
+        $unit->delete();
+        $result = $service->import(AssetSystemUnit::class, [
+            [...$row, 'serial_number' => null], [...$row, 'asset_tag' => null],
+        ]);
+        $this->assertSame(['Duplicate asset tag', 'Duplicate serial number'], array_column($result['skipped'], 'reason'));
+        $this->assertSame($unit->uuid, AssetSystemUnit::onlyTrashed()->sole()->uuid);
+        $this->assertDatabaseCount('asset_system_units', 1);
     }
 
     public function test_unknown_status_and_invalid_source_row_are_reported_without_importing(): void

@@ -1,22 +1,35 @@
 <?php
 
-use Illuminate\Database\Migrations\Migration;
+use Database\Migrations\Support\InventoryColumnMigration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 
-return new class extends Migration
+require_once __DIR__.'/support/InventoryColumnMigration.php';
+
+return new class extends InventoryColumnMigration
 {
     public function up(): void
     {
-        Schema::table('asset_system_units', function (Blueprint $table) {
-            $table->decimal('price', 12, 2)->nullable();
-        });
+        $sqlite = DB::connection()->getDriverName() === 'sqlite';
+        $this->addMissing(['asset_system_units'], [
+            'price' => static function (array $column) use ($sqlite) {
+                $type = strtolower($column['type']);
+
+                return $column['nullable'] && $column['default'] === null
+                    && (($sqlite && $type === 'numeric')
+                        || (preg_match('/^(?:decimal|numeric)\((\d+),\s*2\)(?: unsigned)?$/', $type, $matches)
+                            && (int) $matches[1] >= 12));
+            },
+        ]);
+    }
+
+    protected function addColumn(Blueprint $table, string $name): void
+    {
+        $table->decimal($name, 12, 2)->nullable();
     }
 
     public function down(): void
     {
-        Schema::table('asset_system_units', function (Blueprint $table) {
-            $table->dropColumn('price');
-        });
+        $this->dropCreated(['asset_system_units'], ['price']);
     }
 };

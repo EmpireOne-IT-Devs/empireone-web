@@ -13,6 +13,10 @@ use Illuminate\Validation\ValidationException;
 
 class AssetUsageGuard
 {
+    public const NON_ISSUABLE_STATUSES = [
+        'Defective', 'For Repair', 'In Maintenance', 'Maintenance', 'Out of Service', 'Retired', 'Inactive',
+    ];
+
     /**
      * A liability form stores a copy of the asset. Acknowledgment fails if the asset no longer matches it.
      */
@@ -132,15 +136,14 @@ class AssetUsageGuard
                 $assigned = $held || $assignmentMarker;
                 $legacyAssigned = $category === 'system_units'
                     && $asset->getAttribute('status') === 'Assigned' && ! $held;
-                $nonIssuable = $forDisposal || $this->hasNonIssuableStatus($asset);
+                $nonIssuable = $forDisposal || self::hasNonIssuableStatus($asset);
                 $state = [
                     'pending_inspection' => $pendingInspection,
                     'for_disposal' => $forDisposal,
                     'assigned' => $assigned,
                     'legacy_assigned' => $legacyAssigned,
                     'non_issuable' => $nonIssuable,
-                    'delete_locked' => $pendingInspection || $forDisposal || $assigned || $legacyAssigned
-                        || $this->hasNonIssuableStatus($asset),
+                    'delete_locked' => $pendingInspection || $nonIssuable || $assigned || $legacyAssigned,
                 ];
                 $reservation = $reservations->get($asset->getKey());
                 $awaitingAcknowledgment = $reservation
@@ -220,7 +223,7 @@ class AssetUsageGuard
         $assigned = $held || $assignmentMarker;
         $legacyAssigned = $category === 'system_units'
             && $asset->getAttribute('status') === 'Assigned' && ! $held;
-        $nonIssuable = $forDisposal || $this->hasNonIssuableStatus($asset);
+        $nonIssuable = $forDisposal || self::hasNonIssuableStatus($asset);
 
         return [
             'pending_inspection' => $pendingInspection,
@@ -228,8 +231,7 @@ class AssetUsageGuard
             'assigned' => $assigned,
             'legacy_assigned' => $legacyAssigned,
             'non_issuable' => $nonIssuable,
-            'delete_locked' => $pendingInspection || $forDisposal || $assigned || $legacyAssigned
-                || $this->hasNonIssuableStatus($asset),
+            'delete_locked' => $pendingInspection || $nonIssuable || $assigned || $legacyAssigned,
         ];
     }
 
@@ -325,11 +327,10 @@ class AssetUsageGuard
             || filled($asset->getAttribute('issued_to'));
     }
 
-    private function hasNonIssuableStatus(Model $asset): bool
+    public static function hasNonIssuableStatus(Model $asset): bool
     {
-        return in_array((string) $asset->getAttribute('status'), [
-            'Defective', 'For Repair', 'In Maintenance', 'Maintenance', 'Out of Service', 'Retired',
-        ], true);
+        return $asset->getAttribute('import_hold')
+            || in_array($asset->getAttribute('status'), self::NON_ISSUABLE_STATUSES, true);
     }
 
     private function rejectIssuanceEligibilityChanges(Model $asset, array $attributes): void

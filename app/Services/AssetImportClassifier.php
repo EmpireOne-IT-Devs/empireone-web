@@ -14,6 +14,11 @@ class AssetImportClassifier
     const UNIT_ROUTES = [
         'pc' => 'system_units',
         'desktop' => 'system_units',
+        'system unit' => 'system_units',
+        'device' => 'devices',
+        'tablet' => 'devices',
+        'mobile' => 'devices',
+        'mac' => 'devices',
         'monitor' => 'monitors',
         'ups' => 'other_assets',
         'cellphone' => 'parts',
@@ -21,6 +26,8 @@ class AssetImportClassifier
         'mouse' => 'peripherals',
         'keyboard' => 'peripherals',
         'headset' => 'peripherals',
+        'yjack' => 'peripherals',
+        'y jack' => 'peripherals',
         'webcam' => 'peripherals',
         'web cam' => 'peripherals',
     ];
@@ -107,7 +114,7 @@ class AssetImportClassifier
     /**
      * @return array{0: string|null, 1: array<int, string>, 2: array<int, string>}
      */
-    private function statusForModule(string $module, mixed $value): array
+    public function statusForModule(string $module, mixed $value): array
     {
         $key = $this->statusKey($value);
         if ($key === '') {
@@ -237,19 +244,35 @@ class AssetImportClassifier
         $assetTag = $this->text($row['asset_tag'] ?? '');
         $serial = $this->text($row['serial_number'] ?? $row['sn'] ?? '');
         $serial = $serial === '' ? null : $serial;
-        $brand = $this->text($row['brand'] ?? $row['model'] ?? $row['model_|_brand'] ?? '');
+        $model = $this->text($row['model'] ?? '') ?: null;
+        $brand = $this->text($row['brand'] ?? '') ?: ($model ?? $this->text($row['model_|_brand'] ?? ''));
         [$status, $statusWarnings, $statusErrors] = $this->statusForModule($module, $row['status'] ?? null);
         $condition = $this->condition($row['condition'] ?? null);
         $nature = $this->nature($row['nature'] ?? null);
-        $account = $this->text($row['account'] ?? $row['remarks'] ?? '') ?: null;
+        $rawAccount = filled($row['account'] ?? null) ? $row['account'] : ($row['remarks'] ?? '');
+        $account = is_scalar($rawAccount) ? trim((string) $rawAccount) : '';
+        $account = $account === '' ? null : $account;
+        $source = [
+            'account' => $account,
+            'status' => $row['status'] ?? null,
+            'brand' => $row['brand'] ?? $row['model_|_brand'] ?? null,
+            'model' => $row['model'] ?? null,
+            'condition' => $row['condition'] ?? null,
+            'nature' => $row['nature'] ?? null,
+            'purchase_date' => $row['purchase_date'] ?? $row['date_purchased'] ?? null,
+            'availability' => $row['availability'] ?? null,
+        ];
+        $hasAssignment = $this->text($row['issued_to'] ?? '') !== ''
+            || $this->text($row['received_by'] ?? '') !== ''
+            || $this->text($row['assigned_to'] ?? '') !== ''
+            || $this->statusKey($row['availability'] ?? null) === 'assigned';
+        if ($hasAssignment) {
+            $source['assignment_requested'] = true;
+        }
         if (in_array($module, ['devices', 'monitors'], true)) {
-            $hasAssignment = $this->text($row['issued_to'] ?? '') !== ''
-                || $this->text($row['received_by'] ?? '') !== ''
-                || $this->text($row['assigned_to'] ?? '') !== ''
-                || $this->statusKey($row['availability'] ?? null) === 'assigned';
             $availability = $hasAssignment ? 'Assigned' : (
-                ! $this->isStock($account)
-                || in_array($status, ['Defective', 'Out of Service', 'For Repair'], true)
+                (! $this->isStock($account) && ! ($account === null && in_array($this->statusKey($source['status']), ['stock', 'in stock'], true)))
+                || in_array($status, ['Defective', 'Out of Service', 'For Repair', 'Assigned', 'Deployed'], true)
                 || $this->statusKey($row['availability'] ?? null) === 'unavailable'
                     ? 'Unavailable' : 'Available'
             );
@@ -265,10 +288,10 @@ class AssetImportClassifier
         $purchaseDate = $this->date($rawPurchaseDate);
 
         $errors = [];
-        array_push($errors, ...$statusErrors);
-        if ($assetTag === '' && $serial === null) {
-            $errors[] = 'Asset tag or serial number is required';
+        if (! is_scalar($rawAccount)) {
+            $errors[] = 'Account must be a name.';
         }
+        array_push($errors, ...$statusErrors);
         if (isset($row['condition']) && $this->text($row['condition']) !== '' && $condition === null) {
             $errors[] = "Condition '{$this->text($row['condition'])}' is not valid.";
         }
@@ -280,6 +303,7 @@ class AssetImportClassifier
         }
 
         $base = [
+            'import_source' => $source,
             'asset_tag' => $assetTag,
             'serial_number' => $serial,
             'status' => $status,
@@ -297,6 +321,7 @@ class AssetImportClassifier
                 $name = $this->text($brand);
 
                 return [[
+                    'import_source' => $source,
                     'asset_tag' => $assetTag,
                     'serial_number' => $serial,
                     'name' => $name !== '' ? $name : 'PC',
@@ -310,11 +335,15 @@ class AssetImportClassifier
 
             case 'devices':
                 return [[
+                    'import_source' => $source,
                     'asset_tag' => $assetTag,
                     'serial_number' => $serial,
-                    'device_type' => 'Desktop',
+                    'device_type' => match ($this->unit($row)) {
+                        'mobile' => 'Mobile', 'tablet' => 'Tablet', 'mac' => 'MAC', 'laptop' => 'Laptop',
+                        default => 'Desktop',
+                    },
                     'brand' => $brand,
-                    'model' => null,
+                    'model' => $model,
                     'status' => $status,
                     'availability' => $availability,
                     'condition' => $condition,
@@ -332,7 +361,7 @@ class AssetImportClassifier
             case 'monitors':
                 return [array_merge($base, [
                     'brand' => $brand,
-                    'model' => null,
+                    'model' => $model,
                     'screen_size' => null,
                     'resolution' => null,
                     'monitor_type' => null,
@@ -367,12 +396,13 @@ class AssetImportClassifier
                 $unit = $this->unit($row);
                 $type = match ($unit) {
                     'webcam', 'web cam' => 'Web Cam',
+                    'yjack', 'y jack' => 'YJack',
                     default => ucfirst($unit),
                 };
                 return [array_merge($base, [
                     'peripheral_type' => $type,
                     'brand' => $brand !== '' ? $brand : null,
-                    'model' => null,
+                    'model' => $model,
                     'description' => null,
                     'quantity' => 1,
                     'low_stock_threshold' => 0,

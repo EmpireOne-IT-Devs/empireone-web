@@ -35,6 +35,7 @@ class AssetImportController extends Controller
         AssetImportClassifier $classifier,
         AssetImportAiAdvisor $ai,
         AssetImportRowValidator $validator,
+        AssetImportService $service,
     )
     {
         $this->extendExecutionTime();
@@ -77,12 +78,13 @@ class AssetImportController extends Controller
                 $index + 2,
             );
             $errors = array_values(array_unique([...$errors, ...$checked['errors']]));
-            $warnings = array_values(array_unique([...$warnings, ...($checked['review'] ? [$checked['review']] : [])]));
+            $warnings = array_values(array_unique([...$warnings, ...$checked['warnings'], ...($checked['review'] ? [$checked['review']] : [])]));
 
             $results[$index] = [
                 'module' => $module,
                 'category' => $module,
                 'sourceRow' => $checked['sourceRow'],
+                'held' => $checked['hold'],
                 'status' => ! empty($errors) ? 'invalid' : ($checked['review'] ? 'review' : 'ready'),
                 'warnings' => [...$errors, ...$warnings],
                 'payload' => $payload,
@@ -114,6 +116,7 @@ class AssetImportController extends Controller
                     $warnings = array_merge(
                         $errors,
                         $statusWarnings,
+                        $checked['warnings'],
                         $checked['review'] ? [$checked['review']] : [],
                         $warning ? [$warning] : [],
                     );
@@ -121,6 +124,7 @@ class AssetImportController extends Controller
                         'module' => $module,
                         'category' => $module,
                         'sourceRow' => $checked['sourceRow'],
+                        'held' => $checked['hold'],
                         'status' => ! empty($errors) ? 'invalid' : ($checked['review'] ? 'review' : 'ready'),
                         'warnings' => $warnings,
                         'payload' => $payload,
@@ -151,9 +155,19 @@ class AssetImportController extends Controller
 
         // Group counts per module.
         $grouped = [];
-        foreach ($results as $r) {
+        $candidates = [];
+        foreach ($results as $index => $r) {
             $key = $r['module'] ?? 'unknown';
             $grouped[$key] = ($grouped[$key] ?? 0) + 1;
+            if ($r['status'] === 'ready') {
+                $candidates[$key][$index] = $r['payload'];
+            }
+        }
+        foreach ($candidates as $key => $payloads) {
+            foreach ($service->existingDuplicates(self::MODULE_MODELS[$key], $payloads) as $index => $duplicate) {
+                $results[$index]['status'] = 'skipped';
+                $results[$index]['warnings'] = [$duplicate];
+            }
         }
 
         return response()->json([

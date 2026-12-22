@@ -195,7 +195,7 @@ class AssetDashboardService
             ->select('id', 'price')
             ->selectRaw($stock ? 'COALESCE(quantity, 0) as quantity' : '1 as quantity')
             ->selectRaw($assignedCondition ? "CASE WHEN $assignedCondition THEN 1 ELSE 0 END as assigned_marker" : '0 as assigned_marker')
-            ->selectRaw($repairStatuses ? "CASE WHEN status IN ($placeholders) THEN 1 ELSE 0 END as needs_attention" : '0 as needs_attention', $repairStatuses)
+            ->selectRaw($repairStatuses ? "CASE WHEN import_hold = 1 OR status IN ($placeholders) THEN 1 ELSE 0 END as needs_attention" : 'import_hold as needs_attention', $repairStatuses)
             ->toBase();
         $ledger = $assets->newQuery()->from('asset_liability_form_assets as ledger_issuances')
             ->leftJoin('asset_liability_forms as ledger_forms', 'ledger_forms.id', '=', 'ledger_issuances.liability_form_id')

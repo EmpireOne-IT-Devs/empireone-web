@@ -26,6 +26,21 @@ export const analyze_import_thunk = createAsyncThunk(
                 });
                 merged.ai_used = merged.ai_used || Boolean(result.ai_used);
             }
+            // Match commit order across chunks. A skipped row must not reserve its other identifier.
+            const seen = new Map();
+            for (const row of merged.rows) {
+                if (row.status !== "ready") continue;
+                const keys = ["asset_tag", "serial_number"]
+                    .filter((field) => row.payload[field])
+                    .map((field) => `${row.module}:${field}:${row.payload[field]}`);
+                const duplicate = keys.find((key) => seen.has(key));
+                if (duplicate) {
+                    row.status = "skipped";
+                    row.warnings = [`Duplicate ${duplicate.split(":")[1].replace("_", " ")} from row ${seen.get(duplicate)}.`];
+                } else {
+                    keys.forEach((key) => seen.set(key, row.sourceRow));
+                }
+            }
             return merged;
         } catch (error) {
             return rejectWithValue(toError(error, "Unable to analyze the file."));

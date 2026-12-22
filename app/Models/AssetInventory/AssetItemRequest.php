@@ -2,6 +2,7 @@
 
 namespace App\Models\AssetInventory;
 
+use App\Services\AssetUsageGuard;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -42,7 +43,9 @@ class AssetItemRequest extends Model
 
     public static function availableAssets(string $type): Builder
     {
-        $query = self::ASSETS[$type]::query();
+        $query = self::ASSETS[$type]::query()
+            ->where('import_hold', false)
+            ->whereNotIn('status', AssetUsageGuard::NON_ISSUABLE_STATUSES);
 
         return match ($type) {
             'devices', 'monitors' => $query->where('availability', 'Available'),

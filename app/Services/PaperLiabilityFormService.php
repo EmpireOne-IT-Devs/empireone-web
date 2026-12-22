@@ -130,6 +130,9 @@ class PaperLiabilityFormService
     private function issue(Model $asset, string $category, User $employee, string $field): void
     {
         $label = $asset->asset_tag ?: 'This asset';
+        if (AssetUsageGuard::hasNonIssuableStatus($asset)) {
+            throw ValidationException::withMessages([$field => "{$label} is not eligible for issuance."]);
+        }
         $reservation = isset(AssetItemRequest::ASSETS[$category])
             ? AssetItemRequest::where('asset_type', $category)->where('asset_id', $asset->getKey())
                 ->where('reservation_active', true)->first(['item_request_id'])

@@ -53,6 +53,7 @@ class AssetSiteTest extends TestCase
         (require database_path('migrations/2026_11_21_000001_create_asset_liability_forms_table.php'))->up();
         (require database_path(self::MIGRATION))->up();
         (require database_path('migrations/2026_12_15_000001_make_asset_tags_nullable.php'))->up();
+        (require database_path('migrations/2026_12_22_201500_add_historical_inventory_fields.php'))->up();
     }
 
     public function test_site_lookup_preserves_existing_fields_and_adds_linked_location_names(): void
@@ -143,6 +144,7 @@ class AssetSiteTest extends TestCase
             }
             $modules[$path] = ['rows' => [[
                 ...$values, 'asset_tag' => 'IMPORT-'.$path, 'location' => 'Spreadsheet location',
+                ...(isset($values['quantity']) ? ['quantity' => 1] : []),
                 'account' => 'Stock',
                 'site_id' => 99999, 'location_id' => 99999, 'siteId' => 99999,
             ]]];
@@ -202,7 +204,7 @@ class AssetSiteTest extends TestCase
         $this->assertSame('Legacy Import Location', $asset->location);
         $this->assertSame('Desk A', $asset->site);
 
-        $mixedResponse = $this->postJson(self::API.'devices/import', [
+        $this->postJson(self::API.'devices/import', [
             'rows' => [
                 $row,
                 [...$row, 'asset_tag' => 'OLD-IMPORT-SECOND'],
@@ -210,18 +212,17 @@ class AssetSiteTest extends TestCase
             ],
             'siteId' => $site->id,
         ])->assertOk()
-            ->assertJsonPath('imported', 1)
+            ->assertJsonPath('imported', 2)
             ->assertJsonPath('rows.0.sourceRow', 2)
             ->assertJsonPath('rows.0.category', 'devices')
             ->assertJsonPath('rows.0.result', 'skipped')
             ->assertJsonPath('rows.1.result', 'imported')
             ->assertJsonPath('rows.2.sourceRow', 4)
-            ->assertJsonPath('rows.2.result', 'invalid');
-        $mixedResponse->assertJsonFragment(['reason' => 'Asset tag or serial number is required']);
-        $this->assertSame(2, AssetDevice::count());
+            ->assertJsonPath('rows.2.result', 'imported');
+        $this->assertSame(3, AssetDevice::count());
     }
 
-    public function test_device_import_requires_a_tag_or_serial_and_saves_tagless_serial_rows(): void
+    public function test_device_import_saves_tagless_rows_with_or_without_a_serial(): void
     {
         $this->actingAs($this->user(), 'sanctum');
         $site = $this->site('Import Office', 'Import Location');
@@ -239,11 +240,11 @@ class AssetSiteTest extends TestCase
         $this->postJson(self::API.'devices/import', [
             'rows' => [[...$row, 'serial_number' => '']], 'siteId' => $site->id,
         ])->assertOk()
-            ->assertJsonPath('imported', 0)
+            ->assertJsonPath('imported', 1)
             ->assertJsonPath('rows.0.sourceRow', 2)
             ->assertJsonPath('rows.0.category', 'devices')
-            ->assertJsonPath('rows.0.result', 'invalid');
-        $this->assertSame(1, AssetDevice::count());
+            ->assertJsonPath('rows.0.result', 'imported');
+        $this->assertSame(2, AssetDevice::distinct()->count('uuid'));
     }
 
     public function test_a_site_without_a_parent_location_does_not_invent_a_location(): void

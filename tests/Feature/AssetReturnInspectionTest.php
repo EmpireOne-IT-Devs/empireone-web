@@ -53,6 +53,7 @@ class AssetReturnInspectionTest extends TestCase
             '2026_12_11_000002_create_asset_returns_table.php',
             '2026_12_04_000000_add_site_and_location_to_asset_tables.php',
             '2026_12_15_000001_make_asset_tags_nullable.php',
+            '2026_12_22_201500_add_historical_inventory_fields.php',
         ] as $migration) {
             (require database_path('migrations'.DIRECTORY_SEPARATOR.$migration))->up();
         }

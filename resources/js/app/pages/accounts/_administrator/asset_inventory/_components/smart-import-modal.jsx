@@ -50,6 +50,7 @@ const ROW_STATUS_VARIANTS = {
     invalid: "danger",
     unknown: "warning",
     review: "warning",
+    skipped: "warning",
 };
 
 const PAGE_SIZE = 10;
@@ -165,12 +166,14 @@ export default function SmartImportModal({
         return map;
     }, [analysis]);
 
-    const { readyCount, warningCount, reviewCount, invalidCount } = useMemo(() => {
-        const counts = { readyCount: 0, warningCount: 0, reviewCount: 0, invalidCount: 0 };
+    const { readyCount, warningCount, reviewCount, invalidCount, skippedCount } = useMemo(() => {
+        const counts = { readyCount: 0, warningCount: 0, reviewCount: 0, invalidCount: 0, skippedCount: 0 };
         for (const row of analysis?.rows ?? []) {
             if (row.status === "ready") {
                 counts.readyCount++;
                 if (row.warnings?.length) counts.warningCount++;
+            } else if (row.status === "skipped") {
+                counts.skippedCount++;
             } else if (row.status === "invalid") {
                 counts.invalidCount++;
             } else {
@@ -210,7 +213,7 @@ export default function SmartImportModal({
                     return {
                         sourceRow: row.sourceRow ?? index + 2,
                         category: row.category ?? row.module ?? "unknown",
-                        result: ["review", "unknown"].includes(row.status) ? "review" : "invalid",
+                        result: row.status === "unknown" ? "review" : row.status,
                         reason: row.warnings?.join(" ") || "This row was not imported.",
                     };
                 }
@@ -384,8 +387,9 @@ export default function SmartImportModal({
                                     variant={MODULE_VARIANTS[module] ?? "secondary"}
                                 />
                             ))}
-                            <Badge label={`${readyCount} ready`} variant="success" />
+                            <Badge label={`${readyCount - warningCount} ready`} variant="success" />
                             <Badge label={`${warningCount} ready with warnings`} variant="warning" />
+                            {skippedCount > 0 && <Badge label={`${skippedCount} skipped`} variant="warning" />}
                             <Badge label={`${reviewCount} review`} variant="warning" />
                             <Badge label={`${invalidCount} invalid`} variant="danger" />
                             {analysis.ai_used && (
@@ -393,12 +397,10 @@ export default function SmartImportModal({
                             )}
                         </div>
 
-                        {(grouped.monitors || grouped.devices) && (
-                            <p className="text-sm text-gray-600">
-                                Account-held monitors and devices are registered as unavailable.
-                                This import does not assign them to employees. Duplicate tags or serial numbers will be skipped.
-                            </p>
-                        )}
+                        <p className="text-sm text-gray-600">
+                            Ready rows with warnings are included. Account-held and damaged assets cannot be issued.
+                            Import does not assign employees or create liability forms. Duplicate tags or serial numbers are skipped.
+                        </p>
                         <div className="max-h-72 space-y-3 overflow-auto">
                             {Object.entries(grouped).map(([module, rows]) => {
                                 const page = previewPages[module] ?? 1;
@@ -427,9 +429,9 @@ export default function SmartImportModal({
                                                         <span className="font-mono text-xs text-gray-900">
                                                             {row.payload?.asset_tag || `Row ${row.sourceRow ?? row.index + 2}`}
                                                         </span>
-                                                        {row.payload?.availability && (
+                                                        {row.payload && (
                                                             <span className="ml-2 text-xs text-gray-600">
-                                                                {row.payload.account} · {row.payload.availability}
+                                                                {row.payload.account || "No account"} · {row.held ? "Issuance on hold" : row.payload.availability || row.payload.status}
                                                             </span>
                                                         )}
                                                         {row.warnings?.length > 0 && (
@@ -531,6 +533,7 @@ export default function SmartImportModal({
                                                         </p>
                                                     ),
                                                 )}
+                                                {skippedCount > 0 && <p className="text-sm text-amber-700">{skippedCount} duplicates skipped during preview.</p>}
                                                 <div className="mt-3 max-h-56 space-y-1 overflow-auto border-t border-green-200 pt-2">
                                                     {(summary.rows ?? []).map((row, index) => (
                                                         <p key={`${row.sourceRow}-${index}`} className="text-xs text-green-800">

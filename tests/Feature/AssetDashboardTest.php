@@ -50,6 +50,7 @@ class AssetDashboardTest extends TestCase
             '2026_11_23_100000_create_asset_system_units_table.php',
             '2026_11_24_000000_add_import_fields_to_asset_system_units.php',
             '2026_12_22_190000_add_price_to_asset_system_units.php',
+            '2026_12_22_201500_add_historical_inventory_fields.php',
             '2026_11_21_000000_create_asset_item_requests_tables.php',
             '2026_11_21_000001_create_asset_liability_forms_table.php',
             '2026_11_18_230000_create_asset_purchase_requests_tables.php',
