@@ -93,10 +93,14 @@ class AssetImportRowValidator
         $source = $row['import_source'] ?? null;
         if ($source !== null) {
             $sourceValidator = Validator::make(['source' => $source], [
-                'source' => ['array:account,status,brand,model,condition,nature,purchase_date,availability,assignment_requested'],
+                'source' => ['array:account,status,brand,model,condition,nature,purchase_date,availability,assignment_requested,notes,extra_notes,worksheet'],
                 'source.status' => ['required', 'string', 'max:100'],
                 'source.assignment_requested' => ['sometimes', 'boolean'],
-                'source.*' => ['nullable', 'max:255'],
+                'source.notes' => ['nullable', 'string', 'max:4000'],
+                'source.extra_notes' => ['nullable', 'string', 'max:4000'],
+                'source.worksheet' => ['nullable', 'string', 'max:31'],
+                ...array_fill_keys(['source.account', 'source.brand', 'source.model', 'source.condition',
+                    'source.nature', 'source.purchase_date', 'source.availability'], ['nullable', 'max:255']),
             ]);
             if ($sourceValidator->fails() || ! is_array($source) || array_filter($source, fn ($v) => is_array($v))) {
                 $messages[] = 'Invalid historical inventory fields.';
@@ -120,11 +124,14 @@ class AssetImportRowValidator
 
         $account = $attributes['account'] ?? null;
         $sourceStatus = $this->classifier->statusKey($source['status'] ?? $attributes['status'] ?? null);
-        $stock = $this->classifier->isStock($account)
-            || (blank($account) && in_array($sourceStatus, ['stock', 'in stock'], true));
+        $stock = $this->classifier->stockReference($account, $sourceStatus);
+        $noteHold = $this->classifier->noteHold($source ?? []);
+        if ($noteHold) {
+            $warnings[] = 'Historical notes indicate possible damage or issuance. Verify before release.';
+        }
         $damaged = in_array($attributes['status'] ?? null, AssetUsageGuard::NON_ISSUABLE_STATUSES, true);
-        $hold = $submittedAssignment || ! $stock || $damaged || in_array($sourceStatus, ['assigned', 'deployed'], true)
-            || $this->classifier->statusKey($source['availability'] ?? null) === 'unavailable'
+        $hold = $submittedAssignment || ! $stock || $damaged || $noteHold || in_array($sourceStatus, ['assigned', 'deployed'], true)
+            || $this->classifier->historicalAvailabilityHold($source['availability'] ?? null)
             || ($attributes['availability'] ?? null) === 'Unavailable';
         if ($hold) {
             $warnings[] = $damaged

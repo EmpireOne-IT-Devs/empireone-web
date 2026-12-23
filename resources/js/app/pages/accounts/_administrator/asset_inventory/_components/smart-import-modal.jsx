@@ -10,12 +10,13 @@ import {
 } from "react-icons/fi";
 import Modal from "@/app/_components/modal";
 import Button from "@/app/_components/button";
-import Select from "@/app/_components/select";
+import Checkbox from "@/app/_components/checkbox";
+import Input from "@/app/_components/input";
+import { reconcileImportRows } from "@/app/redux/asset-import-thunk";
 import Badge from "@/app/_components/badge";
 import Pagination from "@/app/_components/pagination";
 import Stepper from "@/app/_components/stepper";
-import ProgressBar from "@/app/_components/progressbar";
-import { cleanCell, readWorkbook } from "../_lib/excel-utils";
+import { inventorySheets, readWorkbook } from "../_lib/excel-utils";
 import { AssetSiteSelect } from "./asset-site-field";
 
 const STEPS = [
@@ -60,7 +61,7 @@ const PAGE_SIZE = 10;
  *
  * Props:
  * - isOpen, onClose
- * - onAnalyze(rows): Promise<analysis>   — POST rows to /import/analyze
+ * - onAnalyze({ rows, onProgress }): Promise<analysis>
  * - onImport(modules, siteId): Promise<summary> — POST routed rows and batch site to /import/commit
  * - onDone(summary)
  */
@@ -73,9 +74,13 @@ export default function SmartImportModal({
     siteLookup,
 }) {
     const [step, setStep] = useState(0);
-    const [workbook, setWorkbook] = useState(null);
+    const [sheets, setSheets] = useState([]);
     const [fileName, setFileName] = useState("");
-    const [sheetName, setSheetName] = useState("");
+    const [selected, setSelected] = useState([]);
+    const [progress, setProgress] = useState("");
+    const [edit, setEdit] = useState(null);
+    const [reportPage, setReportPage] = useState(1);
+    const [issuesOnly, setIssuesOnly] = useState(false);
     const [analysis, setAnalysis] = useState(null);
     const [previewPages, setPreviewPages] = useState({});
     const [analyzing, setAnalyzing] = useState(false);
@@ -85,22 +90,17 @@ export default function SmartImportModal({
     const [siteId, setSiteId] = useState("");
     const [siteError, setSiteError] = useState(null);
 
-    const sheetData = useMemo(() => {
-        if (!workbook || !sheetName) return { headers: [], rows: [] };
-        const data = workbook.getRows(sheetName);
-        const footer = data.rows.findIndex((row, index) =>
-            cleanCell(row.Agents) === `${sheetName} Inventory Summary` &&
-            cleanCell(data.rows[index + 1]?.Agents) === "Metric" &&
-            cleanCell(data.rows[index + 1]?.Item) === "Count"
-        );
-        return footer < 0 ? data : { ...data, rows: data.rows.slice(0, footer) };
-    }, [workbook, sheetName]);
+    const rawRows = useMemo(() => sheets.filter((sheet) => selected.includes(sheet.name))
+        .flatMap((sheet) => sheet.rows), [sheets, selected]);
 
     const reset = () => {
         setStep(0);
-        setWorkbook(null);
+        setSheets([]);
         setFileName("");
-        setSheetName("");
+        setSelected([]);
+        setEdit(null);
+        setReportPage(1);
+        setIssuesOnly(false);
         setAnalysis(null);
         setAnalyzing(false);
         setImporting(false);
@@ -118,11 +118,17 @@ export default function SmartImportModal({
 
     const handleFile = async (file) => {
         if (!file) return;
-        const wb = await readWorkbook(file);
-        setWorkbook(wb);
-        setFileName(file.name);
-        setSheetName(wb.sheetNames.find((name) => name.toLowerCase() !== "summary") ?? wb.sheetNames[0]);
-        setStep(1);
+        try {
+            const data = inventorySheets(await readWorkbook(file));
+            if (!data.length) throw new Error("No inventory worksheets found. Choose a file with asset rows.");
+            setSheets(data);
+            setFileName(file.name);
+            setSelected([data[0].name]);
+            setStep(1);
+        } catch (error) {
+            setSummary({ ok: false, message: error.message || "Could not read the workbook." });
+            setStep(3);
+        }
     };
 
     // Send raw rows to the analyze endpoint.
@@ -132,18 +138,14 @@ export default function SmartImportModal({
             return;
         }
         setAnalyzing(true);
+        setProgress("Starting analysis…");
         try {
-            const rawRows = sheetData.rows.map((raw) => {
-                const row = {};
-                Object.entries(raw).forEach(([header, value]) => {
-                    if (header === "sourceRow") return;
-                    row[cleanCell(header).toLowerCase().replace(/\s+/g, "_")] = cleanCell(value);
-                });
-                row.sourceRow = raw.sourceRow;
-                return row;
+            const result = await onAnalyze({
+                rows: rawRows,
+                onProgress: (done, name) => setProgress(`${name} · ${done} of ${rawRows.length} analyzed`),
             });
-            const result = await onAnalyze(rawRows);
             setPreviewPages({});
+            setIssuesOnly(false);
             setAnalysis(result);
             setStep(2);
         } catch (error) {
@@ -154,17 +156,46 @@ export default function SmartImportModal({
         }
     };
 
+    const updateRow = (index, changes) => {
+        const originalRows = [...analysis.originalRows];
+        originalRows[index] = changes.raw ? changes : { ...originalRows[index], ...changes };
+        setAnalysis({ ...analysis, originalRows, rows: reconcileImportRows(originalRows) });
+    };
+
+    const recheck = async () => {
+        setAnalyzing(true);
+        try {
+            const { index, unit, asset_tag, serial_number } = edit;
+            const previous = analysis.originalRows[index].payload;
+            if ((previous?.asset_tag && /^(none|n\/a)?$/i.test(asset_tag.trim()))
+                || (previous?.serial_number && /^(none|n\/a)?$/i.test(serial_number.trim()))) {
+                setEdit({ ...edit, error: "Correct an existing identifier rather than removing it. Exclude the row if unsure." });
+                return;
+            }
+            const raw = { ...rawRows[index], unit, asset_tag, serial_number };
+            const result = await onAnalyze({ rows: [raw] });
+            updateRow(index, { ...result.originalRows[0], raw });
+            setPreviewPages({});
+            setEdit(null);
+        } catch (error) {
+            setEdit({ ...edit, error: error.message || "Could not recheck this row." });
+        } finally {
+            setAnalyzing(false);
+        }
+    };
+
     // Group analyzed rows by module for the preview.
     const grouped = useMemo(() => {
         if (!analysis) return {};
         const map = {};
         analysis.rows.forEach((row, index) => {
+            if (issuesOnly && row.status === "ready") return;
             const key = row.module ?? "unknown";
             if (!map[key]) map[key] = [];
             map[key].push({ ...row, index });
         });
         return map;
-    }, [analysis]);
+    }, [analysis, issuesOnly]);
 
     const { readyCount, warningCount, reviewCount, invalidCount, skippedCount } = useMemo(() => {
         const counts = { readyCount: 0, warningCount: 0, reviewCount: 0, invalidCount: 0, skippedCount: 0 };
@@ -226,7 +257,9 @@ export default function SmartImportModal({
                     reason: "The import service did not return a result for this row.",
                 };
             });
-            setSummary({ ok: true, modules: result, rows: report });
+            setSummary({ ok: true, modules: result, rows: report.map((row, i) => ({
+                ...row, worksheet: analysis.rows[i].worksheet,
+            })) });
             onDone?.(result);
         } catch (error) {
             if (error?.errors?.siteId) {
@@ -234,7 +267,7 @@ export default function SmartImportModal({
                 setSiteError(Array.isArray(messages) ? messages[0] : messages);
                 setStep(2);
             } else {
-                setSummary({ ok: false, message: error?.message || "Import failed." });
+                setSummary({ ok: false, message: `${error?.message || "Import failed."} Earlier batches may have saved. Check inventory before retrying, especially rows without identifiers.` });
             }
         } finally {
             setImporting(false);
@@ -329,22 +362,22 @@ export default function SmartImportModal({
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <p className="text-sm text-gray-600">
                                 <span className="font-medium text-gray-900">{fileName}</span>{" "}
-                                — {sheetData.rows.length} rows detected
+                                — {rawRows.length} rows selected
                             </p>
-                            <div className="w-full sm:w-64">
-                                <Select
-                                    keyboardNavigation
-                                    label="Worksheet"
-                                    name="import_sheet"
-                                    options={workbook.sheetNames.map((n) => ({
-                                        label: n,
-                                        value: n,
-                                    }))}
-                                    value={sheetName}
-                                    onChange={setSheetName}
-                                />
-                            </div>
+                            <Button variant="light" disabled={analyzing} onClick={() =>
+                                setSelected(selected.length === sheets.length ? [] : sheets.map((s) => s.name))}>
+                                {selected.length === sheets.length ? "Clear selection" : "Select all"}
+                            </Button>
                         </div>
+                        <div className="grid max-h-56 gap-3 overflow-auto sm:grid-cols-2 md:gap-4 lg:grid-cols-3">
+                            {sheets.map(({ name, rows }, i) => (
+                                <Checkbox key={name} name={`sheet-${i}`} label={`${name} (${rows.length})`}
+                                    checked={selected.includes(name)} disabled={analyzing}
+                                    onChange={(event) => setSelected(event.target.checked
+                                        ? [...selected, name] : selected.filter((n) => n !== name))} />
+                            ))}
+                        </div>
+                        {analyzing && <p role="status" className="text-sm text-purple-700">{progress}</p>}
 
                         <div className="rounded-xl border border-purple-100 bg-purple-50/60 p-4">
                             <p className="flex items-center gap-2 text-sm font-medium text-purple-800">
@@ -353,13 +386,13 @@ export default function SmartImportModal({
                             </p>
                             <p className="mt-1 text-xs text-purple-700">
                                 Each row is classified into Devices, Monitors, System Units, Parts &amp;
-                                Accessories, Other Assets, or Peripherals. Rows the rules can't classify
-                                are sent to AI for a suggestion, with warnings for data problems.
+                                Accessories, Other Assets, or Peripherals. Laptop and Cellphone go to Parts &amp; Accessories.
+                                When enabled, AI suggests categories for ambiguous rows. Review suggestions before importing.
                             </p>
                         </div>
 
                         <div className="flex justify-between border-t border-gray-100 pt-4">
-                            <Button variant="light" outlined onClick={() => setStep(0)}>
+                            <Button variant="light" outlined disabled={analyzing} onClick={() => setStep(0)}>
                                 <FiArrowLeft className="mr-1.5 h-4 w-4" />
                                 Back
                             </Button>
@@ -367,9 +400,9 @@ export default function SmartImportModal({
                                 variant="secondary"
                                 onClick={runAnalysis}
                                 loading={analyzing}
-                                disabled={analyzing || !siteId || siteLookup.loading || Boolean(siteLookup.error)}
+                                disabled={!rawRows.length || analyzing || !siteId || siteLookup.loading || Boolean(siteLookup.error)}
                             >
-                                Analyze {sheetData.rows.length} rows
+                                Analyze {rawRows.length} rows
                                 <FiArrowRight className="ml-1.5 h-4 w-4" />
                             </Button>
                         </div>
@@ -392,18 +425,45 @@ export default function SmartImportModal({
                             {skippedCount > 0 && <Badge label={`${skippedCount} skipped`} variant="warning" />}
                             <Badge label={`${reviewCount} review`} variant="warning" />
                             <Badge label={`${invalidCount} invalid`} variant="danger" />
-                            {analysis.ai_used && (
+                            {aiCount > 0 && (
                                 <Badge outlined label={`AI assisted (${aiCount})`} variant="purple" />
                             )}
+                            {!analysis.ai_enabled ? <Badge label="AI disabled · rules only" variant="secondary" />
+                                : analysis.rows.some((r) => r.ai_unavailable) && <Badge label="AI advice incomplete" variant="warning" />}
                         </div>
 
                         <p className="text-sm text-gray-600">
-                            Ready rows with warnings are included. Account-held and damaged assets cannot be issued.
-                            Import does not assign employees or create liability forms. Duplicate tags or serial numbers are skipped.
+                            All ready rows are included, even with warnings. An issuance hold blocks checkout, not registration.
+                            Import does not assign employees or create liability forms. The first eligible row wins.
+                            Exclude it to keep a later match, or correct verified values. Back discards preview edits.
                         </p>
+                        <Checkbox name="inventory-issues-only" label="Show only skipped, review and invalid rows"
+                            checked={issuesOnly} disabled={!!edit}
+                            onChange={(event) => {
+                                setIssuesOnly(event.target.checked);
+                                setPreviewPages({});
+                            }} />
+                        {issuesOnly && !Object.keys(grouped).length && (
+                            <p role="status" className="text-sm text-gray-600">No issues remaining. Clear the filter to view ready rows.</p>
+                        )}
+                        {edit && (
+                            <div className="space-y-3 rounded-xl bg-purple-50 p-3">
+                                <p className="text-sm">{edit.worksheet} · Row {edit.sourceRow} — verify identifiers against the asset.</p>
+                                <div className="grid gap-3 sm:grid-cols-3">
+                                    {["unit", "asset_tag", "serial_number"].map((field) => (
+                                        <Input key={field} name={`edit-${field}`} label={field.replace("_", " ")}
+                                            value={edit[field]} disabled={analyzing}
+                                            onChange={(event) => setEdit({ ...edit, [field]: event.target.value })} />
+                                    ))}
+                                </div>
+                                {edit.error && <p role="alert" className="text-sm text-red-700">{edit.error}</p>}
+                                <Button onClick={recheck} loading={analyzing}>Recheck row</Button>
+                                <Button variant="light" disabled={analyzing} onClick={() => setEdit(null)}>Cancel</Button>
+                            </div>
+                        )}
                         <div className="max-h-72 space-y-3 overflow-auto">
                             {Object.entries(grouped).map(([module, rows]) => {
-                                const page = previewPages[module] ?? 1;
+                                const page = Math.min(previewPages[module] ?? 1, Math.ceil(rows.length / PAGE_SIZE));
                                 return (
                                     <div
                                         key={module}
@@ -427,11 +487,12 @@ export default function SmartImportModal({
                                                 >
                                                     <div className="min-w-0 flex-1">
                                                         <span className="font-mono text-xs text-gray-900">
-                                                            {row.payload?.asset_tag || `Row ${row.sourceRow ?? row.index + 2}`}
+                                                            {row.worksheet} · Row {row.sourceRow} · {row.payload?.asset_tag || "No tag"} · {row.payload?.serial_number || "No serial"}
                                                         </span>
                                                         {row.payload && (
                                                             <span className="ml-2 text-xs text-gray-600">
-                                                                {row.payload.account || "No account"} · {row.held ? "Issuance on hold" : row.payload.availability || row.payload.status}
+                                                                {row.payload.device_type || row.payload.part_type || row.payload.peripheral_type || row.payload.name || row.payload.brand}
+                                                                {" · "}{row.payload.account || "No account"} · {row.held ? "Issuance on hold" : row.payload.availability || row.payload.status}
                                                             </span>
                                                         )}
                                                         {row.warnings?.length > 0 && (
@@ -440,11 +501,27 @@ export default function SmartImportModal({
                                                             </div>
                                                         )}
                                                     </div>
-                                                    <Badge
-                                                        outlined
-                                                        label={row.ai ? `${row.status} · AI` : row.status}
-                                                        variant={ROW_STATUS_VARIANTS[row.status] ?? "secondary"}
-                                                    />
+                                                    <div className="flex flex-col items-end gap-1">
+                                                        <Badge outlined
+                                                            label={row.confirm && row.ai && !row.confirmed && row.status === "review" ? "AI suggested" : row.status}
+                                                            variant={ROW_STATUS_VARIANTS[row.status] ?? "secondary"} />
+                                                        {row.confirm && analysis.originalRows[row.index].status === "ready" && (
+                                                            <Button disabled={!!edit} onClick={() => updateRow(row.index, { confirmed: !row.confirmed })}>
+                                                                {row.confirmed ? "Undo confirmation" : "Confirm category"}
+                                                            </Button>
+                                                        )}
+                                                        <Button variant="light" disabled={!!edit} onClick={() => {
+                                                            const raw = row.raw ?? rawRows[row.index];
+                                                            setEdit({ index: row.index, worksheet: row.worksheet, sourceRow: row.sourceRow,
+                                                                unit: raw.unit ?? raw.device_type ?? raw.item ?? raw.asset_type ?? raw.type ?? "",
+                                                                asset_tag: raw.asset_tag ?? "", serial_number: raw.serial_number ?? raw.sn ?? "" });
+                                                        }}>Correct</Button>
+                                                        {(row.status === "ready" || row.excluded) && (
+                                                            <Button variant="light" disabled={!!edit} onClick={() => updateRow(row.index, { excluded: !row.excluded })}>
+                                                                {row.excluded ? "Restore" : "Exclude"}
+                                                            </Button>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             ))}
                                             {rows.length > PAGE_SIZE && (
@@ -460,13 +537,13 @@ export default function SmartImportModal({
                         </div>
 
                         <div className="flex justify-between border-t border-gray-100 pt-4">
-                            <Button variant="light" outlined onClick={() => setStep(1)}>
+                            <Button variant="light" outlined disabled={!!edit} onClick={() => setStep(1)}>
                                 <FiArrowLeft className="mr-1.5 h-4 w-4" />
                                 Back
                             </Button>
                             <Button
                                 variant="success"
-                                disabled={readyCount === 0 || !siteId || siteLookup.loading || Boolean(siteLookup.error)}
+                                disabled={!!edit || readyCount === 0 || !siteId || siteLookup.loading || Boolean(siteLookup.error)}
                                 onClick={runImport}
                             >
                                 <FiCheckCircle className="mr-1.5 h-4 w-4" />
@@ -487,9 +564,7 @@ export default function SmartImportModal({
                                 <p className="mt-1 text-xs text-gray-500">
                                     Keep this window open.
                                 </p>
-                                <div className="mx-auto mt-4 max-w-sm">
-                                    <ProgressBar value={50} variant="success" />
-                                </div>
+                                <progress className="mt-4 w-full max-w-sm accent-purple-600" aria-label="Saving inventory" />
                             </div>
                         )}
 
@@ -535,13 +610,16 @@ export default function SmartImportModal({
                                                 )}
                                                 {skippedCount > 0 && <p className="text-sm text-amber-700">{skippedCount} duplicates skipped during preview.</p>}
                                                 <div className="mt-3 max-h-56 space-y-1 overflow-auto border-t border-green-200 pt-2">
-                                                    {(summary.rows ?? []).map((row, index) => (
+                                                    {summary.rows.slice((reportPage - 1) * PAGE_SIZE, reportPage * PAGE_SIZE).map((row, index) => (
                                                         <p key={`${row.sourceRow}-${index}`} className="text-xs text-green-800">
-                                                            Row {row.sourceRow} · {MODULE_LABELS[row.category] ?? row.category}:{" "}
+                                                            {row.worksheet} · Row {row.sourceRow} · {MODULE_LABELS[row.category] ?? row.category}:{" "}
                                                             <span className="font-medium">{row.result}</span>
                                                             {row.reason ? ` — ${row.reason}` : ""}
                                                         </p>
                                                     ))}
+                                                    {summary.rows.length > PAGE_SIZE && <Pagination
+                                                        data={{ current_page: reportPage, last_page: Math.ceil(summary.rows.length / PAGE_SIZE) }}
+                                                        onPageChange={setReportPage} />}
                                                 </div>
                                             </div>
                                         ) : (

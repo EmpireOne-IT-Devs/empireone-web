@@ -89,19 +89,18 @@ class AssetImportClassifier
             return true;
         }
 
-        $primaryUnit = $this->text($row['unit'] ?? $row['device_type'] ?? '');
-        if ($primaryUnit === '') {
-            foreach (['item', 'asset_type', 'type'] as $field) {
-                if ($this->text($row[$field] ?? '') !== '') {
-                    return true;
-                }
-            }
+        return $this->tagConflict($row, $module) !== null
+            || ($this->isStock($row['account'] ?? $row['remarks'] ?? null)
+                && in_array($this->statusKey($row['status'] ?? null), ['assigned', 'deployed'], true));
+    }
+
+    public function tagConflict(array $row, string $module): ?string
+    {
+        if ($module !== 'system_units' || ! preg_match('/(MONITOR|UPS)\d+$/i', $this->text($row['asset_tag'] ?? null), $match)) {
+            return null;
         }
 
-        [, $statusErrors] = $this->statusForModule($module, $row['status'] ?? null);
-
-        return ! empty($statusErrors)
-            || in_array($this->statusKey($row['status'] ?? null), ['assigned', 'available', 'stock', 'in stock'], true);
+        return strtoupper($match[1]) === 'UPS' ? 'UPS' : 'Monitor';
     }
 
     public function status(?string $value): string
@@ -200,6 +199,27 @@ class AssetImportClassifier
         return strtolower($this->text($account)) === 'stock';
     }
 
+    public function stockReference(mixed $account, mixed $status): bool
+    {
+        $key = $this->statusKey($status);
+
+        return $this->isStock($account)
+            || (blank($account) && in_array($key, ['stock', 'in stock'], true))
+            || ($key === 'available' && $this->statusKey($account) === 'available');
+    }
+
+    public function historicalAvailabilityHold(mixed $availability): bool
+    {
+        return in_array($this->statusKey($availability), ['assigned', 'deployed', 'unavailable'], true);
+    }
+
+    public function noteHold(array $source): bool
+    {
+        $notes = $this->text($source['notes'] ?? null).' '.$this->text($source['extra_notes'] ?? null);
+
+        return (bool) preg_match('/\b(damag\w*|defect\w*|broken|faulty|lost|missing|not returned|not working|for repair|released|re-?issued)\b/i', $notes);
+    }
+
     /**
      * Sheets write "None" or "N/A" where a value is missing; treat both as empty.
      */
@@ -262,18 +282,26 @@ class AssetImportClassifier
             'purchase_date' => $row['purchase_date'] ?? $row['date_purchased'] ?? null,
             'availability' => $row['availability'] ?? null,
         ];
+        foreach (['notes', 'extra_notes', 'worksheet'] as $field) {
+            if (filled($row[$field] ?? null)) {
+                $source[$field] = $row[$field];
+            }
+        }
+        if ($hint = $this->tagConflict($row, $module)) {
+            $statusWarnings[] = "Tag suggests {$hint}. Importing as System Unit unless corrected.";
+        }
         $hasAssignment = $this->text($row['issued_to'] ?? '') !== ''
             || $this->text($row['received_by'] ?? '') !== ''
-            || $this->text($row['assigned_to'] ?? '') !== ''
-            || $this->statusKey($row['availability'] ?? null) === 'assigned';
+            || $this->text($row['assigned_to'] ?? '') !== '';
         if ($hasAssignment) {
             $source['assignment_requested'] = true;
         }
         if (in_array($module, ['devices', 'monitors'], true)) {
             $availability = $hasAssignment ? 'Assigned' : (
-                (! $this->isStock($account) && ! ($account === null && in_array($this->statusKey($source['status']), ['stock', 'in stock'], true)))
+                ! $this->stockReference($account, $source['status'])
+                || $this->noteHold($source)
                 || in_array($status, ['Defective', 'Out of Service', 'For Repair', 'Assigned', 'Deployed'], true)
-                || $this->statusKey($row['availability'] ?? null) === 'unavailable'
+                || $this->historicalAvailabilityHold($source['availability'])
                     ? 'Unavailable' : 'Available'
             );
             if ($brand === '') {

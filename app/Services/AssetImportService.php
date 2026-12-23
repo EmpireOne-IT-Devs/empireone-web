@@ -140,10 +140,12 @@ class AssetImportService
             if ($values === []) {
                 continue;
             }
-            $existing = $modelClass::withTrashed()->whereIn($field, $values)->pluck($field)->map($key)->flip();
+            $existing = $modelClass::withTrashed()->whereIn($field, $values)
+                ->get([$field, 'deleted_at'])->keyBy(fn ($asset) => $key($asset->$field));
             foreach ($rows as $index => $row) {
                 if (filled($row[$field] ?? null) && $existing->has($key($row[$field]))) {
-                    $duplicates[$index] ??= $reason;
+                    $match = $existing->get($key($row[$field]));
+                    $duplicates[$index] ??= $reason.($match->trashed() ? ' in archived inventory.' : ' in registered inventory.');
                 }
             }
         }

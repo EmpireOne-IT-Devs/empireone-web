@@ -18,6 +18,9 @@ export async function readWorkbook(file) {
                     const row = {};
                     headers.forEach((header, i) => {
                         if (header) row[header] = cells[i];
+                        else if (i === 8 && normalizeHeader(headers[7]) === "notes" && cells[i]) {
+                            row.extra_notes = cells[i];
+                        }
                     });
                     return { ...row, sourceRow: index + 2 };
                 })
@@ -29,6 +32,27 @@ export async function readWorkbook(file) {
             return { headers: headers.filter(Boolean), rows };
         },
     };
+}
+
+export function inventorySheets(workbook) {
+    return workbook.sheetNames.filter((name) => cleanCell(name).toLowerCase() !== "summary").map((name) => {
+        const { rows } = workbook.getRows(name);
+        const normalized = [];
+        for (const [index, raw] of rows.entries()) {
+            const row = {};
+            for (const [header, cell] of Object.entries(raw)) {
+                if (header === "sourceRow") continue;
+                const key = cleanCell(header).toLowerCase().replace(/\s*\|\s*/g, " | ").replace(/\s+/g, "_");
+                const value = cleanCell(cell);
+                if (value) row[key] = value;
+            }
+            if (row.agents?.toLowerCase() === `${name} inventory summary`.toLowerCase()
+                && cleanCell(rows[index + 1]?.Agents).toLowerCase() === "metric"
+                && cleanCell(rows[index + 1]?.Item).toLowerCase() === "count") break;
+            if (Object.keys(row).length) normalized.push({ ...row, worksheet: name, sourceRow: raw.sourceRow });
+        }
+        return { name, rows: normalized };
+    }).filter(({ rows }) => rows.length);
 }
 
 // Normalizes a header for matching: lowercase, strip non-alphanumerics.

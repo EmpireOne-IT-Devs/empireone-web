@@ -129,11 +129,13 @@ class AssetImportController extends Controller
                         'warnings' => $warnings,
                         'payload' => $payload,
                         'ai' => true,
+                        'confirm' => true,
                     ];
                     continue;
                 }
 
                 if (!$suggestion) {
+                    $results[$index]['ai_unavailable'] = true;
                     if ($currentModule === null) {
                         $results[$index]['warnings'][] = 'AI could not classify this row';
                     }
@@ -174,6 +176,7 @@ class AssetImportController extends Controller
             'rows' => array_values($results),
             'grouped' => $grouped,
             'ai_used' => $aiUsed,
+            'ai_enabled' => $ai->enabled(),
         ]);
     }
 

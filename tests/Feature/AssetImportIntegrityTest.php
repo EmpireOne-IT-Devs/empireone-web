@@ -108,6 +108,39 @@ class AssetImportIntegrityTest extends TestCase
         $this->assertContains("Purchase date 'bad date' is not valid.", $errors);
     }
 
+    public function test_http_import_registers_historical_units_but_never_issues_them(): void
+    {
+        config(['services.ai.api_key' => null]);
+        $this->actingAs(new \App\Models\User(['role' => \App\Models\User::ROLE_ADMIN]), 'sanctum');
+        $site = $this->site();
+        $base = ['unit' => 'PC', 'status' => 'Good', 'remarks' => 'Operations', 'worksheet' => 'System Unit'];
+        $rows = [
+            [...$base, 'asset_tag' => 'PC01'],
+            [...$base, 'asset_tag' => 'PC02', 'availability' => 'Assigned'],
+            [...$base, 'asset_tag' => 'SCADMINUPS004', 'status' => 'Assigned'],
+            [...$base, 'asset_tag' => 'PC04', 'remarks' => 'Stock', 'availability' => 'Assigned'],
+            [...$base, 'asset_tag' => 'PC05', 'remarks' => 'Stock', 'status' => 'Damage'],
+            [...$base, 'asset_tag' => 'PC06', 'remarks' => 'Stock'],
+            [...$base, 'asset_tag' => 'PC07', 'issued_to' => 'Employee'],
+        ];
+        $preview = $this->postJson('/api/asset_inventory/import/analyze', ['rows' => $rows])
+            ->assertOk()->json('rows');
+        $this->assertSame([...array_fill(0, 6, 'ready'), 'review'], array_column($preview, 'status'));
+        $this->assertSame([true, true, true, true, true, false, true], array_column($preview, 'held'));
+        $this->assertFalse($preview[2]['confirm'] ?? false);
+        $this->assertStringContainsString('Tag suggests UPS', implode(' ', $preview[2]['warnings']));
+
+        $this->postJson('/api/asset_inventory/import/commit', [
+            'siteId' => $site->id,
+            'modules' => ['system_units' => ['rows' => array_column($preview, 'payload')]],
+        ])->assertOk()->assertJsonPath('modules.system_units.imported', 6)
+            ->assertJsonPath('modules.system_units.rows.6.result', 'review');
+        $this->assertSame(5, AssetSystemUnit::where('import_hold', true)->count());
+        $this->assertDatabaseMissing('asset_system_units', ['asset_tag' => 'PC07']);
+        $this->assertDatabaseCount('asset_item_requests', 0);
+        $this->assertDatabaseCount('asset_liability_forms', 0);
+    }
+
     public function test_account_monitors_register_without_issuing_or_restocking_them(): void
     {
         $classifier = app(AssetImportClassifier::class);
@@ -146,6 +179,61 @@ class AssetImportIntegrityTest extends TestCase
         [$payload, $errors] = $classifier->normalize($classifier->route($row), $row);
         $this->assertSame([], $errors);
         $this->assertSame('A4Tech', $payload['brand']);
+    }
+
+    public function test_ai_batches_unique_hints_and_reuses_advice_without_exposing_identifiers(): void
+    {
+        config(['services.ai.api_key' => 'test', 'services.ai.base_url' => 'https://ai.example.test']);
+        Http::fake(function (HttpRequest $request) {
+            $sample = json_decode(explode("Rows:\n", $request['messages'][1]['content'])[1], true);
+            $this->assertLessThanOrEqual(40, count($sample));
+            $this->assertStringNotContainsString('PRIVATE', $request->body());
+            $answers = [];
+            foreach ($sample as $index => $hint) {
+                $this->assertTrue($hint['has_serial_number'] && $hint['in_stock']);
+                $this->assertSame("Example {$index}", $hint['brand']);
+                $answers[$index] = ['module' => 'monitors'];
+            }
+            $answers[999] = ['module' => 'devices'];
+
+            return Http::response(['choices' => [['message' => ['content' => json_encode($answers)]]]]);
+        });
+        $rows = [];
+        foreach (range(0, 40) as $i) {
+            $rows[] = ['model_|_brand' => "Example {$i}", 'remarks' => 'Stock', 'sn' => "PRIVATE-{$i}", 'notes' => 'PRIVATE'];
+        }
+        $rows[] = [...$rows[0], 'sn' => 'PRIVATE-OTHER'];
+        $result = app(AssetImportAiAdvisor::class)->advise($rows);
+        Http::assertSentCount(2);
+        $this->assertCount(42, $result);
+        $this->assertSame('monitors', $result[40]['module']);
+        $this->assertSame($result[0], $result[41]);
+        $this->assertArrayNotHasKey(999, $result);
+    }
+
+    public function test_ai_failure_does_not_discard_other_batches_or_accept_invalid_categories(): void
+    {
+        config(['services.ai.api_key' => 'test', 'services.ai.base_url' => 'https://ai.example.test']);
+        Http::fakeSequence()
+            ->pushStatus(503)
+            ->push(['choices' => [['message' => ['content' => '{"40":{"module":"other"},"41":{"module":"devices"}}']]]]);
+        $result = app(AssetImportAiAdvisor::class)->advise(array_map(fn ($i) => ['unit' => "Unit {$i}"], range(0, 42)));
+        $this->assertSame([41 => ['module' => 'devices', 'warning' => null]], $result);
+    }
+
+    public function test_available_reference_requires_matching_status_and_safe_notes(): void
+    {
+        $classifier = app(AssetImportClassifier::class);
+        $validator = app(\App\Services\AssetImportRowValidator::class);
+        $row = ['item' => 'Web Cam', 'status' => 'Available', 'account' => 'Available', 'worksheet' => 'Web Cam'];
+        foreach ([[], ['account' => 'Operations'], ['status' => 'Assigned'], ['extra_notes' => 'Returned damaged'], ['notes' => 'Defective microphone']] as $changes) {
+            [$payload] = $classifier->normalize('peripherals', [...$row, ...$changes]);
+            $checked = $validator->inspect(AssetPeripheral::class, $payload, 2);
+            $this->assertSame([], $checked['errors']);
+            $this->assertSame($changes !== [], $checked['hold']);
+            $this->assertSame('Web Cam', $checked['source']['worksheet']);
+        }
+        $this->assertSame('UPS', $classifier->tagConflict(['asset_tag' => 'SCADMINUPS004'], 'system_units'));
     }
 
     public function test_ai_advisor_sends_only_minimized_classification_data(): void
@@ -415,7 +503,9 @@ class AssetImportIntegrityTest extends TestCase
             'status' => 'Available', 'account' => 'N/A'];
         $service->import(AssetSystemUnit::class, [$row]);
         $unit = AssetSystemUnit::sole();
+        $this->assertSame(['Duplicate asset tag in registered inventory.'], $service->existingDuplicates(AssetSystemUnit::class, [$row]));
         $unit->delete();
+        $this->assertSame(['Duplicate asset tag in archived inventory.'], $service->existingDuplicates(AssetSystemUnit::class, [$row]));
         $result = $service->import(AssetSystemUnit::class, [
             [...$row, 'serial_number' => null], [...$row, 'asset_tag' => null],
         ]);
