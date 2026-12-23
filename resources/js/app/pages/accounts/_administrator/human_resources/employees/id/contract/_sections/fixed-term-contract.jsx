@@ -141,8 +141,8 @@ const FixedTermContractPDF = ({ data }) => {
         : "____________________";
     const signedYear = signedDate ? signedDate.format("YYYY") : "2026";
 
-    const startDate = data?.started_at ? moment(data.started_at).format('LL') : null;
-    const endDate = data?.end_at ? moment(data.end_at).format('LL') : null;
+    const startDate = data?.started_at ? moment(data.started_at) : null;
+    const endDate = data?.end_at ? moment(data.end_at) : null;
 
     const calculateDuration = (start, end) => {
         if (!start || !end || !start.isValid() || !end.isValid())
@@ -243,11 +243,11 @@ const FixedTermContractPDF = ({ data }) => {
                 <Text style={styles.text}>
                     The Employee shall be employed as{" "}
                     <Text style={styles.bold}>
-                        {data?.job_requisition?.title || ""}
+                        {data?.position || data?.job_requisition?.title || ""}
                     </Text>
                     , reporting to{" "}
                     <Text style={styles.bold}>
-                        {data?.reported_to || ""}
+                        {data?.reported_to || "[ Reporting To ]"}
                     </Text>
                     . The employee agrees to faithfully and diligently perform
                     the duties described in Annex A, and such other tasks may be
@@ -278,11 +278,15 @@ const FixedTermContractPDF = ({ data }) => {
                     a. The employment is for a fixed term of{" "}
                     <Text style={styles.bold}>{termDuration}</Text>, beginning{" "}
                     <Text style={styles.bold}>
-                        {startDate}
+                        {startDate && startDate.isValid()
+                            ? startDate.format("LL")
+                            : "________________"}
                     </Text>{" "}
                     and ending{" "}
                     <Text style={styles.bold}>
-                        {endDate}
+                        {endDate && endDate.isValid()
+                            ? endDate.format("LL")
+                            : "________________"}
                     </Text>
                     , unless earlier terminated in accordance with this Contract
                     or the Labor Code.
