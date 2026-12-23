@@ -5,7 +5,6 @@ import {
     Text,
     View,
     StyleSheet,
-    PDFViewer,
     Image,
 } from "@react-pdf/renderer";
 import { useDispatch, useSelector } from "react-redux";
@@ -58,7 +57,7 @@ const styles = StyleSheet.create({
     },
     fieldRow: {
         flexDirection: "row",
-        alignItems: "flex-end", // Aligns the text to the bottom of the line
+        alignItems: "flex-end",
         marginBottom: 10,
     },
     labelContrainer: {
@@ -66,7 +65,7 @@ const styles = StyleSheet.create({
         fontSize: 10,
     },
     underlineContainer: {
-        borderBottomWidth: 1, // Creates the physical line
+        borderBottomWidth: 1,
         borderBottomColor: "#000",
         width: "30%",
     },
@@ -74,14 +73,6 @@ const styles = StyleSheet.create({
         position: "absolute",
         bottom: -50,
         left: -10,
-        height: 120,
-        width: 150,
-        zIndex: 1,
-    },
-    signature_over_printed_name: {
-        position: "absolute",
-        bottom: -20,
-        left: 50,
         height: 120,
         width: 150,
         zIndex: 1,
@@ -107,15 +98,44 @@ const styles = StyleSheet.create({
         textAlign: "justify",
     },
     signatureContainer: {
-        marginTop: 30,
+        marginTop: 0,
+        width: 200,
     },
-    signature_over_printed_name_line: {
-        marginTop: 30,
+    signatureImage: {
+        width: 120,
+        height: 45,
+        objectFit: "contain",
+        marginBottom: -10,
+    },
+    managerTitleLine: {
         borderTopWidth: 1,
         borderTopColor: "#000",
-        width: 250,
-        paddingTop: 5,
+        paddingTop: 2,
+        marginTop: 2,
+    },
+    applicantSignatureBlock: {
+        marginTop: 25,
+        width: 260,
+        alignItems: "center",
+    },
+    signature_over_printed_name: {
+        width: 120,
+        height: 45,
+        objectFit: "contain",
+        marginBottom: -6,
+    },
+    printedName: {
         textAlign: "center",
+        fontSize: 10,
+        marginBottom: 2,
+    },
+    signatureLine: {
+        borderTopWidth: 1,
+        borderTopColor: "#000",
+        width: "100%",
+        paddingTop: 3,
+        textAlign: "center",
+        fontSize: 9,
     },
     centerTitle: {
         fontFamily: "Helvetica-Bold",
@@ -133,7 +153,6 @@ const ListItem = ({ children }) => (
 );
 
 const OfferLetterPDF = (data) => {
-    // Safely parse the medical benefits array before rendering
     const medicalBenefits = Array.isArray(data?.medical_benefits)
         ? data.medical_benefits
         : typeof data?.medical_benefits === "string"
@@ -296,7 +315,7 @@ const OfferLetterPDF = (data) => {
                     this Offer Letter
                 </ListItem>
 
-                <Text style={[styles.paragraph, { marginTop: 15 }]}>
+                <Text style={[styles.paragraph, { marginTop: 10 }]}>
                     Please report to any HR personnel for your orientation and
                     on-boarding procedures, submission of requirements and for
                     the formalization of Employment Contract once you qualify
@@ -317,29 +336,43 @@ const OfferLetterPDF = (data) => {
                 </Text>
 
                 <View style={styles.signatureContainer}>
-                    <Text>Very truly yours,</Text>
-                    <Text style={[styles.bold, { marginTop: 10 }]}>
-                        Anabelle Marie Ubaldo
+                    <Text style={{ marginBottom: 4 }}>Very truly yours,</Text>
+
+                    {data?.talent_acquisition_manager_signature && (
+                        <Image
+                            style={styles.signatureImage}
+                            src={data.talent_acquisition_manager_signature}
+                        />
+                    )}
+
+                    <Text style={styles.bold}>
+                        {data?.talent_acquisition_manager ||
+                            "Anabelle Marie Ubaldo"}
                     </Text>
-                    <Text>Talent Acquisition Manager</Text>
+                    <Text style={styles.managerTitleLine}>
+                        Talent Acquisition Manager
+                    </Text>
                 </View>
 
-                <View style={{ marginTop: 10 }}>
+                <View style={{ marginTop: 20 }}>
                     <Text style={styles.paragraph}>
                         I hereby accept the above offer on the terms and
                         conditions outlined.
                     </Text>
-                    <View style={styles.signature_over_printed_name_line}>
-                        {data?.talent_acquisition_manager_signature && (
+
+                    <View style={styles.applicantSignatureBlock}>
+                        {data?.applicant_signature && (
                             <Image
                                 style={styles.signature_over_printed_name}
-                                src={data?.talent_acquisition_manager_signature}
+                                src={data.applicant_signature}
                             />
                         )}
-                        <Text style={{ marginTop: -20 }}>
-                            {data?.talent_acquisition_manager} {data?.date}
+                        <Text style={styles.printedName}>
+                            {data?.applicant_name} — {data?.date}
                         </Text>
-                        <Text>Signature over Printed Name / Date</Text>
+                        <Text style={styles.signatureLine}>
+                            Signature over Printed Name / Date
+                        </Text>
                     </View>
                 </View>
             </Page>
@@ -352,14 +385,7 @@ const OfferLetterPDF = (data) => {
                 {data?.leave_notes && (
                     <View style={styles.row}>
                         <Text style={styles.label}>Annual Leave</Text>
-                        {/* <Text style={styles.value}>
-                        {data?.annual_leave} leave credits to be utilized as VL/SL/EL upon {data?.effective_period?.toLowerCase()}{"\n"}
-                        Max of {data?.annual_leave} un-used leaves credits are convertible to cash.
-                    </Text> */}
                         <Text style={styles.value}>{data?.leave_notes}</Text>
-                        {/* <ListItem>
-                       
-                    </ListItem> */}
                     </View>
                 )}
 
@@ -369,6 +395,7 @@ const OfferLetterPDF = (data) => {
                     </Text>
                     <Text style={styles.value}>&nbsp;&nbsp;as applicable</Text>
                 </View>
+
                 {hasMedicalBenefits && (
                     <>
                         <View style={styles.row}>
@@ -497,7 +524,6 @@ const OfferLetterPDF = (data) => {
                         terms and conditions outlined.
                     </Text>
                     <View style={{ marginTop: 10 }}>
-                        {/* Name Field */}
                         <View style={styles.fieldRow}>
                             <Text style={styles.labelContrainer}>Name:</Text>
                             <View style={styles.underlineContainer}>
@@ -507,7 +533,6 @@ const OfferLetterPDF = (data) => {
                             </View>
                         </View>
 
-                        {/* Signature Field */}
                         <View style={[styles.fieldRow]}>
                             <Text style={styles.labelContrainer}>
                                 Signature:
@@ -522,7 +547,6 @@ const OfferLetterPDF = (data) => {
                             </View>
                         </View>
 
-                        {/* Date Field */}
                         <View style={styles.fieldRow}>
                             <Text style={styles.labelContrainer}>Date:</Text>
                             <View style={styles.underlineContainer}>
@@ -576,7 +600,6 @@ const OfferLetterPDF = (data) => {
                 </Text>
 
                 <View style={{ marginTop: 10 }}>
-                    {/* Name Field */}
                     <View style={styles.fieldRow}>
                         <Text style={styles.labelContrainer}>Name:</Text>
                         <View style={styles.underlineContainer}>
@@ -586,7 +609,6 @@ const OfferLetterPDF = (data) => {
                         </View>
                     </View>
 
-                    {/* Signature Field */}
                     <View style={[styles.fieldRow]}>
                         <Text style={styles.labelContrainer}>Signature:</Text>
                         <View style={styles.underlineContainer}>
@@ -599,7 +621,6 @@ const OfferLetterPDF = (data) => {
                         </View>
                     </View>
 
-                    {/* Date Field */}
                     <View style={styles.fieldRow}>
                         <Text style={styles.labelContrainer}>Date:</Text>
                         <View style={styles.underlineContainer}>
@@ -614,11 +635,11 @@ const OfferLetterPDF = (data) => {
     );
 };
 
-// Example wrapper for preViewing
 const AgentOfferLetterPreview = ({ name, type, applicant_signature }) => {
     const { job_offer } = useSelector((store) => store.applicants);
     const { document } = useSelector((store) => store.app);
     const dispatch = useDispatch();
+
     useEffect(() => {
         dispatch(
             setDocument({
@@ -629,9 +650,7 @@ const AgentOfferLetterPreview = ({ name, type, applicant_signature }) => {
         );
     }, []);
 
-    // Clean data object. NO HTML TAGS here.
     const rawData = {
-        // date: moment().format("LL"),
         date: moment(job_offer?.created_at).format("LL") || {},
         room: job_offer?.room,
         medical_benefits: job_offer?.medical_benefits,
@@ -639,7 +658,7 @@ const AgentOfferLetterPreview = ({ name, type, applicant_signature }) => {
         dependent: job_offer?.dependent,
         annual_leave: job_offer?.annual_leave,
         benefit_limit: job_offer?.benefit_limit,
-        effective_period: job_offer?.effective_period, // Added to pass effective period down
+        effective_period: job_offer?.effective_period,
         date_of_joining: moment(job_offer?.start_date).format("LL"),
         designation:
             job_offer?.job_application?.job_posting?.job_requisition?.title ||
@@ -660,7 +679,6 @@ const AgentOfferLetterPreview = ({ name, type, applicant_signature }) => {
         talent_acquisition_manager_signature:
             job_offer?.manager?.account_employee?.signature,
     };
-    console.log("job_offer", job_offer);
 
     return <PDFLoader pdf={<OfferLetterPDF {...rawData} />} width="w-full" />;
 };
