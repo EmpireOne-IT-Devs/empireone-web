@@ -141,8 +141,8 @@ const FixedTermContractPDF = ({ data }) => {
         : "____________________";
     const signedYear = signedDate ? signedDate.format("YYYY") : "2026";
 
-    const startDate = data?.started_at ? moment(data.started_at) : null;
-    const endDate = data?.end_at ? moment(data.end_at) : null;
+    const startDate = data?.started_at ? moment(data.started_at).format('LL') : null;
+    const endDate = data?.end_at ? moment(data.end_at).format('LL') : null;
 
     const calculateDuration = (start, end) => {
         if (!start || !end || !start.isValid() || !end.isValid())
@@ -278,15 +278,11 @@ const FixedTermContractPDF = ({ data }) => {
                     a. The employment is for a fixed term of{" "}
                     <Text style={styles.bold}>{termDuration}</Text>, beginning{" "}
                     <Text style={styles.bold}>
-                        {startDate && startDate.isValid()
-                            ? startDate.format("LL")
-                            : "________________"}
+                        {startDate}
                     </Text>{" "}
                     and ending{" "}
                     <Text style={styles.bold}>
-                        {endDate && endDate.isValid()
-                            ? endDate.format("LL")
-                            : "________________"}
+                        {endDate}
                     </Text>
                     , unless earlier terminated in accordance with this Contract
                     or the Labor Code.
