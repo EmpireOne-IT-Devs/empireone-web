@@ -1,0 +1,1 @@
+import{g as s}from"./account-service-CWSigkHf.js";import{a as r,cs as a}from"./app-BNggTJeo.js";async function i(){return await r.get("/api/departments")}function m(){return async function(t,n){const e=await i();t(a.actions.setDepartments(e.data))}}function u(){return async function(t,n){const e=await s();t(a.actions.setTeams(e.data))}}export{m as a,u as g};

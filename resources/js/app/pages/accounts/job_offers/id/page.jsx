@@ -76,11 +76,26 @@ export default function Page({ auth }) {
         } else {
             return (
                 <>
-                    <AgentOfferLetterPreview
-                        name="Agent Offer"
-                        type="offer"
-                        applicant_signature={user?.account_employee?.signature}
-                    />
+                    {job_offer?.job_application?.job_posting?.job_requisition
+                        ?.employment_type == "Fixed Term/Project-Based" && (
+                        <FixedTermJobOffer
+                            name="Agent Offer"
+                            type="offer"
+                            applicant_signature={
+                                user?.account_employee?.signature
+                            }
+                        />
+                    )}
+                    {job_offer?.job_application?.job_posting?.job_requisition
+                        ?.employment_type != "Fixed Term/Project-Based" && (
+                        <AgentOfferLetterPreview
+                            name="Agent Offer"
+                            type="offer"
+                            applicant_signature={
+                                user?.account_employee?.signature
+                            }
+                        />
+                    )}
                     {job_offer?.status == "In Review" && (
                         <ApprovedJOSection props_data={job_offer} />
                     )}
