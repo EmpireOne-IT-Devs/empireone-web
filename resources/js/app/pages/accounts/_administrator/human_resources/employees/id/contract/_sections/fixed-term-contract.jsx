@@ -243,11 +243,11 @@ const FixedTermContractPDF = ({ data }) => {
                 <Text style={styles.text}>
                     The Employee shall be employed as{" "}
                     <Text style={styles.bold}>
-                        {data?.position || data?.job_requisition?.title || ""}
+                        {data?.job_requisition?.title || ""}
                     </Text>
                     , reporting to{" "}
                     <Text style={styles.bold}>
-                        {data?.reported_to || "[ Reporting To ]"}
+                        {data?.reported_to || ""}
                     </Text>
                     . The employee agrees to faithfully and diligently perform
                     the duties described in Annex A, and such other tasks may be
