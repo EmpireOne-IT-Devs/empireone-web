@@ -114,7 +114,7 @@ const styles = StyleSheet.create({
         marginTop: 2,
     },
     applicantSignatureBlock: {
-        marginTop: 25,
+        marginTop: 5,
         width: 260,
         alignItems: "center",
     },
@@ -354,7 +354,7 @@ const OfferLetterPDF = (data) => {
                     </Text>
                 </View>
 
-                <View style={{ marginTop: 20 }}>
+                <View >
                     <Text style={styles.paragraph}>
                         I hereby accept the above offer on the terms and
                         conditions outlined.
@@ -368,7 +368,7 @@ const OfferLetterPDF = (data) => {
                             />
                         )}
                         <Text style={styles.printedName}>
-                            {data?.applicant_name} — {data?.date}
+                            {data?.applicant_name}
                         </Text>
                         <Text style={styles.signatureLine}>
                             Signature over Printed Name / Date
@@ -668,7 +668,7 @@ const AgentOfferLetterPreview = ({ name, type, applicant_signature }) => {
         applicant_address:
             `${job_offer?.user?.personal_information?.street || ""} ${job_offer?.user?.personal_information?.city || ""} ${job_offer?.user?.personal_information?.province || ""} ${job_offer?.user?.personal_information?.zip_code || ""}`.trim(),
         applicant_signature: applicant_signature,
-        place_of_posting: `${job_offer?.job_application?.job_posting?.job_requisition?.location?.name} City`,
+        place_of_posting: `${job_offer?.job_application?.job_posting?.job_requisition?.location?.name}`,
         annual_fixed_pay: peso_format(`${Number(job_offer?.salary) * 12}`),
         total_compensation: peso_format(
             `${Number(job_offer?.salary) * 12 + Number(job_offer?.salary)}`,
