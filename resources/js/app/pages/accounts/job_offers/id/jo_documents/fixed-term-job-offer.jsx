@@ -469,33 +469,40 @@ const FixedTermJobOfferPDF = (data) => {
                 <Text style={styles.paragraph}>
                     We look forward to having you on board with Team EmpireOne!
                 </Text>
-
                 <View style={styles.signatureContainer}>
                     <Text style={{ marginBottom: 10 }}>Very truly yours,</Text>
+
+                    {data?.talent_acquisition_manager_signature && (
+                        <Image
+                            src={data?.talent_acquisition_manager_signature}
+                            style={{
+                                width: 120,
+                                height: 45,
+                                objectFit: "contain",
+                                marginBottom: -8, // pulls the name slightly closer to the signature
+                            }}
+                        />
+                    )}
+
                     <Text style={styles.bold}>
                         {data?.talent_acquisition_manager ||
                             "Anabelle Marie Ubaldo"}
                     </Text>
                     <Text>Talent Acquisition Head</Text>
                 </View>
-
                 <View style={{ marginTop: 12 }}>
                     <Text style={styles.paragraph}>
                         I hereby accept the above offer on the terms and
                         conditions outlined.
                     </Text>
                     <View style={styles.signatureLineBlock}>
-                        {data?.talent_acquisition_manager_signature && (
+                        {data?.applicant_signature && (
                             <Image
                                 style={styles.signatureOverLine}
-                                src={data.talent_acquisition_manager_signature}
+                                src={data.applicant_signature}
                             />
                         )}
                         <View style={styles.signatureLine}>
-                            <Text style={{ fontSize: 9 }}>
-                                {data?.talent_acquisition_manager || ""}{" "}
-                                {data?.date || ""}
-                            </Text>
                             <Text style={{ fontSize: 9 }}>
                                 Signature over Printed Name / Date
                             </Text>
