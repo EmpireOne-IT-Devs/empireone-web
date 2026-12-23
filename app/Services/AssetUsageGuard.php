@@ -6,6 +6,7 @@ use App\Models\AssetInventory\AssetItemRequest;
 use App\Models\AssetInventory\AssetLiabilityFormAsset;
 use App\Models\AssetInventory\AssetLiabilityForm;
 use App\Models\AssetInventory\AssetReturn;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -89,6 +90,9 @@ class AssetUsageGuard
             }
 
             $ids = $group->map(fn (Model $asset) => $asset->getKey())->unique()->values();
+            $heldImports = $group->filter(fn (Model $asset) => $asset->getAttribute('import_hold'));
+            $availableImports = $heldImports->isEmpty() ? [] : self::availableImports($heldImports->first()->newQuery(), $category)
+                ->whereKey($heldImports->pluck('id'))->pluck('id')->flip()->all();
             $returnStatuses = collect();
             if ((new AssetReturn)->getConnection()->getSchemaBuilder()->hasTable('asset_returns')
                 && AssetLiabilityFormAsset::tableExists()) {
@@ -136,7 +140,8 @@ class AssetUsageGuard
                 $assigned = $held || $assignmentMarker;
                 $legacyAssigned = $category === 'system_units'
                     && $asset->getAttribute('status') === 'Assigned' && ! $held;
-                $nonIssuable = $forDisposal || self::hasNonIssuableStatus($asset);
+                $nonIssuable = $forDisposal || in_array($asset->status, self::NON_ISSUABLE_STATUSES, true)
+                    || ($asset->getAttribute('import_hold') && ! isset($availableImports[$asset->getKey()]));
                 $state = [
                     'pending_inspection' => $pendingInspection,
                     'for_disposal' => $forDisposal,
@@ -151,6 +156,7 @@ class AssetUsageGuard
                     && in_array($reservation->id, $awaitingAcknowledgmentIds, true);
 
                 $result[$this->assetKey($asset)] = [
+                    'requestStatus' => $this->requestStatus($asset, $category, $state, $reservation !== null),
                     'lockedFields' => array_keys($this->protectedFields($asset, $state)),
                     'message' => $pendingInspection
                         ? 'This asset is awaiting return inspection.'
@@ -168,6 +174,27 @@ class AssetUsageGuard
         }
 
         return $result;
+    }
+
+    private function requestStatus(Model $asset, string $category, array $state, bool $reserved): string
+    {
+        // A liability for one unit of bulk stock does not consume the remaining units.
+        $stock = in_array($category, ['parts', 'peripherals'], true);
+        $remainingStock = $stock && $asset->quantity > 0 && ! $asset->imported_at;
+
+        return match (true) {
+            $state['pending_inspection'] && ! $remainingStock => 'Pending inspection',
+            $state['for_disposal'] && ! $remainingStock => 'For disposal',
+            in_array($asset->status, self::NON_ISSUABLE_STATUSES, true) => $asset->status,
+            $state['assigned'] && ! $remainingStock => 'Already issued',
+            $reserved => 'Reserved',
+            $stock && $asset->quantity < 1 => 'Out of stock',
+            $state['non_issuable'] => 'On hold',
+            in_array($category, ['devices', 'monitors'], true) && $asset->availability !== 'Available' => 'Unavailable',
+            $category === 'other_assets' && $asset->status !== 'Available' => 'Unavailable',
+            ! isset(AssetItemRequest::ASSETS[$category]) => 'Paper form only',
+            default => 'Available',
+        };
     }
 
     private function reservation(Model $asset): ?AssetItemRequest
@@ -327,10 +354,76 @@ class AssetUsageGuard
             || filled($asset->getAttribute('issued_to'));
     }
 
+    /**
+     * Only an old account hold can lapse automatically. Unknown holds, damage,
+     * issuance notes and unresolved returns still require reconciliation.
+     */
+    private static function availableImports(Builder $query, string $category): Builder
+    {
+        $grammar = $query->getQuery()->getGrammar();
+        $sourceStatus = $grammar->wrap('import_source->status');
+        $sourceAccount = $grammar->wrap('import_source->account');
+        $sourceAvailability = $grammar->wrap('import_source->availability');
+        $query->where('import_hold', true)
+            ->where(fn (Builder $q) => $q->whereNull('account')->orWhereRaw("LOWER(TRIM(account)) IN ('', 'stock')")
+                ->orWhere(fn (Builder $available) => $available->whereRaw("LOWER(TRIM(account)) = 'available'")
+                    ->whereRaw("LOWER(TRIM($sourceStatus)) = 'available'")))
+            ->whereIn(DB::raw("LOWER(TRIM($sourceStatus))"), AssetImportClassifier::SERVICEABLE_STOCK_STATUSES)
+            ->whereNull('import_source->assignment_requested')
+            ->whereNull('import_source->notes')
+            ->whereNull('import_source->extra_notes')
+            ->where(fn (Builder $q) => $q->whereNull('import_source->availability')
+                ->orWhereRaw("LOWER(TRIM($sourceAvailability)) IN ('', 'available')")
+                // An imported account assignment is history once the current account is cleared.
+                ->orWhere(fn (Builder $previous) => $previous
+                    ->whereRaw("LOWER(TRIM($sourceAvailability)) = 'assigned'")
+                    ->whereNotNull('import_source->account')
+                    ->whereRaw("LOWER(TRIM($sourceAccount)) NOT IN ('', 'stock', 'available', 'n/a', 'none')")));
+
+        match ($category) {
+            'devices', 'monitors' => $query->where('availability', 'Available')
+                ->whereIn('status', ['Available', 'Working', 'New'])
+                ->where(fn (Builder $q) => $q->whereNull('issued_to')->orWhere('issued_to', ''))
+                ->where(fn (Builder $q) => $q->whereNull('received_by')->orWhere('received_by', '')),
+            'parts', 'peripherals' => $query->where('quantity', '>', 0)->whereIn('status', ['Working', 'New', 'Active']),
+            'other_assets' => $query->where('status', 'Available')
+                ->where(fn (Builder $q) => $q->whereNull('assigned_to')->orWhere('assigned_to', '')),
+            'system_units' => $query->where('status', 'Available'),
+        };
+
+        if (AssetLiabilityFormAsset::tableExists()) {
+            $links = AssetLiabilityFormAsset::query()->where('asset_category', $category)
+                ->whereColumn('asset_id', $query->getModel()->qualifyColumn('id'));
+            $query->whereNotExists((clone $links)->held()->selectRaw('1')->toBase());
+            if (AssetLiabilityFormAsset::returnLedgerReady()) {
+                $query->whereNotExists($links->whereHas('assetReturn', fn (Builder $returns) =>
+                    $returns->whereIn('status', [AssetReturn::PENDING_INSPECTION, AssetReturn::FOR_DISPOSAL])
+                )->selectRaw('1')->toBase());
+            }
+        }
+
+        return $query;
+    }
+
+    public static function applyIssuanceFilter(Builder $query, string $category): Builder
+    {
+        return $query->whereNotIn('status', self::NON_ISSUABLE_STATUSES)
+            ->where(fn (Builder $q) => $q->where('import_hold', false)
+                ->orWhere(fn (Builder $held) => self::availableImports($held, $category)));
+    }
+
     public static function hasNonIssuableStatus(Model $asset): bool
     {
-        return $asset->getAttribute('import_hold')
-            || in_array($asset->getAttribute('status'), self::NON_ISSUABLE_STATUSES, true);
+        if (in_array($asset->getAttribute('status'), self::NON_ISSUABLE_STATUSES, true)) {
+            return true;
+        }
+        if (! $asset->getAttribute('import_hold')) {
+            return false;
+        }
+        $category = AssetInventorySearch::categoryForModel($asset::class);
+
+        return ! $category || ! $asset->exists
+            || ! self::availableImports($asset->newQuery(), $category)->whereKey($asset->getKey())->exists();
     }
 
     private function rejectIssuanceEligibilityChanges(Model $asset, array $attributes): void

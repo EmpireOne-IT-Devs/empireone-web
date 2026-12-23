@@ -10,6 +10,8 @@ use Illuminate\Support\Carbon;
  */
 class AssetImportClassifier
 {
+    public const SERVICEABLE_STOCK_STATUSES = ['stock', 'in stock', 'available', 'good', 'working', 'active', 'new'];
+
     // Unit value → module key.
     const UNIT_ROUTES = [
         'pc' => 'system_units',
@@ -204,7 +206,7 @@ class AssetImportClassifier
         $key = $this->statusKey($status);
 
         return $this->isStock($account)
-            || (blank($account) && in_array($key, ['stock', 'in stock'], true))
+            || (blank($account) && in_array($key, self::SERVICEABLE_STOCK_STATUSES, true))
             || ($key === 'available' && $this->statusKey($account) === 'available');
     }
 

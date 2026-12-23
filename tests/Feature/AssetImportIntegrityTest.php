@@ -496,6 +496,34 @@ class AssetImportIntegrityTest extends TestCase
         $this->assertDatabaseCount('asset_item_requests', 0);
     }
 
+    public function test_cleared_account_holds_follow_current_availability_across_all_categories(): void
+    {
+        $classifier = app(AssetImportClassifier::class);
+        $service = app(AssetImportService::class);
+        foreach (['Tablet', 'PC', 'Monitor', 'UPS', 'Laptop', 'Headset'] as $unit) {
+            $module = $classifier->route(['unit' => $unit]);
+            $model = \App\Services\AssetInventorySearch::modelForCategory($module);
+            $row = ['unit' => $unit, 'status' => 'Good', 'model' => 'Example', 'remarks' => 'Admin', 'availability' => 'Assigned'];
+            [$payload] = $classifier->normalize($module, $row);
+            $this->assertSame(1, $service->import($model, [$payload])['imported']);
+            $asset = $model::sole();
+            $this->assertTrue(AssetUsageGuard::hasNonIssuableStatus($asset));
+            $asset->update(['account' => null]);
+            if (in_array($module, ['devices', 'monitors'], true)) {
+                $this->assertTrue(AssetUsageGuard::hasNonIssuableStatus($asset));
+                $asset->update(['availability' => 'Available']);
+            }
+            $this->assertFalse(AssetUsageGuard::hasNonIssuableStatus($asset), $module);
+            $this->assertNull(app(AssetUsageGuard::class)->protectionState($asset)['message']);
+            if (isset(AssetItemRequest::ASSETS[$module])) {
+                $this->assertTrue(AssetItemRequest::availableAssets($module)->whereKey($asset->id)->exists());
+            }
+            $this->assertSame('Admin', json_decode($asset->fresh()->import_source, true)['account']);
+            [$unassigned] = $classifier->normalize($module, [...$row, 'remarks' => '', 'availability' => null]);
+            $this->assertFalse(app(\App\Services\AssetImportRowValidator::class)->inspect($model, $unassigned, 2)['hold']);
+        }
+    }
+
     public function test_import_never_reuses_identifiers_from_deleted_inventory(): void
     {
         $service = app(AssetImportService::class);

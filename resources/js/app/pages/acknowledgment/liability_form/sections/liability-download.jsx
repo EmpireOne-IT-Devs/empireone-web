@@ -36,7 +36,7 @@ export function LiabilityDownload({ form }) {
 
     return (
         <div>
-            <Button type="button" variant="secondary" outlined loading={loading} onClick={download}>
+            <Button type="button" variant="secondary" outlined loading={loading} onClick={download} >
                 <Download size={16} aria-hidden="true" />
                 {form.source === "paper" ? "Download transcription PDF" : "Download PDF"}
             </Button>

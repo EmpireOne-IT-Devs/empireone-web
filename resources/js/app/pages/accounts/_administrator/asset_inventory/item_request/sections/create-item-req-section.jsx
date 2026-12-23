@@ -8,6 +8,8 @@ import Input from "@/app/_components/input";
 import Select from "@/app/_components/select";
 import TextArea from "@/app/_components/textarea";
 import Button from "@/app/_components/button";
+import Badge from "@/app/_components/badge";
+import { INVENTORY_CATEGORIES } from "../../devices/sections/device-helpers";
 import { search_asset_item_request_lookups_thunk } from "@/app/redux/asset-item-request-thunk";
 import { APPROVAL_STEPS, ASSET_TYPES, PRIORITIES, REQUEST_TYPES, toOptions } from "./item-request-helpers";
 
@@ -49,7 +51,20 @@ function useLookupSearch(isOpen, query, key, dispatch) {
 
 function LookupField({ name, label, hint, query, setQuery, selected, onSelect, options, loading, error, fieldError, onRetry }) {
     const [isOpen, setIsOpen] = useState(false);
+    const [blocked, setBlocked] = useState(null);
+    const isAsset = name === "assetUuid";
     const containerRef = useRef(null);
+    const warningRef = useRef(null);
+
+    useEffect(() => {
+        if (blocked) warningRef.current?.querySelector("button")?.focus();
+    }, [blocked]);
+
+    const dismissWarning = () => {
+        setBlocked(null);
+        containerRef.current?.querySelector("input")?.focus();
+        setIsOpen(true);
+    };
 
     useEffect(() => {
         const closeOnOutsideClick = (event) => {
@@ -71,7 +86,10 @@ function LookupField({ name, label, hint, query, setQuery, selected, onSelect, o
                 aria-expanded={isOpen}
                 aria-controls={isOpen && !selected && !loading && !error && options.length ? `${name}-options` : undefined}
                 aria-invalid={Boolean(fieldError)}
-                onFocus={() => setIsOpen(true)}
+                onFocus={() => {
+                    setBlocked(null);
+                    setIsOpen(true);
+                }}
                 onKeyDown={(event) => {
                     if (event.key === "Escape" && isOpen) {
                         event.stopPropagation();
@@ -88,6 +106,7 @@ function LookupField({ name, label, hint, query, setQuery, selected, onSelect, o
                     }, 0);
                 }}
                 onChange={(event) => {
+                    setBlocked(null);
                     if (selected) onSelect(null);
                     setQuery(event.target.value);
                     setIsOpen(true);
@@ -95,6 +114,22 @@ function LookupField({ name, label, hint, query, setQuery, selected, onSelect, o
                 error={fieldError}
             />
             {hint && <p className="mt-1 text-xs text-gray-500">{hint}</p>}
+            {blocked && (
+                <div role="alert" ref={warningRef}
+                    onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                            event.stopPropagation();
+                            dismissWarning();
+                        }
+                    }}
+                    className="mt-2 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                    <p className="font-medium">{blocked.label} · {blocked.status}</p>
+                    <p>{blocked.reason}</p>
+                    <Button type="button" variant="secondary" size="sm" onClick={dismissWarning}>
+                        OK
+                    </Button>
+                </div>
+            )}
             {isOpen && !selected && (
                 <div className="mt-1 w-full overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
                     {loading ? (
@@ -127,18 +162,31 @@ function LookupField({ name, label, hint, query, setQuery, selected, onSelect, o
                                             }
                                         }}
                                         onClick={() => {
-                                            onSelect(option);
                                             setIsOpen(false);
+                                            if (isAsset && !option.requestable) {
+                                                setBlocked(option);
+                                                return;
+                                            }
+                                            onSelect(option);
                                         }}
                                     >
                                         {option.label}
+                                        {isAsset && (
+                                            <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-600">
+                                                {INVENTORY_CATEGORIES[option.type]}
+                                                {option.quantity != null && ` · Qty: ${option.quantity}`}
+                                                <Badge label={option.status} variant={option.requestable ? "success"
+                                                    : ["Reserved", "Pending inspection", "On hold"].includes(option.status)
+                                                        ? "warning" : "danger"} />
+                                            </span>
+                                        )}
                                     </button>
                                 </li>
                             ))}
                         </ul>
                     ) : (
                         <p className="px-4 py-3 text-sm text-gray-500">
-                            {query ? "No matching options found." : "Start typing to search."}
+                            {query ? (isAsset ? "No matching assets found." : "No matching options found.") : "Start typing to search."}
                         </p>
                     )}
                 </div>
@@ -253,6 +301,7 @@ export default function CreateItemReqSection({ isOpen, onClose, onSubmit, submit
         <Modal
             isOpen={isOpen}
             onClose={handleClose}
+            trapFocus
             width="max-w-2xl"
             title="Create Item Request"
         >

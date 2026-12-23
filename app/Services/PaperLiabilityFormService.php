@@ -129,9 +129,18 @@ class PaperLiabilityFormService
 
     private function issue(Model $asset, string $category, User $employee, string $field): void
     {
-        $label = $asset->asset_tag ?: 'This asset';
+        $label = $asset->asset_tag ?: ($asset->serial_number ?: 'This asset');
         if (AssetUsageGuard::hasNonIssuableStatus($asset)) {
-            throw ValidationException::withMessages([$field => "{$label} is not eligible for issuance."]);
+            $account = strtolower(trim((string) $asset->account));
+            $reason = match (true) {
+                in_array($asset->status, AssetUsageGuard::NON_ISSUABLE_STATUSES, true) => "its status is {$asset->status}",
+                ! in_array($account, ['', 'stock', 'available'], true) => "the current inventory account is {$asset->account}. Verify the account return before issuing",
+                in_array($category, self::STOCK, true) && $asset->quantity < 1 => 'there is no stock available',
+                in_array($asset->status, ['Assigned', 'Deployed'], true) || $asset->availability === 'Assigned' => 'it is currently assigned',
+                $asset->availability === 'Unavailable' => 'its current availability is Unavailable',
+                default => 'the import hold has not cleared. Check the assignment, return status and historical notes',
+            };
+            throw ValidationException::withMessages([$field => "{$label} cannot be issued: {$reason}."]);
         }
         $reservation = isset(AssetItemRequest::ASSETS[$category])
             ? AssetItemRequest::where('asset_type', $category)->where('asset_id', $asset->getKey())

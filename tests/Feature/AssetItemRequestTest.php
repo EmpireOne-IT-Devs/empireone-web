@@ -597,19 +597,51 @@ class AssetItemRequestTest extends TestCase
         $this->postJson(self::API.'/'.$uuid.'/approve', ['step' => 'department_head'])->assertOk();
     }
 
-    public function test_reservation_releases_on_rejection_and_lookups_exclude_unavailable_rows(): void
+    public function test_asset_lookup_explains_restrictions_without_allowing_requests_for_blocked_items(): void
+    {
+        $employee = $this->employee();
+        $this->actingAs($this->user('reviewer'), 'sanctum');
+        $unit = AssetSystemUnit::create(['name' => 'Boston', 'system_type' => 'Desktop', 'status' => 'Available']);
+        $unit->forceFill(['import_hold' => true, 'account' => 'Operations'])->save();
+        $part = AssetPart::create(['name' => 'Adapter', 'part_type' => 'Cable', 'brand' => 'Boston',
+            'status' => 'Defective', 'quantity' => 1]);
+        $this->getJson(self::API.'/lookups?assetSearch=bOsTo')->assertOk()
+            ->assertJsonCount(2, 'data.assets')
+            ->assertJsonFragment(['uuid' => $unit->uuid, 'status' => 'On hold', 'requestable' => false])
+            ->assertJsonFragment(['uuid' => $part->uuid, 'status' => 'Defective', 'requestable' => false]);
+        $this->getJson(self::API.'/lookups?assetSearch=Cable')->assertOk()->assertJsonPath('data.assets.0.uuid', $part->uuid);
+        $this->postJson(self::API, [...$this->values($employee, $this->asset()), 'assetType' => 'parts', 'assetUuid' => $part->uuid])
+            ->assertUnprocessable()->assertJsonValidationErrors('assetUuid');
+        $unit->forceFill(['import_hold' => false, 'account' => null])->save();
+        $this->getJson(self::API.'/lookups?assetSearch=Boston')->assertOk()
+            ->assertJsonFragment(['status' => 'Paper form only', 'requestable' => false]);
+        $this->getJson(self::API.'/lookups?assetSearch=NoSuchInventory')->assertOk()->assertJsonCount(0, 'data.assets');
+        foreach (range(1, 20) as $index) {
+            $this->asset('MATCH-'.$index, 'Assigned');
+        }
+        $available = $this->asset('MATCH-Z');
+        $this->getJson(self::API.'/lookups?assetSearch=MATCH')->assertOk()
+            ->assertJsonCount(20, 'data.assets')->assertJsonPath('data.assets.0.uuid', $available->uuid)
+            ->assertJsonPath('data.assets.0.requestable', true);
+    }
+
+    public function test_reservation_releases_on_rejection_and_lookups_show_unavailable_rows(): void
     {
         $employee = $this->employee();
         $asset = $this->asset();
         $unavailable = $this->asset('LT-999', 'Assigned');
         $this->actingAs($this->user('reviewer'), 'sanctum');
         $this->getJson(self::API.'/lookups?assetSearch=LT&employeeSearch=EMP-100')->assertOk()
-            ->assertJsonCount(1, 'data.assets')->assertJsonPath('data.assets.0.uuid', $asset->uuid)
+            ->assertJsonCount(2, 'data.assets')->assertJsonPath('data.assets.0.uuid', $asset->uuid)
+            ->assertJsonPath('data.assets.0.requestable', true)
+            ->assertJsonPath('data.assets.1.status', 'Already issued')
+            ->assertJsonPath('data.assets.1.requestable', false)
             ->assertJsonPath('data.employees.0.id', $employee->id);
         $this->postJson(self::API, $this->values($employee, $unavailable))->assertUnprocessable()
             ->assertJsonValidationErrors('assetUuid');
         $uuid = $this->postJson(self::API, $this->values($employee, $asset))->assertCreated()->json('data.uuid');
-        $this->getJson(self::API.'/lookups?assetSearch=LT')->assertOk()->assertJsonCount(0, 'data.assets');
+        $this->getJson(self::API.'/lookups?assetSearch=LT')->assertOk()->assertJsonCount(2, 'data.assets')
+            ->assertJsonFragment(['uuid' => $asset->uuid, 'status' => 'Reserved', 'requestable' => false]);
         $this->postJson(self::API.'/'.$uuid.'/reject', ['step' => 'department_head'])->assertUnprocessable()
             ->assertJsonValidationErrors('remarks');
         $this->postJson(self::API.'/'.$uuid.'/reject', ['step' => 'department_head', 'remarks' => 'Not required.'])
@@ -1708,6 +1740,46 @@ class AssetItemRequestTest extends TestCase
 
         $this->assertDatabaseCount('asset_liability_forms', 0);
         $this->assertSame('Available', $asset->refresh()->availability);
+    }
+
+    public function test_available_imported_laptop_can_be_issued_once_after_account_is_cleared(): void
+    {
+        $employee = $this->employee();
+        DB::table('account_employees')->where('user_id', $employee->id)->update(['signature' => self::SIGNATURE]);
+        $profile = DB::table('account_employees')->where('user_id', $employee->id)->value('id');
+        $part = AssetPart::create(['asset_tag' => 'SCLAP01', 'part_type' => 'Laptop', 'name' => 'Laptop',
+            'quantity' => 1, 'status' => 'Working', 'account' => 'Admin']);
+        $source = json_encode(['status' => 'Good', 'account' => 'Admin', 'availability' => 'Assigned']);
+        $part->forceFill(['import_hold' => true, 'import_source' => $source])->save();
+        $this->actingAs($this->user('recorder'), 'sanctum');
+        $issue = fn () => $this->postJson(self::LIABILITY_API.'/paper', [
+            'employeeProfileId' => $profile, 'signedDate' => '2025-01-08',
+            'items' => [['assetCategory' => 'parts', 'assetUuid' => $part->uuid]],
+        ]);
+        $issue()->assertUnprocessable()->assertJsonValidationErrors('items.0.assetUuid');
+        $this->assertFalse(AssetItemRequest::availableAssets('parts')->whereKey($part->id)->exists());
+        $part->update(['account' => null]);
+        $this->assertTrue(AssetItemRequest::availableAssets('parts')->whereKey($part->id)->exists());
+        $issue()->assertCreated();
+        $this->assertSame(0, $part->refresh()->quantity);
+        $this->assertSame($source, $part->import_source);
+        $this->assertFalse(AssetItemRequest::availableAssets('parts')->whereKey($part->id)->exists());
+        $issue()->assertUnprocessable();
+        // A corrected stock count must not bypass the outstanding liability or return.
+        $part->update(['quantity' => 1]);
+        $issue()->assertUnprocessable();
+        $return = AssetReturn::create([
+            'uuid' => (string) \Illuminate\Support\Str::uuid(),
+            'asset_liability_form_asset_id' => AssetLiabilityFormAsset::sole()->id,
+            'reason' => 'Replacement', 'condition' => 'Good', 'recorded_by' => $employee->id,
+            'status' => AssetReturn::PENDING_INSPECTION,
+        ]);
+        foreach ([AssetReturn::PENDING_INSPECTION, AssetReturn::FOR_DISPOSAL] as $status) {
+            $return->update(['status' => $status]);
+            $issue()->assertUnprocessable();
+            $this->assertFalse(AssetItemRequest::availableAssets('parts')->whereKey($part->id)->exists());
+        }
+        $this->assertDatabaseCount('asset_liability_forms', 1);
     }
 
     public function test_paper_form_prevents_duplicate_issuance_and_rolls_back_every_asset(): void

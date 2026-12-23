@@ -48,7 +48,7 @@ class AssetItemRequestService
         return collect($ids)->map(fn (int $id) => $users->get($id))->filter()->values();
     }
 
-    public function __construct(private AssetLiabilityFormService $liabilityForms) {}
+    public function __construct(private AssetLiabilityFormService $liabilityForms, private AssetUsageGuard $guard) {}
 
     public function create(User $actor, array $values): AssetItemRequest
     {
@@ -62,6 +62,10 @@ class AssetItemRequestService
             if (! $asset || AssetItemRequest::where('asset_type', $type)->where('asset_id', $asset->getKey())
                 ->where('reservation_active', true)->lockForUpdate()->first(['id'])) {
                 throw ValidationException::withMessages(['assetUuid' => 'This asset is no longer available.']);
+            }
+            $status = $this->guard->protectionState($asset)['requestStatus'];
+            if ($status !== 'Available') {
+                throw ValidationException::withMessages(['assetUuid' => "This asset cannot be requested: {$status}."]);
             }
 
             $employee = $this->activeEmployees()->where('user_id', $values['assigneeId'])->with('user:id,name,email')->first();
@@ -159,29 +163,53 @@ class AssetItemRequestService
     public function lookups(string $assetSearch, string $employeeSearch): array
     {
         $assets = new Collection;
-        foreach (array_keys(AssetItemRequest::ASSETS) as $type) {
-            $query = AssetItemRequest::availableAssets($type);
-            $table = $query->getModel()->getTable();
-            $query->whereNotExists(AssetItemRequest::selectRaw('1')->where('asset_type', $type)
-                ->whereColumn('asset_id', $table.'.id')->where('reservation_active', true)->toBase());
-
+        foreach (AssetInventorySearch::SOURCES as $model => [$type, $kind, $columns]) {
+            $query = $model::query();
             if ($assetSearch !== '') {
-                $query->where(function (Builder $search) use ($type, $assetSearch) {
-                    $term = "%{$assetSearch}%";
-                    $columns = in_array($type, ['parts', 'other_assets'], true) ? ['name'] : ['brand', 'model'];
-                    $search->whereLike('asset_tag', $term)->orWhereLike('serial_number', $term);
-                    foreach ($columns as $column) {
-                        $search->orWhereLike($column, $term);
+                $query->where(function (Builder $search) use ($kind, $columns, $assetSearch) {
+                    $term = '%'.strtr($assetSearch, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+                    $fields = ['asset_tag', 'serial_number', $kind, ...array_intersect(['name', 'brand', 'model'], $columns)];
+                    foreach ($fields as $column) {
+                        $field = $search->getQuery()->getGrammar()->wrap($column);
+                        $search->orWhereRaw("LOWER({$field}) LIKE LOWER(?) ESCAPE '!'", [$term]);
                     }
                 });
             }
-            foreach ($query->orderBy('asset_tag')->limit(20)->get() as $asset) {
-                $assets->push([
-                    'uuid' => $asset->uuid, 'type' => $type,
-                    'label' => ($asset->asset_tag ?: $asset->serial_number ?: 'Untagged').' — '.$this->assetName($type, $asset),
-                ]);
+            // Rank before limiting so held imports cannot hide all available matches.
+            if (isset(AssetItemRequest::ASSETS[$type])) {
+                $table = $query->getModel()->getTable();
+                $eligible = AssetItemRequest::availableAssets($type)->select('id')
+                    ->whereNotExists(AssetItemRequest::selectRaw('1')->where('asset_type', $type)
+                        ->whereColumn('asset_id', $table.'.id')->where('reservation_active', true)->toBase())
+                    ->toBase();
+                $query->orderByRaw('CASE WHEN id IN ('.$eligible->toSql().') THEN 0 ELSE 1 END', $eligible->getBindings());
+            }
+            foreach ($query->orderBy('asset_tag')->orderBy('id')->limit(20)->get() as $asset) {
+                $assets->push($asset);
             }
         }
+        $this->guard->attachProtection($assets);
+        $options = $assets->map(function (Model $asset) {
+            $type = AssetInventorySearch::categoryForModel($asset::class);
+            $status = $asset->lifecycle_lock['requestStatus'];
+
+            return [
+                'uuid' => $asset->uuid, 'type' => $type,
+                'label' => ($asset->asset_tag ?: $asset->serial_number ?: 'Untagged').' — '.$this->assetName($type, $asset),
+                'status' => $status,
+                'quantity' => $asset->quantity,
+                'requestable' => $status === 'Available',
+                'reason' => match ($status) {
+                    'Available' => null,
+                    'Already issued' => 'This asset is already issued. It must be returned and inspected before it can be issued again.',
+                    'Pending inspection' => 'This asset was returned and is awaiting inspection.',
+                    'Reserved' => 'This asset is reserved for another item request.',
+                    'Paper form only' => 'System Units can only be issued through a paper liability form.',
+                    'On hold' => 'This asset is on hold. Verify its inventory account and import restrictions.',
+                    default => "This asset cannot be requested. Inventory status: {$status}.",
+                },
+            ];
+        });
 
         $employees = $this->activeEmployees()->with('user:id,name,email');
         if ($employeeSearch !== '') {
@@ -191,7 +219,7 @@ class AssetItemRequestService
         }
 
         return [
-            'assets' => $assets->sortBy('label')->take(20)->values(),
+            'assets' => $options->sortBy([['requestable', 'desc'], ['label', 'asc']])->take(20)->values(),
             'employees' => $employees->orderBy('employee_id')->orderBy('id')->limit(20)->get()
                 ->map(fn (AccountEmployee $employee) => [
                     'id' => $employee->user_id,
@@ -211,7 +239,7 @@ class AssetItemRequestService
     private function assetName(string $type, Model $asset): string
     {
         return match ($type) {
-            'parts', 'other_assets' => $asset->name,
+            'parts', 'other_assets', 'system_units' => $asset->name,
             'peripherals' => trim($asset->brand.' '.$asset->model) ?: $asset->peripheral_type,
             default => trim($asset->brand.' '.$asset->model),
         };

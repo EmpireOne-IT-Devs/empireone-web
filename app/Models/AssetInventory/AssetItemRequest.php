@@ -43,9 +43,7 @@ class AssetItemRequest extends Model
 
     public static function availableAssets(string $type): Builder
     {
-        $query = self::ASSETS[$type]::query()
-            ->where('import_hold', false)
-            ->whereNotIn('status', AssetUsageGuard::NON_ISSUABLE_STATUSES);
+        $query = AssetUsageGuard::applyIssuanceFilter(self::ASSETS[$type]::query(), $type);
 
         return match ($type) {
             'devices', 'monitors' => $query->where('availability', 'Available'),
