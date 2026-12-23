@@ -186,7 +186,8 @@ export default function SidebarSection() {
         },
         {
             name: "Employee Movements",
-            href: `/accounts/${account_role}/human_resources/employee_movements?location_id=${locationId}`,
+            href: `/accounts/${account_role}/human_resources/employee_movements?status=Regular`,
+            count: hrCount?.evaluation_count,
         },
         {
             name: "Separation",
@@ -235,7 +236,7 @@ export default function SidebarSection() {
         {
             name: "Evaluation",
             href: `/accounts/${account_role}/human_resources/evaluation?all=true`,
-            count:hrCount?.evaluation_count
+            count: hrCount?.evaluation_count,
         },
     ].map((child) => ({
         ...child,

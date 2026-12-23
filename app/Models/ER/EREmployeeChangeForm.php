@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\Account\AccountEmployee;
 use App\Models\Department;
 use App\Models\EcfTier;
+use App\Models\PM\PMEvaluation;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
@@ -67,6 +68,10 @@ class EREmployeeChangeForm extends Model
     public function employee(): HasOne
     {
         return $this->hasOne(AccountEmployee::class, 'employee_id', 'employee_id')->with(['personal_information', 'user']);
+    }
+    public function evaluation(): HasOne
+    {
+        return $this->hasOne(PMEvaluation::class, 'id', 'p_m_evaluation_id');
     }
     public function account_to(): HasOne
     {

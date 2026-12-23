@@ -23,7 +23,7 @@ export default function Page() {
             }
         }
         get_data();
-    }, []);
+    }, [window.location.search]);
 
     return (
         <Layout>

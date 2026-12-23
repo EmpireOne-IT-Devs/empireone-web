@@ -144,22 +144,30 @@ class EREmployeeChangeFormController extends Controller
             fclose($file);
         }, 200, $headers);
     }
-    public function index(Request $request)
+   public function index(Request $request)
     {
         $locationId = $request->query('location_id');
+        $status = $request->query('status');
+        $decision = $request->query('decision');
 
-        // 1. Initialize query with relationships
-        $query = EREmployeeChangeForm::with(['employee', 'account_to', 'department_to']);
-
-        // 2. Filter by location_id through the employee relationship if provided
-        if ($locationId) {
-            $query->whereHas('employee', function ($q) use ($locationId) {
-                $q->where('location_id', $locationId);
-            });
-        }
-
-        // 3. Paginate filtered or unfiltered results
-        $ecfs = $query->orderBy('id', 'desc')->paginate(10);
+        $ecfs = EREmployeeChangeForm::with(['employee', 'account_to', 'department_to', 'evaluation'])
+            ->when($locationId && $locationId !== 'null', function ($query) use ($locationId) {
+                $query->whereHas('employee', function ($q) use ($locationId) {
+                    $q->where('location_id', $locationId);
+                });
+            })
+            ->when($status === 'Regular', function ($query) use ($decision) {
+                $query->where('notes', 'like', '%Congratulations%')
+                    ->when($decision && $decision !== 'null', function ($query) use ($decision) {
+                        $query->whereHas('evaluation', function ($q) use ($decision) {
+                            $q->where('decision', $decision);
+                        });
+                    }, function ($query) {
+                        $query->has('evaluation');
+                    });
+            })
+            ->orderBy('id', 'desc')
+            ->paginate(10);
 
         return response()->json($ecfs);
     }
