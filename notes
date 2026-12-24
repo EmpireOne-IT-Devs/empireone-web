@@ -35,7 +35,10 @@ EOD
 
 
 
-
+ALTER TABLE `p_m_corrective_actions` ADD `location_id` INT NULL AFTER `user_id`; //done
+ALTER TABLE `p_m_evaluations` ADD `location_id` INT NULL AFTER `employee_id`;
+ALTER TABLE `p_m_pips` ADD `location_id` INT NULL AFTER `user_id`;
+ALTER TABLE `p_m_reaches` ADD `location_id` INT NULL AFTER `user_id`;
 
 
 

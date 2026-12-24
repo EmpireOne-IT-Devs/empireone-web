@@ -1,0 +1,1 @@
+import{j as r}from"./app-_KVMQENT.js";import{B as t}from"./button-Bca7FsUL.js";import{b as i}from"./index-7s6UeO2_.js";import"./index-BhMmBKjn.js";import"./index-6FIInoi0.js";import"./iconBase-2BW1fdbB.js";function p(){return r.jsx("div",{children:r.jsxs(t,{variant:"primary",children:[r.jsx(i,{size:18,className:"mr-2"}),"Create Floor Activity"]})})}export{p as default};

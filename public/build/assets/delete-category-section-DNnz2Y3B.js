@@ -1,0 +1,1 @@
+import{j as t}from"./app-_KVMQENT.js";import{q as r}from"./index-B5Ub9vxw.js";import"./iconBase-2BW1fdbB.js";function i(){return t.jsx("div",{children:t.jsx(r,{className:"text-2xl cursor-pointer text-red-600"})})}export{i as default};

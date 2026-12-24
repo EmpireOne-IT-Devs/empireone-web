@@ -239,7 +239,7 @@ export default function SidebarSection() {
         },
         {
             name: "Evaluation",
-            href: `/accounts/${account_role}/human_resources/evaluation?all=true`,
+            href: `/accounts/${account_role}/human_resources/evaluation?is_hr=true`,
             count: hrCount?.evaluation_count,
         },
     ].map((child) => ({

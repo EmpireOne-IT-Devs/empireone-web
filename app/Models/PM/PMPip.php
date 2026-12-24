@@ -16,6 +16,7 @@ class PMPip extends Model
         'user_id',
         'created_by',
         'employee_id',
+        'location_id',
         'first_name',
         'last_name',
         'position',

@@ -16,15 +16,23 @@ export default function HeaderSection() {
         (locations[0]?.id ? String(locations[0].id) : "");
 
     const handleLocationChange = (e) => {
-        const selectedLocationId = e.target.value;
-        const currentPathname =
-            typeof window !== "undefined" ? window.location.pathname : "";
+        if (typeof window === "undefined") return;
 
-        router.get(
-            currentPathname,
-            selectedLocationId ? { location_id: selectedLocationId } : {},
-            { preserveState: true, preserveScroll: true }
-        );
+        const selectedLocationId = e.target.value;
+        const params = new URLSearchParams(window.location.search);
+
+        if (selectedLocationId) {
+            params.set("location_id", selectedLocationId);
+        } else {
+            params.delete("location_id");
+        }
+
+        const queryString = params.toString();
+        const nextUrl = queryString
+            ? `${window.location.pathname}?${queryString}`
+            : window.location.pathname;
+
+        router.get(nextUrl, {}, { preserveState: true, preserveScroll: true });
     };
 
     return (
@@ -50,7 +58,7 @@ export default function HeaderSection() {
                     onChange={handleLocationChange}
                     className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 >
-                   <option value="null">All</option>
+                    <option value="null">All</option>
                     {locations.map((loc) => (
                         <option key={loc.id} value={String(loc.id)}>
                             {loc.name}

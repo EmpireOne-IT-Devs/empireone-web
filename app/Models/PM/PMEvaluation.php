@@ -14,6 +14,7 @@ class PMEvaluation extends Model
     protected $fillable = [
         'name',
         'employee_id',
+        'location_id',
         'evaluator_id',
         'position',
         'evaluation_type',

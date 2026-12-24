@@ -28,7 +28,7 @@ export default function Page() {
         return () => {
             isMounted = false;
         };
-    }, []);
+    }, [window.location.search]);
 
     return (
         <Layout>

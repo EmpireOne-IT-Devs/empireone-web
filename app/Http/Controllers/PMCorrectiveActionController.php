@@ -28,28 +28,46 @@ class PMCorrectiveActionController extends Controller
 
         // Group OR condition so it doesn't override status, leader, location, or search filters
         if ($request->boolean('is_hr')) {
-            $query->where(function ($sub) {
-                $sub->where('status', 'PENDING')
-                    ->where('is_hr_acknowledge', 0);
-            })->orWhere(function ($sub) {
-                $sub->where('is_supervisor_sanction_acknowledge', 1)
-                    ->where('is_hr_sanction_acknowledge', 0);
-            });
-        } else {
-
-            // If 'all' is not true, filter by the logged-in user
-            if (!$request->boolean('all') && $request->location_id != 'all') {
-                $query->where(function ($q) {
-                    $q->where('supervisor_user_id', Auth::id())
-                        ->orWhere('manager_user_id', Auth::id());
+            if ($request->location_id && is_numeric($request->location_id)) {
+                $query->where('location_id', $request->location_id);
+                $query->orWhereHas('employee', function ($q) use ($request) {
+                    $q->where('location_id', $request->location_id);
                 });
-            } else {
-                if ($request->location_id != 'all' && $request->location_id != 'all') {
-                    $query->whereHas('employee', function ($q) use ($request) {
-                        $q->where('location_id', $request->location_id);
-                    });
-                }
+            } else if ($request->location_id != 'null') {
+                $query->where(function ($sub) {
+                    $sub->where('status', 'PENDING')
+                        ->where('is_hr_acknowledge', 0);
+                })->orWhere(function ($sub) {
+                    $sub->where('is_supervisor_sanction_acknowledge', 1)
+                        ->where('is_hr_sanction_acknowledge', 0);
+                });
             }
+        } else {
+            // If 'all' is not true, filter by the logged-in user
+            // if ($request->all != 'true' || $request->location_id == 'null') {
+            //     $query->where(function ($q) {
+            //         $q->where('supervisor_user_id', Auth::id())
+            //             ->orWhere('manager_user_id', Auth::id());
+            //     });
+            // } else {
+            //     $query->whereHas('employee', function ($q) use ($request) {
+            //         $q->where('location_id', $request->location_id);
+            //     });
+            // }
+
+            $userId = Auth::id();
+            $onlyAssigned = $request->boolean('all');
+            if (!$onlyAssigned) {
+                $query->where(function ($q) use ($userId) {
+                    $q->where('supervisor_user_id', $userId)
+                        ->orWhere('manager_user_id', $userId);
+                });
+            }
+            // else if ($request->location_id && is_numeric($request->location_id)) {
+            //     $query->whereHas('employee', function ($q) use ($request) {
+            //         $q->where('location_id', $request->location_id);
+            //     });
+            // }
 
             if ($request->filled('status')) {
                 $query->where('status', trim($request->input('status')));
@@ -223,10 +241,13 @@ class PMCorrectiveActionController extends Controller
             'code_of_discipline_section'  => ['nullable'],
         ]);
 
+        $user = Auth::user()?->load(['account_employee']);
 
+        $location_id = $user?->account_employee?->location_id ?? null;
         // 2. Persist Corrective Action
         $correctiveAction = PMCorrectiveAction::create([
             ...$validated,
+            'location_id' => $location_id,
             'created_by' => Auth::id(),
             'hr_user_id'       => 58,
             'hr_id'            => '26011207',

@@ -8,7 +8,7 @@ export default function Page() {
     const dispatch = useDispatch();
     const [isLoading, setIsLoading] = useState(true);
     const { corrective_action } = useSelector((store) => store.human_resources);
-
+console.log('corrective_action',corrective_action)
     useEffect(() => {
         let isMounted = true;
 

@@ -16,6 +16,7 @@ class PMReach extends Model
         'user_id',
         'manager_user_id',
         'supervisor_user_id',
+        'location_id',
         'employee_id',
         'first_name',
         'last_name',

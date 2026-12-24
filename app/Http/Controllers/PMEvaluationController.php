@@ -317,9 +317,48 @@ HUMAN RESOURCES DEPARTMENT',
     {
         $query = PMEvaluation::query()->where('status', '<>', 'Pending');
 
+        // if ($request->boolean('is_hr')) {
+        //     if ($request->location_id && is_numeric($request->location_id)) {
+        //         $query->whereHas('employee', function ($q) use ($request) {
+        //             $q->where('location_id', $request->input('location_id'));
+        //         });
+        //     } else if ($request->location_id != 'null') {
+        //         $query->orderByRaw("
+        //             CASE
+        //                 WHEN LOWER(TRIM(evaluation_type)) = '5th month'
+        //                     AND (is_hr_approved IS NULL OR is_hr_approved = 0)
+        //                     AND is_supervisor_approved = 1
+        //                     AND is_manager_approved = 1 THEN 0
+        //                 WHEN LOWER(TRIM(evaluation_type)) = '5th month'
+        //                     AND (is_hr_approved IS NULL OR is_hr_approved = 0) THEN 1
+        //                 ELSE 2
+        //             END ASC
+        //         ")->latest();
+        //     }
+        // } else {
+
+        //     $userId = Auth::id();
+        //     $onlyAssigned = $request->boolean('all');
+        //     if (!$onlyAssigned) {
+        //         $query->where(function ($q) use ($userId) {
+        //             $q->where('supervisor_user_id', $userId)
+        //                 ->orWhere('manager_user_id', $userId)
+        //                 ->orWhere('hr_user_id', $userId);
+        //         });
+        //     }
+        // }
+
+
         if ($request->filled('supervisor_id')) {
             $query->where('supervisor_user_id', $request->input('supervisor_id'));
-        } elseif (!$request->boolean('all')) {
+        } elseif ($request->boolean('is_hr')) {
+            if ($request->filled('location_id')) {
+                $query->where('location_id', $request->input('location_id'));
+                $query->orWhereHas('employee', function ($q) use ($request) {
+                    $q->where('location_id', $request->input('location_id'));
+                });
+            }
+        } else {
             $userId = Auth::id();
             $query->where(function ($q) use ($userId) {
                 $q->where('supervisor_user_id', $userId)
@@ -332,25 +371,7 @@ HUMAN RESOURCES DEPARTMENT',
             $query->where('decision', $request->input('decision'));
         }
 
-        if ($request->filled('location_id')) {
-            $query->whereHas('employee', function ($q) use ($request) {
-                $q->where('location_id', $request->input('location_id'));
-            });
-        }
-
-        $query->orderByRaw("
-        CASE
-            WHEN LOWER(TRIM(evaluation_type)) = '5th month'
-                AND (is_hr_approved IS NULL OR is_hr_approved = 0)
-                AND is_supervisor_approved = 1
-                AND is_manager_approved = 1 THEN 0
-            WHEN LOWER(TRIM(evaluation_type)) = '5th month'
-                AND (is_hr_approved IS NULL OR is_hr_approved = 0) THEN 1
-            ELSE 2
-        END ASC
-    ")->latest();
-
-        $evaluations = $query->paginate();
+        $evaluations = $query->paginate(10);
 
         return response()->json($evaluations, 200);
     }
@@ -463,8 +484,11 @@ HUMAN RESOURCES DEPARTMENT',
         ]);
 
         $status = $validated['average_score'] >= 2.5 ? 'Passed' : 'Failed';
+        $user = Auth::user()?->load(['account_employee']);
 
+        $location_id = $user?->account_employee?->location_id ?? null;
         $data = [
+            'location_id' => $location_id,
             'evaluator_id'           => Auth::id(),
             'position'               => $validated['position'] ?? null,
             'scores'                 => $validated['scores'],

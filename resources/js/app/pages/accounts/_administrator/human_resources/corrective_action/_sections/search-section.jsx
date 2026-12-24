@@ -45,21 +45,11 @@ export default function SearchSection() {
         return () => clearTimeout(timer)
     }, [search, updateQueryParams])
 
-    const handleCheckboxChange = (e) => {
-        const checked = e.target.checked
-        setIsChecked(checked)
-        updateQueryParams('all', checked)
-    }
+
 
     return (
         <div className="w-full sm:w-1/2 md:w-1/4 flex flex-col sm:flex-row gap-3 items-start sm:items-center">
-            {/* <div className="shrink-0">
-                <Checkbox
-                    label="All"
-                    checked={isChecked}
-                    onChange={handleCheckboxChange}
-                />
-            </div> */}
+           
             <Input
                 label="Search..."
                 value={search}

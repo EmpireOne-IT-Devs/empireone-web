@@ -4,6 +4,7 @@ import PerformanceManagementLayout from "./../layout";
 import store from "@/app/store/store";
 import { get_performance_evaluation_thunk } from "@/app/redux/employee-relation-thunk";
 import TableSection from "./_sections/table-section";
+import SearchSection from "./_sections/search-section";
 
 export default function Page() {
     const [loading, setLoading] = useState(true);
@@ -27,11 +28,12 @@ export default function Page() {
         return () => {
             isMounted = false;
         };
-    }, []);
+    }, [window.location.search]);
 
     return (
         <PerformanceManagementLayout>
             {/* <PerformanceEvaluationForm /> */}
+            <SearchSection />
             <TableSection isloading={loading} />
         </PerformanceManagementLayout>
     );

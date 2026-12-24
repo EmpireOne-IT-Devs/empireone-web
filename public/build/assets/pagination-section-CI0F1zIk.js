@@ -1,0 +1,1 @@
+import{j as n}from"./app-_KVMQENT.js";import{P as o}from"./pagination-BDfxZo5W.js";import"./iconBase-2BW1fdbB.js";function s({data:t,onPageChange:i}){return!t?.last_page||t.last_page<1?null:n.jsx(o,{data:t,onPageChange:i})}export{s as default};

@@ -26,10 +26,17 @@ class PMPipController extends Controller
         $query->with(['employee', 'manager', 'supervisor']);
 
         if ($request->boolean('is_hr')) {
-            $query->where(function ($q) {
-                $q->where('is_supervisor_final_approved', 1)
-                    ->where('is_hr_final_approved', 0);
-            });
+            if ($request->location_id && is_numeric($request->location_id)) {
+                $query->where('location_id', $request->location_id);
+                $query->orWhereHas('employee', function ($q) use ($request) {
+                    $q->where('location_id', $request->location_id);
+                });
+            } else {
+                $query->where(function ($q) {
+                    $q->where('is_supervisor_final_approved', 1)
+                        ->where('is_hr_final_approved', 0);
+                });
+            }
         } else {
             if (!$request->boolean('all') && $request->location_id != 'all') {
                 $query->where(function ($q) {
@@ -37,20 +44,11 @@ class PMPipController extends Controller
                         ->orWhere('manager_user_id', Auth::id());
                 });
             }
-
-            if ($request->filled('status')) {
-                $query->where('status', $request->status);
-            }
-
-
-            if ($request->filled('location_id')  && $request->location_id != 'all') {
-                $query->whereHas('employee', function ($q) use ($request) {
-                    $q->where('location_id', $request->location_id);
-                });
-            }
         }
 
-
+        if ($request->filled('status')) {
+            $query->where('status', $request->status);
+        }
 
         // Filter by search term across first_name and last_name
         if ($request->filled('search')) {
@@ -114,9 +112,13 @@ class PMPipController extends Controller
             // Set default status
             $validatedData['status'] = 'Pending';
 
+            $user = Auth::user()?->load(['account_employee']);
+
+            $location_id = $user?->account_employee?->location_id ?? null;
             $pip = PmPip::create([
                 ...$validatedData,
                 'hr_user_id'       => 58,
+                'location_id' => $location_id,
                 'hr_id'            => '26011207',
                 'hr_first_name'    => 'Anthony',
                 'hr_last_name'     => 'Aragon',

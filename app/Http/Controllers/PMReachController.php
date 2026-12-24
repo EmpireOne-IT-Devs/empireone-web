@@ -139,7 +139,7 @@ class PMReachController extends Controller
     }
     public function get_reach_specific_leader(Request $request)
     {
-        $query = PMReach::query()->with(['account','employee']);
+        $query = PMReach::query()->with(['account', 'employee']);
 
         // If 'all' is not true AND no specific supervisor_id filter is selected, restrict to logged-in user
         if (!$request->boolean('all') && !$request->filled('supervisor_id')) {
@@ -187,9 +187,14 @@ class PMReachController extends Controller
 
         $validated['created_by'] = Auth::id();
 
+        $user = Auth::user()?->load(['account_employee']);
+        $location_id = $user?->account_employee?->location_id ?? null;
+
         $reach = PMReach::firstOrCreate(
             ['id' => $request->input('id')],
-            $validated
+            array_merge($validated, [
+                'location_id' => $location_id,
+            ])
         );
 
         // Eager load relations before sending the email to ensure all fields are accessible in the Blade view
