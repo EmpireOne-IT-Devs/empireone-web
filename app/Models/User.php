@@ -136,7 +136,7 @@ class User extends Authenticatable implements MustVerifyEmail
     }
     public function job_offer(): HasOne
     {
-        return $this->hasOne(JobOffer::class, 'user_id', 'id')->with(['allowances','job_application'])->orderBy('id', 'desc');
+        return $this->hasOne(JobOffer::class, 'user_id', 'id')->with(['allowances', 'job_application'])->orderBy('id', 'desc');
     }
     public function application(): HasOne
     {
@@ -162,6 +162,18 @@ class User extends Authenticatable implements MustVerifyEmail
                 //     ['screening_status', 'Hired'],
                 // ]);
             })
+            ->orderBy('id', 'desc')
             ->with(['job_posting']);
+    }
+    public function is_has_documents(): HasOne
+    {
+        return $this->hasOne(JobApplication::class, 'user_id', 'id')
+            ->whereIn('final_status', [
+                'Sent Documents',
+                'Sent Contract',
+                'Sent Job Offer',
+            ])
+            ->orderBy('id', 'desc')
+            ->with(['job_posting','job_offer']);
     }
 }

@@ -110,7 +110,7 @@ class AppController extends Controller
         $position = JobPosition::with(['job_requisition'])->get();
         $sites = Site::get();
         $accounts = Account::get();
-        $user = Auth::user()->load(['account_employee', 'is_passed', 'personal_information', 'documents', 'working_experience', 'skills', 'leader']);
+        $user = Auth::user()->load(['account_employee', 'is_passed','is_has_documents', 'personal_information', 'documents', 'working_experience', 'skills', 'leader']);
 
         $profilePic = $user->personal_information?->profile_picture;
         $userArray = $user->toArray();
