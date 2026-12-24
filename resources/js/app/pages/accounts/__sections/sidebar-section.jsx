@@ -72,6 +72,7 @@ export default function SidebarSection() {
             ? { "Talent Acquisition": true }
             : {}),
         ...(path === "human_resources" ? { "Human Resources": true } : {}),
+        ...(path === "asset_inventory" ? { "Asset & Inventory": true } : {}),
     }));
 
     useEffect(() => {
@@ -86,6 +87,9 @@ export default function SidebarSection() {
                     : {}),
                 ...(path === "human_resources"
                     ? { "Human Resources": true }
+                    : {}),
+                ...(path === "asset_inventory"
+                    ? { "Asset & Inventory": true }
                     : {}),
             };
             savedOpenDropdowns = next;
@@ -243,6 +247,20 @@ export default function SidebarSection() {
         current: currentPathname === child.href.split("?")[0],
     }));
 
+    const assetInventoryChildren = [
+        { name: "Devices", subSlug: "devices" },
+        { name: "System Units", subSlug: "system_unit" },
+        { name: "Monitors", subSlug: "monitors" },
+        { name: "Peripherals", subSlug: "peripherals" },
+        { name: "Parts and Accessories", subSlug: "parts_and_accessories" },
+        { name: "Other Assets", subSlug: "other_assets" },
+        { name: "Device Returns", subSlug: "device_return" },
+    ].map((child) => ({
+        ...child,
+        href: `/accounts/${account_role}/asset_inventory/${child.subSlug}`,
+        current: path === "asset_inventory" && subPath === child.subSlug,
+    }));
+
     const mainNavigation = [
         { is_label: true, name: "Main Menu" },
         {
@@ -353,6 +371,8 @@ export default function SidebarSection() {
                                 icon: PackageIcon,
                                 current: path === "asset_inventory",
                                 is_incoming: false,
+                                children: assetInventoryChildren,
+                                visitWhenInactive: true,
                             },
                         ]
                       : []),
@@ -510,7 +530,10 @@ export default function SidebarSection() {
             const badgeCount = Number(item.badgeCount || 0);
 
             const handleParentClick = () => {
-                if (hasChildren && !isCompact) {
+                // The module's landing page is not one of its children, so entering the module opens it.
+                const opensLandingPage = item.visitWhenInactive && !item.current;
+
+                if (hasChildren && !isCompact && !opensLandingPage) {
                     toggleDropdown(item.name);
                     return;
                 }
