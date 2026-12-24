@@ -5,7 +5,7 @@ import Layout from "../../../layout";
 export default function Page() {
     return (
         <Layout>
-            <AssetInventory>Report</AssetInventory>
+            <AssetInventory>Reportss</AssetInventory>
         </Layout>
     );
 }
