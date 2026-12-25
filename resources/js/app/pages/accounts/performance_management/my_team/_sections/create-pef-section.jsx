@@ -8,6 +8,8 @@ import React, { useMemo, useState } from "react";
 import { FcLeave } from "react-icons/fc";
 import { useDispatch } from "react-redux";
 
+const PASS_THRESHOLD = 2.5;
+
 function getUrlStatus() {
     if (typeof window === "undefined") return "";
     const params = new URLSearchParams(window.location.search);
@@ -220,6 +222,7 @@ function buildInitialScores() {
 
 export default function PerformanceEvaluationForm({ props_data }) {
     const [scores, setScores] = useState(buildInitialScores);
+    const [effectiveDate, setEffectiveDate] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [statusMessage, setStatusMessage] = useState("");
     const [open, setOpen] = useState(false);
@@ -246,21 +249,29 @@ export default function PerformanceEvaluationForm({ props_data }) {
 
     const reset = () => {
         setScores(buildInitialScores());
+        setEffectiveDate("");
         setStatusMessage("");
     };
 
-    const averageScore = useMemo(() => {
+    const { averageScore, hasScores } = useMemo(() => {
         const numericScores = Object.values(scores)
             .flatMap((categoryScores) => Object.values(categoryScores))
             .filter((val) => typeof val === "number" && !Number.isNaN(val));
 
-        if (numericScores.length === 0) return "0.00";
+        if (numericScores.length === 0) {
+            return { averageScore: "0.00", hasScores: false };
+        }
         const sum = numericScores.reduce(
             (total, current) => total + current,
             0,
         );
-        return (sum / numericScores.length).toFixed(2);
+        return {
+            averageScore: (sum / numericScores.length).toFixed(2),
+            hasScores: true,
+        };
     }, [scores]);
+
+    const isBelowPassing = hasScores && Number(averageScore) < PASS_THRESHOLD;
 
     const handleScoreChange = (categoryKey, criterionKey, value) => {
         setScores((prev) => ({
@@ -272,9 +283,24 @@ export default function PerformanceEvaluationForm({ props_data }) {
         }));
     };
 
+    const getLocalToday = () => {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, "0");
+        const day = String(now.getDate()).padStart(2, "0");
+        return `${year}-${month}-${day}`;
+    };
+    const today = getLocalToday();
     const handleSubmit = async (e) => {
         e.preventDefault();
         setStatusMessage("");
+
+        if (isBelowPassing && !effectiveDate) {
+            setStatusMessage(
+                `Please select an effective date for scores below ${PASS_THRESHOLD.toFixed(2)}.`,
+            );
+            return;
+        }
 
         const payload = {
             employee_id: employeeId,
@@ -283,6 +309,7 @@ export default function PerformanceEvaluationForm({ props_data }) {
             scores,
             average_score: Number(averageScore),
             id: activeEvaluation?.id,
+            effective_date: isBelowPassing ? effectiveDate : null,
         };
 
         setSubmitting(true);
@@ -380,11 +407,29 @@ export default function PerformanceEvaluationForm({ props_data }) {
                             </div>
 
                             {/* Live Average Score */}
-                            <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-5 py-2 sm:block sm:text-center min-w-[140px]">
-                                <div className="text-xs font-medium text-blue-700">
+                            <div
+                                className={`flex items-center justify-between rounded-lg border px-5 py-2 sm:block sm:text-center min-w-[140px] ${
+                                    isBelowPassing
+                                        ? "border-rose-300 bg-rose-50"
+                                        : "border-slate-200 bg-slate-50"
+                                }`}
+                            >
+                                <div
+                                    className={`text-xs font-medium ${
+                                        isBelowPassing
+                                            ? "text-rose-700"
+                                            : "text-blue-700"
+                                    }`}
+                                >
                                     Average Score
                                 </div>
-                                <div className="text-2xl font-bold text-slate-900">
+                                <div
+                                    className={`text-2xl font-bold ${
+                                        isBelowPassing
+                                            ? "text-rose-800"
+                                            : "text-slate-900"
+                                    }`}
+                                >
                                     {averageScore}
                                 </div>
                             </div>
@@ -488,6 +533,36 @@ export default function PerformanceEvaluationForm({ props_data }) {
                         </div>
                     ))}
 
+                    {/* Effective Date (shown when average score is below 2.50) */}
+                    {isBelowPassing && (
+                        <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-6 shadow-sm space-y-2">
+                            <label
+                                htmlFor="effective_date"
+                                className="block text-sm font-bold tracking-wide text-rose-800 uppercase"
+                            >
+                                Last Day Of Effective Date{" "}
+                                <span className="text-rose-600">*</span>
+                            </label>
+                            <p className="text-xs text-rose-700">
+                                Average score is below{" "}
+                                {PASS_THRESHOLD.toFixed(2)}. Please provide the
+                                effective date for this evaluation.
+                            </p>
+                            <input
+                                id="effective_date"
+                                name="effective_date"
+                                type="date"
+                                min={today}
+                                value={effectiveDate}
+                                onChange={(e) =>
+                                    setEffectiveDate(e.target.value)
+                                }
+                                required
+                                className="mt-1 block w-full max-w-xs rounded-md border border-rose-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                            />
+                        </div>
+                    )}
+
                     {/* Submit Button */}
                     <div className="space-y-3">
                         <button
@@ -499,7 +574,7 @@ export default function PerformanceEvaluationForm({ props_data }) {
                         </button>
 
                         {statusMessage && (
-                            <p className="text-center text-sm font-medium text-slate-700">
+                            <p className="text-center text-sm font-medium text-rose-700">
                                 {statusMessage}
                             </p>
                         )}

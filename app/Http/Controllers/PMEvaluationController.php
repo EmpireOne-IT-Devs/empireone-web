@@ -6,6 +6,7 @@ use App\Models\PM\PMEvaluation;
 use App\Http\Controllers\Controller;
 use App\Mail\ChangeFormEmail;
 use App\Mail\EvaluationSubmittedMail;
+use App\Mail\NonRegularizationNotice;
 use App\Models\Account\AccountEmployee;
 use App\Models\ER\EREmployeeChangeForm;
 use App\Models\ER\ERLeader;
@@ -33,7 +34,7 @@ class PMEvaluationController extends Controller
 
         $validator = Validator::make($request->all(), [
             'id'       => 'required|integer',
-            'role'     => 'required|in:supervisor,manager,hr',
+            'role'     => 'required|in:supervisor,manager,hr,employee',
             'decision' => 'nullable|in:Regularize,Extend-Probation,None-Regularize',
         ]);
 
@@ -85,19 +86,50 @@ class PMEvaluationController extends Controller
                 'signature' => 'hr_signature',
                 'label'     => 'HR Representative',
             ],
+            'employee' => [
+                'user_id'   => null,
+                'email'     => null,
+                'approved'  => 'is_employee_acknowledged',
+                'signature' => 'employee_signature',
+                'label'     => 'Employee',
+            ],
         ];
 
         $config = $roleColumns[$role];
 
-        // Verify the signed-in user matches the assigned signer (by user_id, falling back to email)
-        $assignedUserId = $evaluation->{$config['user_id']};
-        $assignedEmail  = $evaluation->{$config['email']};
-
+        // Verify the signed-in user matches the assigned signer
         $isAuthorized = false;
-        if (!empty($assignedUserId)) {
-            $isAuthorized = (int) $assignedUserId === (int) $user->id;
-        } elseif (!empty($assignedEmail) && !empty($user->email)) {
-            $isAuthorized = strtolower(trim($assignedEmail)) === strtolower(trim($user->email));
+
+        if ($role === 'employee') {
+            $assignedEmployee = !empty($evaluation->employee_id)
+                ? AccountEmployee::with('user')
+                ->where('employee_id', $evaluation->employee_id)
+                ->first()
+                : null;
+
+            $assignedUserId = $assignedEmployee?->user_id ?? $assignedEmployee?->user?->id;
+            $userEmail = strtolower(trim((string) $user->email));
+            $allowedEmails = array_filter([
+                strtolower(trim((string) $assignedEmployee?->user?->email)),
+                strtolower(trim((string) $assignedEmployee?->eogs_email)),
+            ]);
+
+            if (!empty($assignedUserId)) {
+                $isAuthorized = (int) $assignedUserId === (int) $user->id;
+            } elseif (!empty($user->account_employee?->employee_id) && !empty($evaluation->employee_id)) {
+                $isAuthorized = (string) $user->account_employee->employee_id === (string) $evaluation->employee_id;
+            } elseif ($userEmail !== '' && in_array($userEmail, $allowedEmails, true)) {
+                $isAuthorized = true;
+            }
+        } else {
+            $assignedUserId = $evaluation->{$config['user_id']};
+            $assignedEmail  = $evaluation->{$config['email']};
+
+            if (!empty($assignedUserId)) {
+                $isAuthorized = (int) $assignedUserId === (int) $user->id;
+            } elseif (!empty($assignedEmail) && !empty($user->email)) {
+                $isAuthorized = strtolower(trim($assignedEmail)) === strtolower(trim($user->email));
+            }
         }
 
         if (!$isAuthorized) {
@@ -115,7 +147,7 @@ class PMEvaluationController extends Controller
             ], 409);
         }
 
-        // Enforce signing sequence: Supervisor -> Manager -> HR (5th month only)
+        // Enforce signing sequence: Supervisor -> Manager -> HR (5th month) -> Employee
         if ($role === 'manager' && !$evaluation->is_supervisor_approved) {
             return response()->json([
                 'status'  => 'error',
@@ -128,6 +160,22 @@ class PMEvaluationController extends Controller
                 'status'  => 'error',
                 'message' => 'Next Level Manager must sign before HR.',
             ], 422);
+        }
+
+        if ($role === 'employee') {
+            if ($isFifthMonth && !$evaluation->is_hr_approved) {
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'HR Representative must sign before employee acknowledgment.',
+                ], 422);
+            }
+
+            if (!$isFifthMonth && !$evaluation->is_manager_approved) {
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Next Level Manager must sign before employee acknowledgment.',
+                ], 422);
+            }
         }
 
         // Require a recommendation/decision when the Manager approves a 5th month evaluation
@@ -180,30 +228,40 @@ class PMEvaluationController extends Controller
                 ]);
             }
         } elseif ($role === 'hr') {
-            if ($freshEvaluation->decision === 'Regularize') {
-                $employee = AccountEmployee::with(['user', 'personal_information'])
-                    ->when(
-                        !empty($freshEvaluation->employee_id),
-                        fn($q) => $q->where('employee_id', $freshEvaluation->employee_id)
-                    )
-                    ->with(['department'])
-                    ->first();
+            $employee = !empty($freshEvaluation->employee_id)
+                ? AccountEmployee::with(['user', 'personal_information', 'department', 'account'])
+                ->where('employee_id', $freshEvaluation->employee_id)
+                ->first()
+                : null;
 
-                $effectiveDate = Carbon::parse($freshEvaluation->started_at)->addDays(180)->toDateString();
-                $erL = ERLeader::where('user_id', $freshEvaluation->supervisor_user_id)->first();
-                $ecf = EREmployeeChangeForm::create([
-                    'employee_id'                 => $employee?->employee_id,
-                    'p_m_evaluation_id' => $freshEvaluation->id,
-                    'prepaired_by_id'             => 58,
-                    'hire_date'                   => $freshEvaluation->started_at?->toDateString(),
-                    'effective_date'              => $effectiveDate,
-                    'position_level'              => $employee?->position_level,
-                    'position'                    =>  $employee->position,
-                    'department'                  => $employee?->department?->name,
-                    'account'                     => $employee?->account?->name,
-                    'reporting_to'                => $freshEvaluation->supervisor_name,
-                    'reason_for_change'           => 'Regularization',
-                    'notes'                       => 'Congratulations!
+            $startedAt = !empty($freshEvaluation->started_at)
+                ? Carbon::parse($freshEvaluation->started_at)
+                : null;
+
+            if ($freshEvaluation->decision === 'Regularize') {
+                if (!$employee) {
+                    $mailSent = false;
+                    Log::warning('Skipped EREmployeeChangeForm creation: employee not found.', [
+                        'evaluation_id' => $freshEvaluation->id,
+                        'employee_id'   => $freshEvaluation->employee_id,
+                    ]);
+                } else {
+                    $effectiveDate = $startedAt?->copy()->addDays(180)->toDateString();
+                    $erL = ERLeader::where('user_id', $freshEvaluation->supervisor_user_id)->first();
+
+                    $ecf = EREmployeeChangeForm::create([
+                        'employee_id'            => $employee->employee_id,
+                        'p_m_evaluation_id'      => $freshEvaluation->id,
+                        'prepaired_by_id'        => 58,
+                        'hire_date'              => $startedAt?->toDateString(),
+                        'effective_date'         => $effectiveDate,
+                        'position_level'         => $employee->position_level,
+                        'position'               => $employee->position,
+                        'department'             => $employee->department?->name,
+                        'account'                => $employee->account?->name,
+                        'reporting_to'           => $freshEvaluation->supervisor_name,
+                        'reason_for_change'      => 'Regularization',
+                        'notes'                  => 'Congratulations!
 
 After a review of your service record and work performance, you are hereby conferred the regular employment status. We are confident that you will perform your duties and responsibilities creditably, and wish you a successful career in EmpireOneCX.
 
@@ -222,63 +280,188 @@ Again, we are pleased to welcome you to the EmpireOneCX FAMILY, and we trust tha
 
 HUMAN RESOURCES DEPARTMENT',
 
-                    // "From" Information
-                    'info_position_level_from'    => $employee?->position_level,
-                    'info_department_from'        => $employee?->department?->name,
-                    'info_department_id_from'     => $employee?->department?->id,
-                    'info_account_from'           => $employee?->account?->name,
-                    'info_account_id_from'        => $employee?->account?->id,
-                    'info_status_from'            => 'Probationary',
-                    'info_position_from'          => $employee?->position,
-                    'info_reporting_from'         => $freshEvaluation->supervisor_name,
-                    'info_reporting_id_from'      => $erL->id,
-                    'info_basic_pay_from'         => $employee?->basic_pay,
-                    'info_allowances_from'        => $employee?->allowance,
-                    'allowances'                  => $employee?->allowance,
+                        // "From" Information
+                        'info_position_level_from' => $employee->position_level,
+                        'info_department_from'     => $employee->department?->name,
+                        'info_department_id_from'  => $employee->department?->id,
+                        'info_account_from'        => $employee->account?->name,
+                        'info_account_id_from'     => $employee->account?->id,
+                        'info_status_from'         => 'Probationary',
+                        'info_position_from'       => $employee->position,
+                        'info_reporting_from'      => $freshEvaluation->supervisor_name,
+                        'info_reporting_id_from'   => $erL?->id,
+                        'info_basic_pay_from'      => $employee->basic_pay,
+                        'info_allowances_from'     => $employee->allowance,
+                        'allowances'               => $employee->allowance,
 
-                    // "To" Information (Regularization keeps current role/scope unless overridden in $request)
-                    'info_position_level_to'      => $request->input('info_position_level_to', $employee?->position_level),
-                    'info_department_id_to'       => $request->input('info_department_id_to', $employee?->department?->id),
-                    'info_account_id_to'          => $request->input('info_account_id_to', $employee?->account?->id),
-                    'info_reporting_id_to'        => $request->input('info_reporting_id_to', $erL->id),
-                    'info_reporting_to'           => $request->input('info_reporting_to', $freshEvaluation->supervisor_name),
-                    'info_status_to'              => 'Regular',
-                    'info_position_to'            => $request->input('info_position_to', $employee?->position),
-                    'info_basic_pay_to'           => $request->input('info_basic_pay_to', $employee?->basic_pay),
-                    'info_allowances_to'          => $request->input('info_allowances_to', $employee?->allowance),
+                        // "To" Information (Regularization keeps current role/scope unless overridden in $request)
+                        'info_position_level_to'   => $request->input('info_position_level_to', $employee->position_level),
+                        'info_department_id_to'    => $request->input('info_department_id_to', $employee->department?->id),
+                        'info_account_id_to'       => $request->input('info_account_id_to', $employee->account?->id),
+                        'info_reporting_id_to'     => $request->input('info_reporting_id_to', $erL?->id),
+                        'info_reporting_to'        => $request->input('info_reporting_to', $freshEvaluation->supervisor_name),
+                        'info_status_to'           => 'Regular',
+                        'info_position_to'         => $request->input('info_position_to', $employee->position),
+                        'info_basic_pay_to'        => $request->input('info_basic_pay_to', $employee->basic_pay),
+                        'info_allowances_to'       => $request->input('info_allowances_to', $employee->allowance),
 
-                    // Checkboxes
-                    'regular'                     => true,
-                    'is_account_transfer'         => (bool) $request->boolean('is_account_transfer', false),
-                    'is_department_transfer'      => (bool) $request->boolean('is_department_transfer', false),
-                    'is_position_and_title'       => (bool) $request->boolean('is_position_and_title', false),
-                    'is_tiering'                  => (bool) $request->boolean('is_tiering', false),
-                    'status'                      => 'Pending',
-                ]);
+                        // Checkboxes
+                        'regular'                  => true,
+                        'is_account_transfer'      => (bool) $request->boolean('is_account_transfer', false),
+                        'is_department_transfer'   => (bool) $request->boolean('is_department_transfer', false),
+                        'is_position_and_title'    => (bool) $request->boolean('is_position_and_title', false),
+                        'is_tiering'               => (bool) $request->boolean('is_tiering', false),
+                        'status'                   => 'Pending',
+                    ]);
 
-                $targetUser = $employee?->user;
-                $recipientEmail = $employee?->eogs_email ?: $targetUser?->email;
-                $url = url("/accounts/my_documents/{$ecf->id}/employee_change_form");
+                    $targetUser = $employee->user;
+                    $recipientEmail = $employee->eogs_email ?: $targetUser?->email;
+                    $url = url("/accounts/my_documents/{$ecf->id}/employee_change_form");
 
-                if ($targetUser && $recipientEmail && filter_var($recipientEmail, FILTER_VALIDATE_EMAIL)) {
-                    try {
-                        Mail::to($recipientEmail)->send(new ChangeFormEmail($targetUser, $url));
-                    } catch (\Throwable $e) {
+                    if ($targetUser && $recipientEmail && filter_var($recipientEmail, FILTER_VALIDATE_EMAIL)) {
+                        try {
+                            Mail::to($recipientEmail)->send(new ChangeFormEmail($targetUser, $url));
+                        } catch (\Throwable $e) {
+                            $mailSent = false;
+                            Log::error('Failed to send ChangeFormEmail.', [
+                                'evaluation_id' => $freshEvaluation->id,
+                                'ecf_id'        => $ecf->id,
+                                'recipient'     => $recipientEmail,
+                                'error'         => $e->getMessage(),
+                            ]);
+                        }
+                    } else {
                         $mailSent = false;
-                        Log::error('Failed to send ChangeFormEmail.', [
+                        Log::warning('Skipped ChangeFormEmail due to missing recipient or user.', [
                             'evaluation_id' => $freshEvaluation->id,
                             'ecf_id'        => $ecf->id,
-                            'recipient'     => $recipientEmail,
+                        ]);
+                    }
+                }
+            } elseif ($freshEvaluation->decision === 'None-Regularize') {
+                $targetUser = $employee?->user;
+                // Prioritize personal email for separation/non-regularization notices
+                $employeeEmail = trim((string) ($targetUser?->email ?: $employee?->eogs_email));
+
+                $cc = array_values(array_unique(array_filter([
+                    trim((string) $freshEvaluation->supervisor_email),
+                    trim((string) $freshEvaluation->hr_email),
+                    trim((string) $freshEvaluation->manager_email),
+                ], fn($email) => $email !== ''
+                    && strtolower($email) !== strtolower($employeeEmail)
+                    && filter_var($email, FILTER_VALIDATE_EMAIL))));
+
+                if ($employeeEmail !== '' && filter_var($employeeEmail, FILTER_VALIDATE_EMAIL)) {
+                    $personalInfo = $employee?->personal_information;
+                    $employeeName = trim(implode(' ', array_filter([
+                        $personalInfo?->first_name,
+                        $personalInfo?->last_name,
+                    ]))) ?: trim((string) $freshEvaluation->name);
+
+                    $rawScores = $freshEvaluation->scores;
+                    if (is_string($rawScores)) {
+                        $parsedScores = json_decode($rawScores, true);
+                    } elseif (is_array($rawScores)) {
+                        $parsedScores = $rawScores;
+                    } elseif (is_object($rawScores)) {
+                        $parsedScores = json_decode(json_encode($rawScores), true);
+                    } else {
+                        $parsedScores = [];
+                    }
+
+                    $categories = [];
+                    $allScores = [];
+
+                    if (is_array($parsedScores)) {
+                        foreach ($parsedScores as $categoryKey => $values) {
+                            if (!is_array($values)) {
+                                if (is_numeric($values)) {
+                                    $categories[] = [
+                                        'name'    => ucwords(str_replace(['_', '-'], ' ', (string) $categoryKey)),
+                                        'average' => number_format((float) $values, 2),
+                                    ];
+                                    $allScores[] = (float) $values;
+                                }
+                                continue;
+                            }
+
+                            $numericValues = [];
+                            foreach ($values as $k => $v) {
+                                if (in_array(strtolower((string) $k), ['id', 'weight', 'weights', 'max_score'], true)) {
+                                    continue;
+                                }
+                                if (is_numeric($v)) {
+                                    $numericValues[] = (float) $v;
+                                }
+                            }
+
+                            if (empty($numericValues)) {
+                                continue;
+                            }
+
+                            $categoryAvg = array_sum($numericValues) / count($numericValues);
+                            $categories[] = [
+                                'name'    => ucwords(str_replace(['_', '-'], ' ', (string) $categoryKey)),
+                                'average' => number_format($categoryAvg, 2),
+                            ];
+
+                            $allScores = array_merge($allScores, $numericValues);
+                        }
+                    }
+
+                    $overallAvg = is_numeric($freshEvaluation->average_score)
+                        ? (float) $freshEvaluation->average_score
+                        : (!empty($allScores) ? array_sum($allScores) / count($allScores) : null);
+
+                    $averageScore = $overallAvg !== null ? number_format($overallAvg, 2) . ' / 4.00' : '';
+                    $scorePercent = $overallAvg !== null ? round(($overallAvg / 4) * 100) . '%' : '';
+
+                    $noticeData = [
+                        'evaluation_id'   => $freshEvaluation->id,
+                        'logo_path'       => public_path('images/empireone-cx-logo.png'),
+                        'date'            => Carbon::now()->format('F d, Y'),
+                        'employee_name'   => $employeeName,
+                        'family_name'     => $personalInfo?->last_name ?? '',
+                        'account'         => $employee?->account?->name ?? '',
+                        'hiring_date'     => $startedAt?->format('F d, Y') ?? '',
+                        'effective_date'  => !empty($freshEvaluation->effective_date)
+                            ? Carbon::parse($freshEvaluation->effective_date)->format('F d, Y')
+                            : Carbon::now()->format('F d, Y'),
+                        'supervisor_name' => $freshEvaluation->supervisor_name ?? '',
+                        'categories'      => $categories,
+                        'average_score'   => $averageScore,
+                        'score_percent'   => $scorePercent,
+                    ];
+
+                    try {
+                        // Production:
+                        // $mail = Mail::to($employeeEmail);
+                        // if (!empty($cc)) {
+                        //     $mail->cc($cc);
+                        // }
+
+                        // Testing (avoids emailing supervisor/HR/manager):
+                        // $mail = Mail::to('webdev@empireonegroup.com');
+                        $mail = Mail::to($employeeEmail);
+                        $mail->send(new NonRegularizationNotice($noticeData));
+                    } catch (\Throwable $e) {
+                        $mailSent = false;
+                        Log::error('Failed to send NonRegularizationNotice.', [
+                            'evaluation_id' => $freshEvaluation->id,
+                            'recipient'     => $employeeEmail,
+                            'cc'            => $cc,
                             'error'         => $e->getMessage(),
                         ]);
                     }
                 } else {
                     $mailSent = false;
-                    Log::warning('Skipped ChangeFormEmail due to missing recipient or user.', [
+                    Log::warning('Skipped NonRegularizationNotice due to missing or invalid employee email.', [
                         'evaluation_id' => $freshEvaluation->id,
-                        'ecf_id'        => $ecf->id,
+                        'employee_id'   => $freshEvaluation->employee_id,
                     ]);
                 }
+            } elseif ($freshEvaluation->decision === 'Extend-Probation') {
+                // TODO: Handle Extend-Probation flow
             }
         }
 
@@ -290,6 +473,8 @@ HUMAN RESOURCES DEPARTMENT',
             $message = $mailSent
                 ? "Evaluation approved by {$config['label']} and final notification sent."
                 : "Evaluation approved by {$config['label']}, but the final email notification could not be sent.";
+        } elseif ($role === 'employee') {
+            $message = 'Notice acknowledged and employee signature recorded successfully.';
         } else {
             $message = "{$config['label']} signature recorded successfully.";
         }
@@ -302,7 +487,7 @@ HUMAN RESOURCES DEPARTMENT',
     }
     public function show($id)
     {
-        $evaluation = PMEvaluation::find($id);
+        $evaluation = PMEvaluation::with(['account'])->find($id);
 
         if (!$evaluation) {
             return response()->json([
@@ -489,6 +674,7 @@ HUMAN RESOURCES DEPARTMENT',
         $location_id = $user?->account_employee?->location_id ?? null;
         $data = [
             'location_id' => $location_id,
+            'effective_date' => $request->effective_date ?? null,
             'evaluator_id'           => Auth::id(),
             'position'               => $validated['position'] ?? null,
             'scores'                 => $validated['scores'],
@@ -496,6 +682,7 @@ HUMAN RESOURCES DEPARTMENT',
             'is_supervisor_approved' => true,
             'status'                 => $status,
             'supervisor_signature'   => Auth::user()?->account_employee?->signature,
+            'account_id'   => $user?->account_employee?->account_id ?? null,
         ];
 
         if (!empty($validated['id'])) {

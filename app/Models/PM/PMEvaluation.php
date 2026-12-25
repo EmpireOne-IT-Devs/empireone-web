@@ -2,6 +2,7 @@
 
 namespace App\Models\PM;
 
+use App\Models\Account;
 use App\Models\Account\AccountEmployee;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -26,6 +27,7 @@ class PMEvaluation extends Model
         'supervisor_name',
         'supervisor_email',
         'supervisor_signature',
+        'employee_signature',
         'manager_id',
         'manager_user_id',
         'manager_name',
@@ -42,7 +44,9 @@ class PMEvaluation extends Model
         'is_hr_approved',
         'evaluation_period',
         'started_at',
-        'status'
+        'status',
+        'account_id',
+        'effective_date'
     ];
 
 
@@ -58,5 +62,9 @@ class PMEvaluation extends Model
     public function employee(): HasOne
     {
         return $this->hasOne(AccountEmployee::class, 'employee_id', 'employee_id');
+    }
+    public function account(): HasOne
+    {
+        return $this->hasOne(Account::class, 'id', 'account_id');
     }
 }
