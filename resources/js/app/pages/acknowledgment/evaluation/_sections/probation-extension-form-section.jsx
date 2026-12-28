@@ -161,17 +161,16 @@ const getMetricItems = (record) => {
 
 function SignatureSlot({
     isSigned,
-    canSign,
+    canSign = false,
     printedName,
     signatureImg,
-    roleKey,
     label,
     showNameBelowWhenUnsigned = false,
-    buttonText = "Sign Evaluation",
-    isBusy,
-    signingRole,
-    onSign,
-    hasId,
+    buttonText = "Acknowledge & Sign",
+    isBusy = false,
+    isSigning = false,
+    onSign = null,
+    hasId = false,
 }) {
     return (
         <div className="flex flex-col items-start justify-end min-h-[78px]">
@@ -189,14 +188,14 @@ function SignatureSlot({
                             {printedName}
                         </span>
                     </div>
-                ) : canSign ? (
+                ) : canSign && typeof onSign === "function" ? (
                     <button
                         type="button"
                         disabled={isBusy || !hasId}
-                        onClick={() => onSign(roleKey)}
+                        onClick={onSign}
                         className="print:hidden rounded-md border border-slate-300 bg-slate-50 px-3 py-1 text-[10px] font-semibold text-slate-800 transition hover:border-slate-900 hover:bg-slate-900 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 mb-0.5 cursor-pointer"
                     >
-                        {signingRole === roleKey ? "Signing..." : buttonText}
+                        {isSigning ? "Signing..." : buttonText}
                     </button>
                 ) : (
                     <span className="text-[10px] text-amber-700 italic font-medium mb-0.5 print:hidden">
@@ -226,11 +225,8 @@ export default function ProbationExtensionFormSection({
     isSubmitting: submittingProp = false,
 }) {
     const pageProps = usePage().props;
-    const user = pageProps?.auth?.user;
-    const currentUserId = user?.id ?? user?.account_employee?.user_id ?? null;
     const { evaluation } = useSelector((state) => state.human_resources);
-    const personal_information = evaluation?.employee?.personal_information;
-    console.log("evaluation", evaluation?.employee?.personal_information);
+
     const record =
         evaluationProp ??
         dataProp ??
@@ -238,10 +234,10 @@ export default function ProbationExtensionFormSection({
         pageProps?.evaluation ??
         null;
 
-    const [signingRole, setSigningRole] = useState(null); // 'supervisor' | 'hr' | 'employee' | null
+    const [isSigning, setIsSigning] = useState(false);
     const [feedback, setFeedback] = useState(null); // { type: 'success' | 'error', message: string }
 
-    const isBusy = signingRole !== null || submittingProp;
+    const isBusy = isSigning || submittingProp;
 
     const getActionId = useCallback(() => {
         if (record?.id) return record.id;
@@ -265,65 +261,6 @@ export default function ProbationExtensionFormSection({
         const parsed = moment(dateString);
         return parsed.isValid() ? parsed.format("LL") : String(dateString);
     };
-
-    const handleSignEvaluation = useCallback(
-        async (role) => {
-            if (!actionId || isBusy || role === "completed") return;
-
-            setSigningRole(role);
-            setFeedback(null);
-
-            try {
-                const payload = {
-                    id: actionId,
-                    role,
-                    ...(role === "manager" && record?.decision
-                        ? { decision: record.decision }
-                        : {}),
-                };
-
-                const res =
-                    typeof onSign === "function"
-                        ? await onSign(payload)
-                        : await sign_the_evaluation_service(payload);
-
-                if (res?.status === "error" || res?.data?.status === "error") {
-                    setFeedback({
-                        type: "error",
-                        message:
-                            res?.message ||
-                            res?.data?.message ||
-                            "Unable to sign this evaluation.",
-                    });
-                    return;
-                }
-
-                if (typeof onSign !== "function") {
-                    await store.dispatch(
-                        get_performance_evaluation_by_id_thunk(actionId),
-                    );
-                }
-
-                setFeedback({
-                    type: "success",
-                    message:
-                        res?.message ||
-                        res?.data?.message ||
-                        `${formatCategoryLabel(role)} signature recorded successfully.`,
-                });
-            } catch (error) {
-                setFeedback({
-                    type: "error",
-                    message:
-                        error?.response?.data?.message ||
-                        "Something went wrong while signing the evaluation. Please try again.",
-                });
-            } finally {
-                setSigningRole(null);
-            }
-        },
-        [actionId, isBusy, onSign, record?.decision],
-    );
 
     // Employee & relation mapping
     const employeeInfo = record?.employee?.personal_information ?? null;
@@ -408,24 +345,60 @@ export default function ProbationExtensionFormSection({
         Number(record?.is_employee_acknowledged) === 1 ||
         Boolean(record?.employee_signature);
 
-    // Role-based permissions
-    const userId = currentUserId != null ? Number(currentUserId) : null;
-    const userEmail = user?.email ? user.email.trim().toLowerCase() : "";
-
-    const canSupervisorSign =
-        !isSupervisorSigned &&
-        ((userId && Number(record?.supervisor_user_id) === userId) ||
-            (userEmail &&
-                record?.supervisor_email?.trim().toLowerCase() === userEmail));
-
-    const canHrSign =
-        !isHrSigned &&
-        ((userId && Number(record?.hr_user_id) === userId) ||
-            (userEmail &&
-                record?.hr_email?.trim().toLowerCase() === userEmail) ||
-            user?.role === "HR");
-
     const canEmployeeSign = !isEmployeeSigned;
+
+    const handleEmployeeSign = useCallback(async () => {
+        if (!actionId || isBusy || isEmployeeSigned) return;
+
+        setIsSigning(true);
+        setFeedback(null);
+
+        try {
+            const payload = {
+                id: actionId,
+                role: "employee",
+            };
+
+            const res =
+                typeof onSign === "function"
+                    ? await onSign(payload)
+                    : await sign_the_evaluation_service(payload);
+
+            if (res?.status === "error" || res?.data?.status === "error") {
+                setFeedback({
+                    type: "error",
+                    message:
+                        res?.message ||
+                        res?.data?.message ||
+                        "Unable to acknowledge this notice.",
+                });
+                return;
+            }
+
+            if (typeof onSign !== "function") {
+                await store.dispatch(
+                    get_performance_evaluation_by_id_thunk(actionId),
+                );
+            }
+
+            setFeedback({
+                type: "success",
+                message:
+                    res?.message ||
+                    res?.data?.message ||
+                    "Notice acknowledged and employee signature recorded successfully.",
+            });
+        } catch (error) {
+            setFeedback({
+                type: "error",
+                message:
+                    error?.response?.data?.message ||
+                    "Something went wrong while signing the notice. Please try again.",
+            });
+        } finally {
+            setIsSigning(false);
+        }
+    }, [actionId, isBusy, isEmployeeSigned, onSign]);
 
     const supervisorSignature =
         record?.supervisor_signature || record?.supervisor?.signature || null;
@@ -447,7 +420,7 @@ export default function ProbationExtensionFormSection({
             ? moment(record.started_at).add(120, "days").format("YYYY-MM-DD")
             : null;
 
-    const rawNewEndDate =record?.effective_date;
+    const rawNewEndDate = record?.effective_date;
 
     const extensionDuration =
         record?.extension_duration ||
@@ -498,6 +471,14 @@ export default function ProbationExtensionFormSection({
     const normalizedStatus = currentStatus.trim().toLowerCase();
     const showStatusIcon =
         normalizedStatus === "acknowledged" || isEmployeeSigned;
+    const validMetrics = keyMetrics.filter(Boolean);
+    const formattedMetrics =
+        validMetrics.length > 0
+            ? new Intl.ListFormat("en", {
+                  style: "long",
+                  type: "conjunction",
+              }).format(validMetrics)
+            : "_____________";
 
     return (
         <div className="flex items-center flex-col justify-center w-full bg-slate-100 min-h-screen py-8 px-4 font-sans text-slate-900">
@@ -609,7 +590,7 @@ export default function ProbationExtensionFormSection({
                     <p>
                         The extension is due to{" "}
                         <span className="font-semibold">
-                            {details.extensionReason || "_____________"}
+                            {formattedMetrics}
                         </span>
                         . This will allow you additional time to meet the
                         performance standards and behavioral expectations
@@ -655,7 +636,7 @@ export default function ProbationExtensionFormSection({
                     </p>
                 </div>
 
-                {/* Signatures: Issued By / Noted By */}
+                {/* Signatures: Issued By / Noted By (Read-only) */}
                 <div className="pt-4 space-y-8">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-10">
                         <div>
@@ -664,15 +645,9 @@ export default function ProbationExtensionFormSection({
                             </p>
                             <SignatureSlot
                                 isSigned={isSupervisorSigned}
-                                canSign={canSupervisorSign}
                                 printedName={details.supervisorName}
                                 signatureImg={supervisorSignature}
-                                roleKey="supervisor"
                                 label="Immediate Supervisor"
-                                isBusy={isBusy}
-                                signingRole={signingRole}
-                                onSign={handleSignEvaluation}
-                                hasId={Boolean(actionId)}
                             />
                         </div>
 
@@ -682,21 +657,15 @@ export default function ProbationExtensionFormSection({
                             </p>
                             <SignatureSlot
                                 isSigned={isHrSigned}
-                                canSign={canHrSign}
                                 printedName={details.hrName}
                                 signatureImg={hrSignature}
-                                roleKey="hr"
                                 label="HR Director"
                                 showNameBelowWhenUnsigned={true}
-                                isBusy={isBusy}
-                                signingRole={signingRole}
-                                onSign={handleSignEvaluation}
-                                hasId={Boolean(actionId)}
                             />
                         </div>
                     </div>
 
-                    {/* Received and Acknowledged By */}
+                    {/* Received and Acknowledged By (Employee Signing Enabled) */}
                     <div className="pt-2 max-w-sm">
                         <p className="font-bold text-xs mb-4">
                             Received and Acknowledged By:
@@ -706,12 +675,11 @@ export default function ProbationExtensionFormSection({
                             canSign={canEmployeeSign}
                             printedName={details.employeeName}
                             signatureImg={employeeSignature}
-                            roleKey="employee"
                             label="Signature Over Printed Name"
                             buttonText="Acknowledge & Sign"
                             isBusy={isBusy}
-                            signingRole={signingRole}
-                            onSign={handleSignEvaluation}
+                            isSigning={isSigning}
+                            onSign={handleEmployeeSign}
                             hasId={Boolean(actionId)}
                         />
                     </div>
