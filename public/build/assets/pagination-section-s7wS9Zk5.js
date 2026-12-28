@@ -1,1 +1,0 @@
-import{b as a,j as t}from"./app-_KVMQENT.js";import{P as n}from"./pagination-BDfxZo5W.js";import"./iconBase-2BW1fdbB.js";function m(){const{change_forms:o}=a(r=>r.human_resources);return t.jsx(t.Fragment,{children:t.jsx(n,{data:o})})}export{m as default};

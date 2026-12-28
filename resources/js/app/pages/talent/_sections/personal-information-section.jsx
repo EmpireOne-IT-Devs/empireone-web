@@ -121,8 +121,10 @@ export default function PersonalInformationSection({
                     options={[
                         { label: "Single", value: "Single" },
                         { label: "Married", value: "Married" },
-                        { label: "Divorced", value: "Divorced" },
+                        { label: "Annulled", value: "Annulled" },
+                        { label: "Single-Parent", value: "Single-Parent" },
                         { label: "Widowed", value: "Widowed" },
+                        { label: "Common-Law", value: "Common-Law" },
                     ]}
                 />
             </div>
@@ -305,17 +307,7 @@ export default function PersonalInformationSection({
                         options={[
                             { value: "Male", label: "Male" },
                             { value: "Female", label: "Female" },
-                            { value: "Non-binary", label: "Non-binary" },
-                            { value: "Genderqueer", label: "Genderqueer" },
-                            { value: "Agender", label: "Agender" },
-                            { value: "Bigender", label: "Bigender" },
-                            { value: "Genderfluid", label: "Genderfluid" },
-                            { value: "Two-Spirit", label: "Two-Spirit" },
-                            { value: "Other", label: "Other" },
-                            {
-                                value: "Prefer not to say",
-                                label: "Prefer not to say",
-                            },
+                            { value: "LGBTQIA", label: "LGBTQIA" },
                         ]}
                         error={errors.gender}
                         value={watchedValues.gender}

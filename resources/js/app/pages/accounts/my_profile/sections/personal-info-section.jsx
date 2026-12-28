@@ -101,9 +101,9 @@ export default function PersonalInfoSection({
                         {...register("gender")}
                         value={form.gender}
                         options={[
-                            { label: "Male", value: "Male" },
-                            { label: "Female", value: "Female" },
-                            { label: "Other", value: "Other" },
+                            { value: "Male", label: "Male" },
+                            { value: "Female", label: "Female" },
+                            { value: "LGBTQIA", label: "LGBTQIA" },
                         ]}
                     />
                     <Select
@@ -114,8 +114,10 @@ export default function PersonalInfoSection({
                         options={[
                             { label: "Single", value: "Single" },
                             { label: "Married", value: "Married" },
-                            { label: "Divorced", value: "Divorced" },
+                            { label: "Annulled", value: "Annulled" },
+                            { label: "Single-Parent", value: "Single-Parent" },
                             { label: "Widowed", value: "Widowed" },
+                            { label: "Common-Law", value: "Common-Law" },
                         ]}
                     />
                     <div

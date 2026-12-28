@@ -59,12 +59,12 @@ export default function AddUserSection({ data, onUserAdded }) {
                     open: true,
                 }),
             );
-            
+
             // Call the callback to refresh the users data
             if (onUserAdded) {
                 onUserAdded();
             }
-            
+
             reset();
             setOpen(false);
         } catch (error) {
@@ -187,16 +187,15 @@ export default function AddUserSection({ data, onUserAdded }) {
                                         {...field}
                                         label="Gender"
                                         options={[
+                                            { value: "Male", label: "Male" },
                                             {
-                                                value: "",
-                                                label: "Select Gender",
-                                            },
-                                            { value: "male", label: "Male" },
-                                            {
-                                                value: "female",
+                                                value: "Female",
                                                 label: "Female",
                                             },
-                                            { value: "other", label: "Other" },
+                                            {
+                                                value: "LGBTQIA",
+                                                label: "LGBTQIA",
+                                            },
                                         ]}
                                         error={errors.gender?.message}
                                     />
