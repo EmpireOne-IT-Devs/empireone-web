@@ -61,7 +61,7 @@ class PMEvaluation extends Model
 
     public function employee(): HasOne
     {
-        return $this->hasOne(AccountEmployee::class, 'employee_id', 'employee_id');
+        return $this->hasOne(AccountEmployee::class, 'employee_id', 'employee_id')->with(['personal_information']);
     }
     public function account(): HasOne
     {

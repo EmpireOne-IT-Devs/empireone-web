@@ -23,6 +23,12 @@ const SCORE_OPTIONS = [
     { value: 1, label: "1 - Unsatisfactory" },
 ];
 
+const DECISION_OPTIONS = [
+    { value: "Regularize", label: "Regularize" },
+    { value: "None-Regularize", label: "None-Regularize" },
+    { value: "Extend", label: "Extend" },
+];
+
 const EVALUATION_SECTIONS = [
     {
         key: "attendance",
@@ -222,6 +228,7 @@ function buildInitialScores() {
 
 export default function PerformanceEvaluationForm({ props_data }) {
     const [scores, setScores] = useState(buildInitialScores);
+    const [decision, setDecision] = useState("");
     const [effectiveDate, setEffectiveDate] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [statusMessage, setStatusMessage] = useState("");
@@ -249,6 +256,7 @@ export default function PerformanceEvaluationForm({ props_data }) {
 
     const reset = () => {
         setScores(buildInitialScores());
+        setDecision("");
         setEffectiveDate("");
         setStatusMessage("");
     };
@@ -272,6 +280,9 @@ export default function PerformanceEvaluationForm({ props_data }) {
     }, [scores]);
 
     const isBelowPassing = hasScores && Number(averageScore) < PASS_THRESHOLD;
+    const isExtension = decision === "Extend";
+    const isNonRegularize = decision === "None-Regularize";
+    const needsEffectiveDate = isBelowPassing || isNonRegularize || isExtension;
 
     const handleScoreChange = (categoryKey, criterionKey, value) => {
         setScores((prev) => ({
@@ -283,6 +294,18 @@ export default function PerformanceEvaluationForm({ props_data }) {
         }));
     };
 
+    const handleDecisionChange = (e) => {
+        const nextDecision = e.target.value;
+        setDecision(nextDecision);
+        if (
+            !isBelowPassing &&
+            nextDecision !== "None-Regularize" &&
+            nextDecision !== "Extend"
+        ) {
+            setEffectiveDate("");
+        }
+    };
+
     const getLocalToday = () => {
         const now = new Date();
         const year = now.getFullYear();
@@ -291,13 +314,23 @@ export default function PerformanceEvaluationForm({ props_data }) {
         return `${year}-${month}-${day}`;
     };
     const today = getLocalToday();
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         setStatusMessage("");
 
-        if (isBelowPassing && !effectiveDate) {
+        if (!decision) {
+            setStatusMessage("Please select a decision for this evaluation.");
+            return;
+        }
+
+        if (needsEffectiveDate && !effectiveDate) {
             setStatusMessage(
-                `Please select an effective date for scores below ${PASS_THRESHOLD.toFixed(2)}.`,
+                isExtension
+                    ? "Please select an effective date for the probation extension."
+                    : isNonRegularize
+                      ? "Please select the last day of effective date for non-regularization."
+                      : `Please select an effective date for scores below ${PASS_THRESHOLD.toFixed(2)}.`,
             );
             return;
         }
@@ -309,7 +342,8 @@ export default function PerformanceEvaluationForm({ props_data }) {
             scores,
             average_score: Number(averageScore),
             id: activeEvaluation?.id,
-            effective_date: isBelowPassing ? effectiveDate : null,
+            decision,
+            effective_date: needsEffectiveDate ? effectiveDate : null,
         };
 
         setSubmitting(true);
@@ -533,20 +567,71 @@ export default function PerformanceEvaluationForm({ props_data }) {
                         </div>
                     ))}
 
-                    {/* Effective Date (shown when average score is below 2.50) */}
-                    {isBelowPassing && (
-                        <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-6 shadow-sm space-y-2">
+                    {/* Evaluation Decision */}
+                    <div className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm space-y-2">
+                        <label
+                            htmlFor="decision"
+                            className="block text-sm font-bold tracking-wide text-slate-800 uppercase"
+                        >
+                            Decision <span className="text-rose-600">*</span>
+                        </label>
+                        <p className="text-xs text-slate-500">
+                            Select the recommendation for this employee&apos;s
+                            evaluation.
+                        </p>
+                        <select
+                            id="decision"
+                            name="decision"
+                            value={decision}
+                            onChange={handleDecisionChange}
+                            required
+                            className="mt-1 block w-full max-w-xs rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                        >
+                            <option value="" disabled>
+                                Select decision...
+                            </option>
+                            {DECISION_OPTIONS.map((option) => (
+                                <option key={option.value} value={option.value}>
+                                    {option.label}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    {/* Effective Date (shown for Non-Regularize, Extend, or score below 2.50) */}
+                    {needsEffectiveDate && (
+                        <div
+                            className={`rounded-lg border p-6 shadow-sm space-y-2 ${
+                                isExtension
+                                    ? "border-blue-200 bg-blue-50/70"
+                                    : "border-rose-200 bg-rose-50/70"
+                            }`}
+                        >
                             <label
                                 htmlFor="effective_date"
-                                className="block text-sm font-bold tracking-wide text-rose-800 uppercase"
+                                className={`block text-sm font-bold tracking-wide uppercase ${
+                                    isExtension
+                                        ? "text-blue-800"
+                                        : "text-rose-800"
+                                }`}
                             >
-                                Last Day Of Effective Date{" "}
+                                {isExtension
+                                    ? "Extension Effective Date"
+                                    : "Last Day Of Effective Date"}{" "}
                                 <span className="text-rose-600">*</span>
                             </label>
-                            <p className="text-xs text-rose-700">
-                                Average score is below{" "}
-                                {PASS_THRESHOLD.toFixed(2)}. Please provide the
-                                effective date for this evaluation.
+                            <p
+                                className={`text-xs ${
+                                    isExtension
+                                        ? "text-blue-700"
+                                        : "text-rose-700"
+                                }`}
+                            >
+                                {isExtension
+                                    ? "Please provide the effective end date for this probation extension."
+                                    : isNonRegularize
+                                      ? "Please provide the last day of effective date for this non-regularization decision."
+                                      : `Average score is below ${PASS_THRESHOLD.toFixed(2)}. Please provide the effective date for this evaluation.`}
                             </p>
                             <input
                                 id="effective_date"
@@ -558,7 +643,11 @@ export default function PerformanceEvaluationForm({ props_data }) {
                                     setEffectiveDate(e.target.value)
                                 }
                                 required
-                                className="mt-1 block w-full max-w-xs rounded-md border border-rose-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                                className={`mt-1 block w-full max-w-xs rounded-md border bg-white px-3 py-2 text-sm text-slate-900 shadow-sm outline-none focus:ring-2 ${
+                                    isExtension
+                                        ? "border-blue-300 focus:border-blue-500 focus:ring-blue-500/20"
+                                        : "border-rose-300 focus:border-rose-500 focus:ring-rose-500/20"
+                                }`}
                             />
                         </div>
                     )}

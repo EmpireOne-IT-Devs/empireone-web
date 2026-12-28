@@ -487,7 +487,7 @@ HUMAN RESOURCES DEPARTMENT',
     }
     public function show($id)
     {
-        $evaluation = PMEvaluation::with(['account'])->find($id);
+        $evaluation = PMEvaluation::with(['account','employee'])->find($id);
 
         if (!$evaluation) {
             return response()->json([
@@ -675,6 +675,7 @@ HUMAN RESOURCES DEPARTMENT',
         $data = [
             'location_id' => $location_id,
             'effective_date' => $request->effective_date ?? null,
+            'decision' => $request->decision ?? null,
             'evaluator_id'           => Auth::id(),
             'position'               => $validated['position'] ?? null,
             'scores'                 => $validated['scores'],

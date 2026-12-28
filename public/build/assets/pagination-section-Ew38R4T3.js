@@ -1,1 +1,0 @@
-import{b as o,j as t}from"./app-FB26PBB3.js";import{P as r}from"./pagination-D0FIOhnm.js";import"./iconBase-CMamIN3K.js";function m(){const{applicants:a}=o(n=>n.human_resources);return t.jsx(t.Fragment,{children:t.jsx(r,{data:a})})}export{m as default};

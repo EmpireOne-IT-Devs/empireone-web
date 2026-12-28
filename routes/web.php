@@ -124,6 +124,7 @@ Route::prefix('human-resources')->name('human-resources.')->group(function () {
     Route::inertia('/reach', 'acknowledgment/reach/page')->name('reach');
     Route::inertia('/evaluation/{p_m_evaluation_id}', 'acknowledgment/evaluation/page')->name('evaluation');
     Route::inertia('/evaluation/none-regularize/{non_reg_id}', 'acknowledgment/evaluation/none-regularize-page')->name('none-regularize');
+    Route::inertia('/evaluation/probation-extension/{non_reg_id}', 'acknowledgment/evaluation/probation-extension-page')->name('probation-extension');
 
     Route::get('/pip/{pip_id}/acknowledge', function ($pip_id) {
         return Inertia::render('acknowledgment/pip/page');
