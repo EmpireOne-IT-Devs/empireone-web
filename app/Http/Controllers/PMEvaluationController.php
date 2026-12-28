@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Mail\ChangeFormEmail;
 use App\Mail\EvaluationSubmittedMail;
 use App\Mail\NonRegularizationNotice;
+use App\Mail\ProbationExtensionMail;
 use App\Models\Account\AccountEmployee;
 use App\Models\ER\EREmployeeChangeForm;
 use App\Models\ER\ERLeader;
@@ -33,9 +34,10 @@ class PMEvaluationController extends Controller
         }
 
         $validator = Validator::make($request->all(), [
-            'id'       => 'required|integer',
-            'role'     => 'required|in:supervisor,manager,hr,employee',
-            'decision' => 'nullable|in:Regularize,Extend-Probation,None-Regularize',
+            'id'             => 'required|integer',
+            'role'           => 'required|in:supervisor,manager,hr,employee',
+            'decision'       => 'nullable|in:Regularize,Extend,None-Regularize',
+            'effective_date' => 'nullable|date',
         ]);
 
         if ($validator->fails()) {
@@ -180,10 +182,25 @@ class PMEvaluationController extends Controller
 
         // Require a recommendation/decision when the Manager approves a 5th month evaluation
         $requiresDecision = $role === 'manager' && $isFifthMonth;
+        $selectedDecision = $request->input('decision');
+
         if ($requiresDecision && !$request->filled('decision')) {
             return response()->json([
                 'status'  => 'error',
                 'message' => 'Please select a recommendation / decision before approving.',
+            ], 422);
+        }
+
+        // Require an effective date when Manager selects None-Regularize or Extend
+        $requiresEffectiveDate = $role === 'manager'
+            && in_array($selectedDecision, ['None-Regularize', 'Extend'], true);
+
+        if ($requiresEffectiveDate && !$request->filled('effective_date') && empty($evaluation->effective_date)) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => $selectedDecision === 'Extend'
+                    ? 'Please select an effective date for the probation extension before approving.'
+                    : 'Please select the last day of effective date for non-regularization before approving.',
             ], 422);
         }
 
@@ -199,20 +216,29 @@ class PMEvaluationController extends Controller
         $evaluation->{$config['approved']}  = true;
         $evaluation->{$config['signature']} = $signature;
 
-        if ($requiresDecision) {
-            $evaluation->decision = $request->input('decision');
+        if ($role === 'manager' && $request->filled('decision')) {
+            $evaluation->decision = $selectedDecision;
+
+            if (in_array($selectedDecision, ['None-Regularize', 'Extend'], true)) {
+                $evaluation->effective_date = $request->input('effective_date') ?: $evaluation->effective_date;
+            } else {
+                $evaluation->effective_date = null;
+            }
         }
 
         $evaluation->save();
 
         $freshEvaluation = $evaluation->fresh();
-        $mailSent = true;
+        $mailSent  = true;
+        $mailError = null;
+        $mailTo    = null;
 
         if ($requiresDecision) {
             $hrEmail = trim((string) $freshEvaluation->hr_email);
+            $mailTo  = 'webdev@empireonegroup.com';
 
             try {
-                $mail = Mail::to('webdev@empireonegroup.com');
+                $mail = Mail::to($mailTo);
 
                 if ($hrEmail !== '' && filter_var($hrEmail, FILTER_VALIDATE_EMAIL)) {
                     $mail->cc($hrEmail);
@@ -220,14 +246,15 @@ class PMEvaluationController extends Controller
 
                 $mail->send(new EvaluationSubmittedMail($freshEvaluation));
             } catch (\Throwable $e) {
-                $mailSent = false;
+                $mailSent  = false;
+                $mailError = $e->getMessage();
                 Log::error('Failed to send EvaluationSubmittedMail.', [
                     'evaluation_id' => $freshEvaluation->id,
                     'hr_email'      => $hrEmail ?: null,
                     'error'         => $e->getMessage(),
                 ]);
             }
-        } elseif ($role === 'hr') {
+        } elseif ($role === 'hr' && $freshEvaluation->is_hr_approved) {
             $employee = !empty($freshEvaluation->employee_id)
                 ? AccountEmployee::with(['user', 'personal_information', 'department', 'account'])
                 ->where('employee_id', $freshEvaluation->employee_id)
@@ -238,9 +265,12 @@ class PMEvaluationController extends Controller
                 ? Carbon::parse($freshEvaluation->started_at)
                 : null;
 
-            if ($freshEvaluation->decision === 'Regularize') {
+            $normalizedDecision = strtolower(trim((string) $freshEvaluation->decision));
+
+            if ($normalizedDecision === 'regularize') {
                 if (!$employee) {
-                    $mailSent = false;
+                    $mailSent  = false;
+                    $mailError = "AccountEmployee not found for employee_id: '{$freshEvaluation->employee_id}'";
                     Log::warning('Skipped EREmployeeChangeForm creation: employee not found.', [
                         'evaluation_id' => $freshEvaluation->id,
                         'employee_id'   => $freshEvaluation->employee_id,
@@ -315,14 +345,16 @@ HUMAN RESOURCES DEPARTMENT',
                     ]);
 
                     $targetUser = $employee->user;
-                    $recipientEmail = $employee->eogs_email ?: $targetUser?->email;
+                    $recipientEmail = trim((string) ($employee->eogs_email ?: $targetUser?->email));
+                    $mailTo = $recipientEmail ?: null;
                     $url = url("/accounts/my_documents/{$ecf->id}/employee_change_form");
 
-                    if ($targetUser && $recipientEmail && filter_var($recipientEmail, FILTER_VALIDATE_EMAIL)) {
+                    if ($targetUser && $recipientEmail !== '' && filter_var($recipientEmail, FILTER_VALIDATE_EMAIL)) {
                         try {
                             Mail::to($recipientEmail)->send(new ChangeFormEmail($targetUser, $url));
                         } catch (\Throwable $e) {
-                            $mailSent = false;
+                            $mailSent  = false;
+                            $mailError = $e->getMessage();
                             Log::error('Failed to send ChangeFormEmail.', [
                                 'evaluation_id' => $freshEvaluation->id,
                                 'ecf_id'        => $ecf->id,
@@ -331,17 +363,19 @@ HUMAN RESOURCES DEPARTMENT',
                             ]);
                         }
                     } else {
-                        $mailSent = false;
+                        $mailSent  = false;
+                        $mailError = "Skipped ChangeFormEmail: missing user or valid email ('{$recipientEmail}').";
                         Log::warning('Skipped ChangeFormEmail due to missing recipient or user.', [
                             'evaluation_id' => $freshEvaluation->id,
                             'ecf_id'        => $ecf->id,
                         ]);
                     }
                 }
-            } elseif ($freshEvaluation->decision === 'None-Regularize') {
+            } elseif ($normalizedDecision === 'none-regularize') {
                 $targetUser = $employee?->user;
                 // Prioritize personal email for separation/non-regularization notices
                 $employeeEmail = trim((string) ($targetUser?->email ?: $employee?->eogs_email));
+                $mailTo = $employeeEmail ?: null;
 
                 $cc = array_values(array_unique(array_filter([
                     trim((string) $freshEvaluation->supervisor_email),
@@ -417,6 +451,7 @@ HUMAN RESOURCES DEPARTMENT',
                     $scorePercent = $overallAvg !== null ? round(($overallAvg / 4) * 100) . '%' : '';
 
                     $noticeData = [
+                        'id'              => $freshEvaluation->id,
                         'evaluation_id'   => $freshEvaluation->id,
                         'logo_path'       => public_path('images/empireone-cx-logo.png'),
                         'date'            => Carbon::now()->format('F d, Y'),
@@ -434,18 +469,15 @@ HUMAN RESOURCES DEPARTMENT',
                     ];
 
                     try {
+                        $mail = Mail::to($employeeEmail);
                         // Production:
-                        // $mail = Mail::to($employeeEmail);
                         // if (!empty($cc)) {
                         //     $mail->cc($cc);
                         // }
-
-                        // Testing (avoids emailing supervisor/HR/manager):
-                        // $mail = Mail::to('webdev@empireonegroup.com');
-                        $mail = Mail::to($employeeEmail);
                         $mail->send(new NonRegularizationNotice($noticeData));
                     } catch (\Throwable $e) {
-                        $mailSent = false;
+                        $mailSent  = false;
+                        $mailError = $e->getMessage();
                         Log::error('Failed to send NonRegularizationNotice.', [
                             'evaluation_id' => $freshEvaluation->id,
                             'recipient'     => $employeeEmail,
@@ -454,14 +486,96 @@ HUMAN RESOURCES DEPARTMENT',
                         ]);
                     }
                 } else {
-                    $mailSent = false;
+                    $mailSent  = false;
+                    $mailError = $employee
+                        ? "Missing or invalid employee email: '{$employeeEmail}'"
+                        : "AccountEmployee not found for employee_id: '{$freshEvaluation->employee_id}'";
                     Log::warning('Skipped NonRegularizationNotice due to missing or invalid employee email.', [
                         'evaluation_id' => $freshEvaluation->id,
                         'employee_id'   => $freshEvaluation->employee_id,
                     ]);
                 }
-            } elseif ($freshEvaluation->decision === 'Extend-Probation') {
-                // TODO: Handle Extend-Probation flow
+            } elseif (in_array($normalizedDecision, ['extend', 'extend-probation'], true)) {
+                $targetUser = $employee?->user;
+                // Active employee — prioritize work email, fall back to personal email
+                $employeeEmail = trim((string) ($employee?->eogs_email ?: $targetUser?->email));
+                $mailTo = $employeeEmail ?: null;
+
+                $cc = array_values(array_unique(array_filter([
+                    trim((string) $freshEvaluation->supervisor_email),
+                    trim((string) $freshEvaluation->hr_email),
+                    trim((string) $freshEvaluation->manager_email),
+                ], fn($email) => $email !== ''
+                    && strtolower($email) !== strtolower($employeeEmail)
+                    && filter_var($email, FILTER_VALIDATE_EMAIL))));
+
+                if ($employeeEmail !== '' && filter_var($employeeEmail, FILTER_VALIDATE_EMAIL)) {
+                    $personalInfo = $employee?->personal_information;
+                    $employeeName = trim(implode(' ', array_filter([
+                        $personalInfo?->first_name,
+                        $personalInfo?->last_name,
+                    ]))) ?: trim((string) $freshEvaluation->name);
+
+                    $originalEndAt = $startedAt?->copy()->startOfDay()->addDays(120);
+                    $newEndAt = !empty($freshEvaluation->effective_date)
+                        ? Carbon::parse($freshEvaluation->effective_date)->startOfDay()
+                        : null;
+
+                    $extensionDuration = '';
+                    if ($originalEndAt && $newEndAt && $newEndAt->greaterThan($originalEndAt)) {
+                        $months = (int) floor($originalEndAt->diffInMonths($newEndAt));
+                        $afterMonths = $originalEndAt->copy()->addMonthsNoOverflow($months);
+                        $days = (int) max(0, floor($afterMonths->diffInDays($newEndAt)));
+
+                        $parts = [];
+                        if ($months > 0) {
+                            $parts[] = $months . ' ' . ($months === 1 ? 'month' : 'months');
+                        }
+                        if ($days > 0) {
+                            $parts[] = $days . ' ' . ($days === 1 ? 'day' : 'days');
+                        }
+                        $extensionDuration = implode(' and ', $parts);
+                    }
+
+                    $noticeData = [
+                        'id'                 => $freshEvaluation->id,
+                        'evaluation_id'      => $freshEvaluation->id,
+                        'logo_path'          => public_path('images/empireone-cx-logo.png'),
+                        'date'               => Carbon::now()->format('F d, Y'),
+                        'employee_name'      => $employeeName,
+                        'family_name'        => $personalInfo?->last_name ?? '',
+                        'account'            => $employee?->account?->name ?? '',
+                        'hiring_date'        => $startedAt?->format('F d, Y') ?? '',
+                        'original_end_date'  => $originalEndAt?->format('F d, Y') ?? '',
+                        'extension_duration' => $extensionDuration,
+                        'effective_date'     => $newEndAt?->format('F d, Y') ?? '',
+                        'extension_reason'   => $freshEvaluation->remarks ?? '',
+                        'supervisor_name'    => $freshEvaluation->supervisor_name ?? '',
+                    ];
+                    $employee->update(['status' => 'Extended Probationary']);
+                    $mail = Mail::to($employeeEmail);
+                    // Production:
+                    // if (!empty($cc)) {
+                    //     $mail->cc($cc);
+                    // }
+                    $mail->send(new ProbationExtensionMail($noticeData));
+                } else {
+                    $mailSent  = false;
+                    $mailError = $employee
+                        ? "Missing or invalid employee email: '{$employeeEmail}'"
+                        : "AccountEmployee not found for employee_id: '{$freshEvaluation->employee_id}'";
+                    Log::warning('Skipped ProbationExtensionMail due to missing or invalid employee email.', [
+                        'evaluation_id' => $freshEvaluation->id,
+                        'employee_id'   => $freshEvaluation->employee_id,
+                    ]);
+                }
+            } else {
+                $mailSent  = false;
+                $mailError = "Unrecognized decision value: '{$freshEvaluation->decision}'";
+                Log::warning('Skipped final notice email: unrecognized decision.', [
+                    'evaluation_id' => $freshEvaluation->id,
+                    'decision'      => $freshEvaluation->decision,
+                ]);
             }
         }
 
@@ -479,15 +593,20 @@ HUMAN RESOURCES DEPARTMENT',
             $message = "{$config['label']} signature recorded successfully.";
         }
 
+        // Remove mail_error / mail_to before deploying to production
         return response()->json([
-            'status'  => 'success',
-            'message' => $message,
-            'data'    => $freshEvaluation,
+            'status'     => 'success',
+            'message'    => $message,
+            'mail_sent'  => $mailSent,
+            'mail_error' => $mailError,
+            'mail_to'    => $mailTo,
+            'decision'   => $freshEvaluation->decision,
+            'data'       => $freshEvaluation,
         ], 200);
     }
     public function show($id)
     {
-        $evaluation = PMEvaluation::with(['account','employee'])->find($id);
+        $evaluation = PMEvaluation::with(['account', 'employee'])->find($id);
 
         if (!$evaluation) {
             return response()->json([

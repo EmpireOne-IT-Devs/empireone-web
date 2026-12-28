@@ -229,8 +229,8 @@ export default function ProbationExtensionFormSection({
     const user = pageProps?.auth?.user;
     const currentUserId = user?.id ?? user?.account_employee?.user_id ?? null;
     const { evaluation } = useSelector((state) => state.human_resources);
-    const personal_information = evaluation?.employee?.personal_information
- console.log('evaluation',evaluation?.employee?.personal_information)
+    const personal_information = evaluation?.employee?.personal_information;
+    console.log("evaluation", evaluation?.employee?.personal_information);
     const record =
         evaluationProp ??
         dataProp ??
@@ -443,17 +443,11 @@ export default function ProbationExtensionFormSection({
         null;
 
     const rawOriginalEndDate =
-        record?.original_end_date ||
-        record?.probation_end_date ||
-        record?.end_date ||
-        null;
+        record?.started_at && moment(record.started_at).isValid()
+            ? moment(record.started_at).add(120, "days").format("YYYY-MM-DD")
+            : null;
 
-    const rawNewEndDate =
-        record?.new_end_date ||
-        record?.extended_end_date ||
-        record?.extension_end_date ||
-        record?.effective_date ||
-        null;
+    const rawNewEndDate =record?.effective_date;
 
     const extensionDuration =
         record?.extension_duration ||

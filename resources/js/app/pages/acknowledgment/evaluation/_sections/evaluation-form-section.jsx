@@ -17,8 +17,8 @@ const EMPTY_EVALUATION = {};
 
 const DECISION_OPTIONS = [
     { value: "Regularize", label: "Regularize" },
-    { value: "Extend-Probation", label: "Extend-Probation" },
     { value: "None-Regularize", label: "None-Regularize" },
+    { value: "Extend", label: "Extend" },
 ];
 
 const PRINT_STYLES = `
@@ -68,6 +68,27 @@ const DATE_TIME_FORMATTER = new Intl.DateTimeFormat("en-PH", {
     hour: "numeric",
     minute: "2-digit",
 });
+
+function getLocalToday() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+}
+
+function toDateInputValue(value) {
+    if (!value) return "";
+    const str = String(value).trim();
+    const match = str.match(/^(\d{4}-\d{2}-\d{2})/);
+    if (match) return match[1];
+    const parsed = new Date(str);
+    if (Number.isNaN(parsed.getTime())) return "";
+    const year = parsed.getFullYear();
+    const month = String(parsed.getMonth() + 1).padStart(2, "0");
+    const day = String(parsed.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+}
 
 function parseScore(value) {
     if (value === null || value === undefined || value === "") return null;
@@ -163,6 +184,7 @@ export default function EvaluationFormSection() {
 
     const [expanded, setExpanded] = useState({});
     const [decision, setDecision] = useState("");
+    const [effectiveDate, setEffectiveDate] = useState("");
     const [signingRole, setSigningRole] = useState(null); // 'hr' | 'supervisor' | 'manager' | null
     const [feedback, setFeedback] = useState(null); // { type: 'success' | 'error', message: string }
 
@@ -170,6 +192,7 @@ export default function EvaluationFormSection() {
     useEffect(() => {
         if (!evaluation?.id) return;
         setDecision(evaluation.decision || "");
+        setEffectiveDate(toDateInputValue(evaluation.effective_date));
 
         if (lastLoadedIdRef.current !== evaluation.id) {
             lastLoadedIdRef.current = evaluation.id;
@@ -188,6 +211,11 @@ export default function EvaluationFormSection() {
     }, [evaluation]);
 
     const data = evaluation ?? EMPTY_EVALUATION;
+    const today = getLocalToday();
+
+    const isExtension = decision === "Extend";
+    const isNonRegularize = decision === "None-Regularize";
+    const needsEffectiveDate = isNonRegularize || isExtension;
 
     const isFifthMonth =
         String(data.evaluation_type || "")
@@ -297,7 +325,8 @@ export default function EvaluationFormSection() {
                 name: data.manager_name || "Unassigned",
                 approved: Boolean(data.is_manager_approved),
                 signature: data.manager_signature || null,
-                canSign: !isFifthMonth && isSameUser(data.manager_user_id),
+                // Manager always approves via the Manager Approval panel below so a decision is selected
+                canSign: false,
             },
         ],
         [
@@ -312,16 +341,13 @@ export default function EvaluationFormSection() {
             data.is_supervisor_approved,
             data.supervisor_signature,
             data.manager_name,
-            data.manager_user_id,
             data.is_manager_approved,
             data.manager_signature,
         ],
     );
 
     const canManagerApprove =
-        isFifthMonth &&
-        currentStage === "manager" &&
-        isSameUser(data.manager_user_id);
+        currentStage === "manager" && isSameUser(data.manager_user_id);
 
     const allExpanded =
         categories.length > 0 && categories.every((c) => expanded[c.name]);
@@ -342,6 +368,17 @@ export default function EvaluationFormSection() {
         setExpanded((prev) => ({ ...prev, [name]: !prev[name] }));
     }, []);
 
+    const handleDecisionChange = useCallback((e) => {
+        const nextDecision = e.target.value;
+        setDecision(nextDecision);
+        if (
+            nextDecision !== "None-Regularize" &&
+            nextDecision !== "Extend"
+        ) {
+            setEffectiveDate("");
+        }
+    }, []);
+
     const isBusy = signingRole !== null;
 
     const handleSignEvaluation = useCallback(
@@ -357,6 +394,16 @@ export default function EvaluationFormSection() {
                 return;
             }
 
+            if (role === "manager" && needsEffectiveDate && !effectiveDate) {
+                setFeedback({
+                    type: "error",
+                    message: isExtension
+                        ? "Please select an effective date for the probation extension before approving."
+                        : "Please select the last day of effective date for non-regularization before approving.",
+                });
+                return;
+            }
+
             setSigningRole(role);
             setFeedback(null);
 
@@ -364,7 +411,14 @@ export default function EvaluationFormSection() {
                 const payload = {
                     id: data.id,
                     role,
-                    ...(role === "manager" && decision ? { decision } : {}),
+                    ...(role === "manager" && decision
+                        ? {
+                              decision,
+                              effective_date: needsEffectiveDate
+                                  ? effectiveDate
+                                  : null,
+                          }
+                        : {}),
                 };
                 const res = await sign_the_evaluation_service(payload);
 
@@ -400,10 +454,22 @@ export default function EvaluationFormSection() {
                 setSigningRole(null);
             }
         },
-        [data.id, decision, isBusy],
+        [
+            data.id,
+            decision,
+            effectiveDate,
+            isBusy,
+            isExtension,
+            needsEffectiveDate,
+        ],
     );
 
     const activeDecision = decision || data.decision || "";
+    const activeEffectiveDate =
+        activeDecision === "None-Regularize" || activeDecision === "Extend"
+            ? (canManagerApprove ? effectiveDate : data.effective_date) || ""
+            : "";
+
     const statusPillClass = isPassed
         ? "border-emerald-300 bg-emerald-50 text-emerald-800"
         : isFailed
@@ -659,10 +725,24 @@ export default function EvaluationFormSection() {
 
                                 {activeDecision && (
                                     <div className="text-right text-[11px] text-slate-600 print:text-[10px]">
-                                        <span className="font-semibold text-slate-800">
-                                            Decision:
-                                        </span>{" "}
-                                        {activeDecision}
+                                        <div>
+                                            <span className="font-semibold text-slate-800">
+                                                Decision:
+                                            </span>{" "}
+                                            {activeDecision}
+                                        </div>
+                                        {activeEffectiveDate && (
+                                            <div className="mt-0.5">
+                                                <span className="font-semibold text-slate-800">
+                                                    {activeDecision === "Extend"
+                                                        ? "Extension Effective Date:"
+                                                        : "Effective Date:"}
+                                                </span>{" "}
+                                                {formatDate(
+                                                    activeEffectiveDate,
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
                                 )}
                             </div>
@@ -917,6 +997,11 @@ export default function EvaluationFormSection() {
                                                 <span className="font-serif text-[11px] italic text-emerald-700">
                                                     Approved
                                                 </span>
+                                            ) : person.key === "manager" &&
+                                              canManagerApprove ? (
+                                                <span className="text-[10px] italic text-blue-600 print:hidden">
+                                                    Select decision below
+                                                </span>
                                             ) : (
                                                 <span className="text-[10px] italic text-slate-400 print:hidden">
                                                     Pending
@@ -939,107 +1024,195 @@ export default function EvaluationFormSection() {
                     </div>
                 </article>
 
-                {/* Non-printing Manager Approval Panel (5th Month only) */}
-                {isFifthMonth && (
-                    <section className="mx-auto mt-5 max-w-[820px] rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 print:hidden">
-                        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                            <div>
-                                <h2 className="text-sm font-bold text-slate-900">
-                                    Manager Approval
-                                </h2>
-                                <p className="text-xs text-slate-500">
-                                    Hidden when printing. Select a decision and
-                                    approve this 5th month evaluation.
-                                </p>
-                            </div>
-                            <span
-                                className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                                    currentStage === "completed"
-                                        ? "bg-emerald-100 text-emerald-700"
-                                        : "bg-blue-100 text-blue-700"
-                                }`}
-                            >
-                                {currentStage === "completed"
-                                    ? "All Approved"
-                                    : `${currentStage} Stage`}
-                            </span>
-                        </div>
-
-                        {currentStage === "completed" ? (
-                            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
-                                <span className="inline-flex items-center gap-1.5 font-bold">
-                                    <CheckIcon className="h-3.5 w-3.5 text-emerald-600" />
-                                    All approvals completed.
-                                </span>{" "}
-                                Final decision:{" "}
-                                <strong>{data.decision || "Recorded"}</strong>.
-                            </div>
-                        ) : data.is_manager_approved ? (
-                            <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
-                                Manager approved with decision{" "}
-                                <strong>{data.decision || "Recorded"}</strong>.
-                                Waiting for {hrName || "HR Representative"} to
-                                sign above.
-                            </div>
-                        ) : canManagerApprove ? (
-                            <div className="space-y-3">
-                                <div>
-                                    <label
-                                        htmlFor="decision"
-                                        className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-600"
-                                    >
-                                        Recommendation / Decision
-                                    </label>
-                                    <select
-                                        id="decision"
-                                        value={decision}
-                                        disabled={isBusy}
-                                        onChange={(e) =>
-                                            setDecision(e.target.value)
-                                        }
-                                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none transition focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
-                                    >
-                                        <option value="">
-                                            Select a decision...
-                                        </option>
-                                        {DECISION_OPTIONS.map((opt) => (
-                                            <option
-                                                key={opt.value}
-                                                value={opt.value}
-                                            >
-                                                {opt.label}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                <div className="flex flex-wrap items-center gap-2 pt-1">
-                                    <button
-                                        type="button"
-                                        disabled={isBusy || !data.id}
-                                        onClick={() =>
-                                            handleSignEvaluation("manager", {
-                                                requireDecision: true,
-                                            })
-                                        }
-                                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-                                    >
-                                        <CheckIcon className="h-3.5 w-3.5" />
-                                        {signingRole === "manager"
-                                            ? "Signing..."
-                                            : "Approve as Manager"}
-                                    </button>
-                                </div>
-                            </div>
-                        ) : (
-                            <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs italic text-slate-600">
-                                {!data.is_supervisor_approved
-                                    ? `Waiting for ${data.supervisor_name || "Immediate Supervisor"} to sign before Manager approval.`
-                                    : `Waiting for ${data.manager_name || "Next Level Manager"} to select a decision and approve.`}
+                {/* Non-printing Manager Approval Panel */}
+                <section className="mx-auto mt-5 max-w-[820px] rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 print:hidden">
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 className="text-sm font-bold text-slate-900">
+                                Manager Approval
+                            </h2>
+                            <p className="text-xs text-slate-500">
+                                Hidden when printing. Select a decision and
+                                approve this{" "}
+                                {data.evaluation_type
+                                    ? data.evaluation_type.toLowerCase()
+                                    : "performance"}{" "}
+                                evaluation.
                             </p>
-                        )}
-                    </section>
-                )}
+                        </div>
+                        <span
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                                currentStage === "completed"
+                                    ? "bg-emerald-100 text-emerald-700"
+                                    : "bg-blue-100 text-blue-700"
+                            }`}
+                        >
+                            {currentStage === "completed"
+                                ? "All Approved"
+                                : `${currentStage} Stage`}
+                        </span>
+                    </div>
+
+                    {currentStage === "completed" ? (
+                        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
+                            <span className="inline-flex items-center gap-1.5 font-bold">
+                                <CheckIcon className="h-3.5 w-3.5 text-emerald-600" />
+                                All approvals completed.
+                            </span>{" "}
+                            Final decision:{" "}
+                            <strong>{data.decision || "Recorded"}</strong>
+                            {data.effective_date &&
+                                (data.decision === "None-Regularize" ||
+                                    data.decision === "Extend") && (
+                                    <>
+                                        {" "}
+                                        (Effective:{" "}
+                                        <strong>
+                                            {formatDate(data.effective_date)}
+                                        </strong>
+                                        )
+                                    </>
+                                )}
+                            .
+                        </div>
+                    ) : data.is_manager_approved ? (
+                        <div className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
+                            Manager approved with decision{" "}
+                            <strong>{data.decision || "Recorded"}</strong>
+                            {data.effective_date &&
+                                (data.decision === "None-Regularize" ||
+                                    data.decision === "Extend") && (
+                                    <>
+                                        {" "}
+                                        (Effective:{" "}
+                                        <strong>
+                                            {formatDate(data.effective_date)}
+                                        </strong>
+                                        )
+                                    </>
+                                )}
+                            . Waiting for {hrName || "HR Representative"} to sign
+                            above.
+                        </div>
+                    ) : canManagerApprove ? (
+                        <div className="space-y-3">
+                            <div>
+                                <label
+                                    htmlFor="decision"
+                                    className="mb-1 block text-[11px] font-bold uppercase tracking-wide text-slate-600"
+                                >
+                                    Recommendation / Decision{" "}
+                                    <span className="text-rose-600">*</span>
+                                </label>
+                                <select
+                                    id="decision"
+                                    value={decision}
+                                    disabled={isBusy}
+                                    required
+                                    onChange={handleDecisionChange}
+                                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none transition focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
+                                >
+                                    <option value="">
+                                        Select a decision...
+                                    </option>
+                                    {DECISION_OPTIONS.map((opt) => (
+                                        <option
+                                            key={opt.value}
+                                            value={opt.value}
+                                        >
+                                            {opt.label}
+                                        </option>
+                                    ))}
+                                </select>
+                                {data.decision && (
+                                    <p className="mt-1 text-[11px] text-slate-500">
+                                        Current recommendation:{" "}
+                                        <strong className="text-slate-700">
+                                            {data.decision}
+                                        </strong>
+                                    </p>
+                                )}
+                            </div>
+
+                            {/* Effective Date (shown for None-Regularize and Extend) */}
+                            {needsEffectiveDate && (
+                                <div
+                                    className={`space-y-1.5 rounded-lg border p-3.5 ${
+                                        isExtension
+                                            ? "border-blue-200 bg-blue-50/70"
+                                            : "border-rose-200 bg-rose-50/70"
+                                    }`}
+                                >
+                                    <label
+                                        htmlFor="effective_date"
+                                        className={`block text-[11px] font-bold uppercase tracking-wide ${
+                                            isExtension
+                                                ? "text-blue-800"
+                                                : "text-rose-800"
+                                        }`}
+                                    >
+                                        {isExtension
+                                            ? "Extension Effective Date"
+                                            : "Last Day Of Effective Date"}{" "}
+                                        <span className="text-rose-600">*</span>
+                                    </label>
+                                    <p
+                                        className={`text-[11px] ${
+                                            isExtension
+                                                ? "text-blue-700"
+                                                : "text-rose-700"
+                                        }`}
+                                    >
+                                        {isExtension
+                                            ? "Please provide the effective end date for this probation extension."
+                                            : "Please provide the last day of effective date for this non-regularization decision."}
+                                    </p>
+                                    <input
+                                        id="effective_date"
+                                        name="effective_date"
+                                        type="date"
+                                        min={today}
+                                        value={effectiveDate}
+                                        disabled={isBusy}
+                                        required
+                                        onChange={(e) =>
+                                            setEffectiveDate(e.target.value)
+                                        }
+                                        className={`mt-1 block w-full max-w-xs rounded-lg border bg-white px-3 py-2 text-xs text-slate-900 outline-none transition focus:ring-2 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400 ${
+                                            isExtension
+                                                ? "border-blue-300 focus:border-blue-500 focus:ring-blue-500/20"
+                                                : "border-rose-300 focus:border-rose-500 focus:ring-rose-500/20"
+                                        }`}
+                                    />
+                                </div>
+                            )}
+
+                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                                <button
+                                    type="button"
+                                    disabled={isBusy || !data.id}
+                                    onClick={() =>
+                                        handleSignEvaluation("manager", {
+                                            requireDecision: true,
+                                        })
+                                    }
+                                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                    <CheckIcon className="h-3.5 w-3.5" />
+                                    {signingRole === "manager"
+                                        ? "Signing..."
+                                        : "Approve as Manager"}
+                                </button>
+                            </div>
+                        </div>
+                    ) : (
+                        <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs italic text-slate-600">
+                            {!data.is_supervisor_approved
+                                ? `Waiting for ${data.supervisor_name || "Immediate Supervisor"} to sign before Manager approval.`
+                                : `Waiting for ${data.manager_name || "Next Level Manager"} to select a decision and approve.`}
+                        </p>
+                    )}
+                </section>
             </div>
         </>
     );
