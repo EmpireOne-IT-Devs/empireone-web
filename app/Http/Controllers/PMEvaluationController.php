@@ -682,37 +682,30 @@ HUMAN RESOURCES DEPARTMENT',
 
     public function get_probationary_evaluation()
     {
+        $today           = Carbon::now()->toDateString();
+        $upcomingEnd     = Carbon::now()->addDays(7)->toDateString();
         $threeMonthStart = Carbon::now()->subMonths(3)->toDateString();
         $threeMonthEnd   = Carbon::now()->addDays(7)->subMonths(3)->toDateString();
         $fiveMonthStart  = Carbon::now()->subMonths(5)->toDateString();
         $fiveMonthEnd    = Carbon::now()->addDays(7)->subMonths(5)->toDateString();
 
-        $employees = AccountEmployee::where(function ($query) use (
-            $threeMonthStart,
-            $threeMonthEnd,
-            $fiveMonthStart,
-            $fiveMonthEnd
-        ) {
-            $query->whereRaw(
-                "STR_TO_DATE(started_at, '%M %d, %Y') BETWEEN ? AND ?",
-                [$threeMonthStart, $threeMonthEnd]
-            )->orWhereRaw(
-                "STR_TO_DATE(started_at, '%M %d, %Y') BETWEEN ? AND ?",
-                [$fiveMonthStart, $fiveMonthEnd]
-            );
-        })->with([
+        $relations = [
             'personal_information',
             'department_manager.user.account_employee',
             'department_manager.user.personal_information',
             'er_leader.user.account_employee',
             'er_leader.user.personal_information',
-        ])->get();
+        ];
 
-        $employees->each(function ($employee) use ($threeMonthStart, $threeMonthEnd) {
-            $startDate = Carbon::parse($employee->started_at)->toDateString();
-            $employee->evaluation_period = ($startDate >= $threeMonthStart && $startDate <= $threeMonthEnd)
-                ? '3rd Month'
-                : '5th Month';
+        $upsertEvaluation = function (
+            $employee,
+            string $evaluationType,
+            ?string $fallbackStartDate = null,
+            $extensionEndDate = null
+        ) {
+            $startDate = !empty($employee->started_at)
+                ? Carbon::parse($employee->started_at)->toDateString()
+                : $fallbackStartDate;
 
             // Employee full name
             $firstName = data_get($employee, 'personal_information.first_name', '');
@@ -731,22 +724,56 @@ HUMAN RESOURCES DEPARTMENT',
             $mgrLast     = data_get($managerUser, 'personal_information.last_name', '');
             $mgrName     = trim("{$mgrFirst} {$mgrLast}");
 
+            if ($evaluationType === 'Extended') {
+                $extensionPeriod = !empty($extensionEndDate)
+                    ? 'Extended until ' . Carbon::parse($extensionEndDate)->format('F d, Y')
+                    : 'Extended';
+
+                PMEvaluation::updateOrCreate(
+                    [
+                        'employee_id'       => $employee->employee_id,
+                        'evaluation_type'   => 'Extended',
+                        'evaluation_period' => $extensionPeriod,
+                    ],
+                    [
+                        'name'               => $fullName ?: null,
+                        'position'           => $employee?->position ?? null,
+                        'started_at'         => $startDate,
+                        'supervisor_id'      => data_get($leaderUser, 'account_employee.employee_id'),
+                        'supervisor_user_id' => data_get($leaderUser, 'id'),
+                        'supervisor_name'    => $supName ?: null,
+                        'supervisor_email'   => data_get($leaderUser, 'account_employee.eogs_email'),
+                        'manager_id'         => data_get($managerUser, 'account_employee.employee_id'),
+                        'manager_user_id'    => data_get($managerUser, 'id'),
+                        'manager_name'       => $mgrName ?: null,
+                        'manager_email'      => data_get($managerUser, 'account_employee.eogs_email'),
+                        'hr_id'              => '26011207',
+                        'hr_user_id'         => '58',
+                        'hr_first_name'      => 'Anthony',
+                        'hr_last_name'       => 'Aragon',
+                        'hr_email'           => 'anthony@empireonegroup.com',
+                    ]
+                );
+
+                return;
+            }
+
             PMEvaluation::updateOrCreate(
                 [
                     'employee_id'     => $employee->employee_id,
-                    'evaluation_type' => $employee->evaluation_period,
+                    'evaluation_type' => $evaluationType,
                 ],
                 [
-                    'name'               => $fullName ?? null,
-                    'position' => $employee?->position ?? null,
+                    'name'               => $fullName ?: null,
+                    'position'           => $employee?->position ?? null,
                     'started_at'         => $startDate,
                     'supervisor_id'      => data_get($leaderUser, 'account_employee.employee_id'),
                     'supervisor_user_id' => data_get($leaderUser, 'id'),
-                    'supervisor_name'    => $supName ?? null,
+                    'supervisor_name'    => $supName ?: null,
                     'supervisor_email'   => data_get($leaderUser, 'account_employee.eogs_email'),
                     'manager_id'         => data_get($managerUser, 'account_employee.employee_id'),
                     'manager_user_id'    => data_get($managerUser, 'id'),
-                    'manager_name'       => $mgrName ?? null,
+                    'manager_name'       => $mgrName ?: null,
                     'manager_email'      => data_get($managerUser, 'account_employee.eogs_email'),
                     'hr_id'              => '26011207',
                     'hr_user_id'         => '58',
@@ -755,11 +782,72 @@ HUMAN RESOURCES DEPARTMENT',
                     'hr_email'           => 'anthony@empireonegroup.com',
                 ]
             );
+        };
+
+        // 1. 3rd Month & 5th Month evaluations
+        $employees = AccountEmployee::where(function ($query) use (
+            $threeMonthStart,
+            $threeMonthEnd,
+            $fiveMonthStart,
+            $fiveMonthEnd
+        ) {
+            $query->whereRaw(
+                "STR_TO_DATE(started_at, '%M %d, %Y') BETWEEN ? AND ?",
+                [$threeMonthStart, $threeMonthEnd]
+            )->orWhereRaw(
+                "STR_TO_DATE(started_at, '%M %d, %Y') BETWEEN ? AND ?",
+                [$fiveMonthStart, $fiveMonthEnd]
+            );
+        })->with($relations)->get();
+
+        $employees->each(function ($employee) use ($threeMonthStart, $threeMonthEnd, $upsertEvaluation) {
+            $startDate = Carbon::parse($employee->started_at)->toDateString();
+            $employee->evaluation_period = ($startDate >= $threeMonthStart && $startDate <= $threeMonthEnd)
+                ? '3rd Month'
+                : '5th Month';
+
+            $upsertEvaluation($employee, $employee->evaluation_period, $startDate);
         });
 
+        // 2. Extended evaluations (within 7 days of the extension effective_date)
+        $extendedEvaluations = PMEvaluation::whereIn('decision', ['Extend', 'Extend-Probation'])
+            ->where('is_hr_approved', true)
+            ->whereNotNull('employee_id')
+            ->whereDate('effective_date', '>=', $today)
+            ->whereDate('effective_date', '<=', $upcomingEnd)
+            ->orderBy('effective_date')
+            ->get()
+            ->keyBy('employee_id');
+
+        $extendedEmployees = collect();
+
+        if ($extendedEvaluations->isNotEmpty()) {
+            $extendedEmployees = AccountEmployee::whereIn(
+                'employee_id',
+                $extendedEvaluations->keys()->all()
+            )->with($relations)->get();
+
+            $extendedEmployees->each(function ($employee) use ($extendedEvaluations, $upsertEvaluation) {
+                $previousEval = $extendedEvaluations->get($employee->employee_id);
+                $fallbackStart = !empty($previousEval?->started_at)
+                    ? Carbon::parse($previousEval->started_at)->toDateString()
+                    : null;
+
+                $employee->evaluation_period = 'Extended';
+
+                $upsertEvaluation(
+                    $employee,
+                    'Extended',
+                    $fallbackStart,
+                    $previousEval?->effective_date
+                );
+            });
+        }
+
         return response()->json([
-            'users'  => $employees,
-            'status' => 'success',
+            'users'          => $employees->concat($extendedEmployees)->values(),
+            'extended_users' => $extendedEmployees,
+            'status'         => 'success',
         ], 200);
     }
 
