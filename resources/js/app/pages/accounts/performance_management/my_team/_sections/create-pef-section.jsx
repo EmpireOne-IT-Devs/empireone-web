@@ -236,10 +236,21 @@ export default function PerformanceEvaluationForm({ props_data }) {
     const dispatch = useDispatch();
 
     const status = getUrlStatus();
+    const normalizedStatus = String(status || "")
+        .trim()
+        .toLowerCase();
+
     const activeEvaluation =
-        status === "5th Month"
-            ? props_data?.evaluation5th
-            : props_data?.evaluation3th || props_data?.evaluation5th || null;
+        normalizedStatus === "extended"
+            ? props_data?.evaluation_extended || null
+            : normalizedStatus === "5th month"
+              ? props_data?.evaluation5th || null
+              : normalizedStatus === "3rd month"
+                ? props_data?.evaluation3th || null
+                : props_data?.evaluation_extended ||
+                  props_data?.evaluation5th ||
+                  props_data?.evaluation3th ||
+                  null;
 
     const evaluationType = activeEvaluation?.evaluation_type ?? "";
 

@@ -42,9 +42,10 @@ class AccountEmployeeController extends Controller
             $query->where('supervisor_user_id', $authId)
                 ->orWhere('manager_user_id', $authId);
         })->where('status', 'Pending');
-        
+
         $probation3rd = (clone $evaluationQuery)->where('evaluation_type', '3rd Month')->count();
         $probation5th = (clone $evaluationQuery)->where('evaluation_type', '5th Month')->count();
+        $extended = (clone $evaluationQuery)->where('evaluation_type', 'Extended')->count();
 
         // Coaching Sessions
         $coachingsQuery = PMReach::where(function ($query) use ($authId) {
@@ -94,6 +95,7 @@ class AccountEmployeeController extends Controller
                 'probationary' => $probationary,
                 'probation_3rd_review' => $probation3rd,
                 'probation_5th_review' => $probation5th,
+                'extended' => $extended,
                 'total' => $totalTeam,
             ],
             'coachings' => [

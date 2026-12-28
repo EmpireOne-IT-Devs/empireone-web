@@ -12,6 +12,7 @@ import {
     ShieldAlert,
     Check,
     CalendarCheck,
+    CalendarClock,
     ClipboardList,
     UserCog,
     FileCheck2,
@@ -25,6 +26,8 @@ import { Link } from "@inertiajs/react";
 
 export default function CardSection() {
     const [activeTeamCard, setActiveTeamCard] = useState("total-team");
+    const [activeReviewCard, setActiveReviewCard] =
+        useState("probationary_3rd");
     const [activeCoachingCard, setActiveCoachingCard] =
         useState("total-coaching");
     const [activeDisciplinaryCard, setActiveDisciplinaryCard] =
@@ -80,6 +83,11 @@ export default function CardSection() {
             iconBg: "bg-purple-50 text-purple-600",
             link: "/accounts/administrator/performance_management/my_team?status=Probationary",
         },
+    ];
+
+    // Row 2: Probationary Reviews & Extended Metrics
+    const extendedCount = regData.extended ?? regData.probation_extended ?? 0;
+    const probationReviewCards = [
         {
             id: "probationary_3rd",
             title: "Probationary 3rd Review",
@@ -108,9 +116,20 @@ export default function CardSection() {
             iconBg: "bg-orange-50 text-orange-600",
             link: "/accounts/administrator/performance_management/my_team?status=5th Month",
         },
+        {
+            id: "extended",
+            title: "Extended",
+            count: extendedCount,
+            percentage: getPercentage(extendedCount, totalTeamCount),
+            icon: CalendarClock,
+            activeRing: "border-blue-500 ring-2 ring-blue-500/20 shadow-md",
+            barColor: "bg-blue-600",
+            iconBg: "bg-blue-50 text-blue-600",
+            link: "/accounts/administrator/performance_management/my_team?status=Extended",
+        },
     ];
 
-    // Row 2: Coaching Metrics
+    // Row 3: Coaching Metrics
     const totalCoachingCount = coachingData.total || 0;
     const coachingCards = [
         {
@@ -151,7 +170,7 @@ export default function CardSection() {
         },
     ];
 
-    // Row 3: Corrective Actions Metrics
+    // Row 4: Corrective Actions Metrics
     const totalCACount = correctiveData.total || 0;
     const disciplinaryCards = [
         {
@@ -232,16 +251,16 @@ export default function CardSection() {
         },
     ];
 
-    // Row 4: PIP Metrics
+    // Row 5: PIP Metrics
     const totalPipCount =
         pipData.total ??
         (pipData.pending || 0) +
-        (pipData.pending_manager_approval || 0) +
+            (pipData.pending_manager_approval || 0) +
             (pipData.pending_hr_approval || 0) +
             (pipData.awaiting_employee_acknowledgment || 0) +
             (pipData.active_pip || 0) +
             (pipData.pending_final_acknowledgment || 0) +
-            (pipData.closed_failed || 0) +
+            (pipData.closed_passed || 0) +
             (pipData.closed_failed || 0);
     const pipCards = [
         {
@@ -255,14 +274,11 @@ export default function CardSection() {
             iconBg: "bg-slate-100 text-slate-800",
             link: "/accounts/administrator/performance_management/pip?status=all",
         },
-          {
+        {
             id: "pending",
             title: "Pending",
             count: pipData.pending || 0,
-            percentage: getPercentage(
-                pipData.pending,
-                totalPipCount,
-            ),
+            percentage: getPercentage(pipData.pending, totalPipCount),
             icon: UserCog,
             activeRing: "border-amber-500 ring-2 ring-amber-500/20 shadow-md",
             barColor: "bg-amber-500",
@@ -449,11 +465,29 @@ export default function CardSection() {
                     teamCards,
                     activeTeamCard,
                     setActiveTeamCard,
-                    "sm:grid-cols-2 lg:grid-cols-5",
+                    "sm:grid-cols-2 lg:grid-cols-3",
                 )}
             </section>
 
-            {/* Row 2: Coaching Sessions */}
+            {/* Row 2: Probationary Reviews & Extensions */}
+            <section className="space-y-3">
+                <div>
+                    <h2 className="text-base font-semibold text-slate-900">
+                        Probationary Reviews &amp; Extensions
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                        Upcoming 3rd month, 5th month, and extended evaluations
+                    </p>
+                </div>
+                {renderCardRow(
+                    probationReviewCards,
+                    activeReviewCard,
+                    setActiveReviewCard,
+                    "sm:grid-cols-2 lg:grid-cols-3",
+                )}
+            </section>
+
+            {/* Row 3: Coaching Sessions */}
             <section className="space-y-3">
                 <div>
                     <h2 className="text-base font-semibold text-slate-900">
@@ -471,7 +505,7 @@ export default function CardSection() {
                 )}
             </section>
 
-            {/* Row 3: Corrective Actions & Workflow */}
+            {/* Row 4: Corrective Actions & Workflow */}
             <section className="space-y-3">
                 <div>
                     <h2 className="text-base font-semibold text-slate-900">
@@ -489,7 +523,7 @@ export default function CardSection() {
                 )}
             </section>
 
-            {/* Row 4: Performance Improvement Plans (PIP) */}
+            {/* Row 5: Performance Improvement Plans (PIP) */}
             <section className="space-y-3">
                 <div>
                     <h2 className="text-base font-semibold text-slate-900">

@@ -21,7 +21,7 @@ export default function MenuSection({ props_data }) {
                 <CreateCorrectiveActionSection props_data={props_data} />
             ),
         },
-        ...(props_data?.evaluation3th || props_data?.evaluation5th
+        ...(props_data?.evaluation3th || props_data?.evaluation5th ||  props_data?.evaluation_extended
             ? [
                   {
                       // Case 1: Passing a custom JSX component directly

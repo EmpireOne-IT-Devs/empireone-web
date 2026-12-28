@@ -64,6 +64,8 @@ class ERLeaderController extends Controller
             $query->whereHas('evaluation5th');
         } elseif ($request->status === '3rd Month') {
             $query->whereHas('evaluation3th');
+        } elseif ($request->status === 'Extended') {
+            $query->whereHas('evaluation_extended');
         } elseif ($request->filled('status')) {
             $query->where('status', $request->status);
         }
@@ -93,6 +95,7 @@ class ERLeaderController extends Controller
             'user',
             'evaluation3th',
             'evaluation5th',
+            'evaluation_extended',
             'er_leader.employee.personal_information',
             'department_manager.personal_information',
             'reaches' => function ($q) use ($month, $year) {
@@ -100,9 +103,10 @@ class ERLeaderController extends Controller
                     ->whereYear('created_at', $year);
             },
         ])
-            ->withExists(['evaluation3th', 'evaluation5th'])
+            ->withExists(['evaluation3th', 'evaluation5th', 'evaluation_extended'])
             ->orderByDesc('evaluation3th_exists')
             ->orderByDesc('evaluation5th_exists')
+            ->orderByDesc('evaluation_extended_exists')
             ->paginate(10);
 
         return response()->json($teams, 200);

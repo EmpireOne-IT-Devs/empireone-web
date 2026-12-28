@@ -83,6 +83,14 @@ class AccountEmployee extends Model
             ->where('evaluation_type', '3rd Month')->where('status', 'Pending');
     }
 
+    public function evaluation_extended()
+    {
+        return $this->hasOne(PMEvaluation::class, 'employee_id', 'employee_id')
+            ->where('evaluation_type', 'Extended')
+            ->where('status', 'Pending')
+            ->latest('id');
+    }
+    
     public function evaluation5th()
     {
         return $this->hasOne(PMEvaluation::class, 'employee_id', 'employee_id')

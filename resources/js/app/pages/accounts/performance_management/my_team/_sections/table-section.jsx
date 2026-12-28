@@ -317,13 +317,17 @@ export default function TableSection({ isloading }) {
                 getCompletionDetails(item);
 
             const hasEvaluation = Boolean(
-                item?.evaluation3th || item?.evaluation5th,
+                item?.evaluation_extended ||
+                item?.evaluation5th ||
+                item?.evaluation3th,
             );
-            const evalLabel = item?.evaluation5th
-                ? "5th Month Eval"
-                : item?.evaluation3th
-                  ? "3rd Month Eval"
-                  : "";
+            const evalLabel = item?.evaluation_extended
+                ? "Extended Eval"
+                : item?.evaluation5th
+                  ? "5th Month Eval"
+                  : item?.evaluation3th
+                    ? "3rd Month Eval"
+                    : "";
 
             return {
                 id: item?.id,
