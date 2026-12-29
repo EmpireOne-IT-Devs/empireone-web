@@ -50,6 +50,8 @@ export default function SidebarSection() {
     const subPath = currentPathname.split("/")[4];
     const account_role = currentPathname.split("/")[2];
     const locationId = data?.user?.account_employee?.location_id;
+    const departmentId = Number(data?.user?.account_employee?.department_id);
+    const isDept5 = departmentId === 5;
 
     // Reads hr_count from Inertia shared props, app slice, or human_resources slice
     const hrCount =
@@ -58,10 +60,11 @@ export default function SidebarSection() {
         humanResourcesState?.hr_count ||
         {};
 
-    const totalHrCount =
-        Number(hrCount?.pip_count || 0) +
-        Number(hrCount?.coaching_count || 0) +
-        Number(hrCount?.corrective_action_count || 0);
+    const totalHrCount = isDept5
+        ? Number(hrCount?.corrective_action_count || 0)
+        : Number(hrCount?.pip_count || 0) +
+          Number(hrCount?.coaching_count || 0) +
+          Number(hrCount?.corrective_action_count || 0);
 
     const [openDropdowns, setOpenDropdowns] = useState(() => ({
         ...savedOpenDropdowns,
@@ -179,70 +182,78 @@ export default function SidebarSection() {
         current: path === "talent_acquisition" && subPath === child.subSlug,
     }));
 
-    const humanResourcesChildren = [
-        {
-            name: "Employees",
-            href: `/accounts/${account_role}/human_resources/employees?location_id=all`,
-        },
-        {
-            name: "Leaders",
-            href: `/accounts/${account_role}/human_resources/leaders?location_id=${locationId}`,
-        },
-        {
-            name: "Employee Movements",
-            href: `/accounts/${account_role}/human_resources/employee_movements?status=Regular`,
-            count: hrCount?.evaluation_count,
-        },
-        {
-            name: "Separation",
-            href: `/accounts/${account_role}/human_resources/separation?location_id=${locationId}`,
-        },
-        {
-            name: "201Files",
-            href: `/accounts/${account_role}/human_resources/201_files?location_id=all`,
-            count: hrCount?.account_document_count,
-        },
-        {
-            name: "Accounts",
-            href: `/accounts/${account_role}/human_resources/sourcing/accounts`,
-        },
-        {
-            name: "Departments",
-            href: `/accounts/${account_role}/human_resources/sourcing/departments`,
-        },
-        {
-            name: "Account Pendings",
-            href: `/accounts/${account_role}/human_resources/account_pendings?location_id=${locationId}`,
-        },
-        {
-            name: "Acknowledgements",
-            href: `/accounts/${account_role}/human_resources/acknowledgements?location_id=${locationId}`,
-        },
-        {
-            name: "COE Requests",
-            href: `/accounts/${account_role}/human_resources/coe_requests?location_id=${locationId}`,
-        },
-        {
-            name: "PIP",
-            href: `/accounts/${account_role}/human_resources/pip?is_hr=true&location_id=${locationId}`,
-            count: hrCount?.pip_count,
-        },
-        {
-            name: "Coaching",
-            href: `/accounts/${account_role}/human_resources/coaching?location_id=${locationId}&all=true&status=PENDING`,
-            count: hrCount?.coaching_count,
-        },
-        {
-            name: "Corrective Action",
-            href: `/accounts/${account_role}/human_resources/corrective_action?is_hr=true`,
-            count: hrCount?.corrective_action_count,
-        },
-        {
-            name: "Evaluation",
-            href: `/accounts/${account_role}/human_resources/evaluation?is_hr=true`,
-            count: hrCount?.evaluation_count,
-        },
-    ].map((child) => ({
+    const correctiveActionItem = {
+        name: "Corrective Action",
+        href: `/accounts/${account_role}/human_resources/corrective_action?is_hr=true&location_id=${locationId}`,
+        count: hrCount?.corrective_action_count,
+    };
+
+    const humanResourcesChildren = (
+        isDept5
+            ? [correctiveActionItem]
+            : [
+                  {
+                      name: "Employees",
+                      href: `/accounts/${account_role}/human_resources/employees?location_id=all`,
+                  },
+                  {
+                      name: "Leaders",
+                      href: `/accounts/${account_role}/human_resources/leaders?location_id=${locationId}`,
+                  },
+                  {
+                      name: "Employee Movements",
+                      href: `/accounts/${account_role}/human_resources/employee_movements?status=Regular`,
+                      count: hrCount?.evaluation_count,
+                  },
+                  {
+                      name: "Separation",
+                      href: `/accounts/${account_role}/human_resources/separation?location_id=${locationId}`,
+                  },
+                  {
+                      name: "201Files",
+                      href: `/accounts/${account_role}/human_resources/201_files?location_id=all`,
+                      count: hrCount?.account_document_count,
+                  },
+                  {
+                      name: "Accounts",
+                      href: `/accounts/${account_role}/human_resources/sourcing/accounts`,
+                  },
+                  {
+                      name: "Departments",
+                      href: `/accounts/${account_role}/human_resources/sourcing/departments`,
+                  },
+                  {
+                      name: "Account Pendings",
+                      href: `/accounts/${account_role}/human_resources/account_pendings?location_id=${locationId}`,
+                  },
+                  {
+                      name: "Acknowledgements",
+                      href: `/accounts/${account_role}/human_resources/acknowledgements?location_id=${locationId}`,
+                  },
+                  {
+                      name: "COE Requests",
+                      href: `/accounts/${account_role}/human_resources/coe_requests?location_id=${locationId}`,
+                  },
+                  {
+                      name: "PIP",
+                      href: `/accounts/${account_role}/human_resources/pip?is_hr=true&location_id=${locationId}`,
+                      count: hrCount?.pip_count,
+                  },
+                  {
+                      name: "Coaching",
+                      href: `/accounts/${account_role}/human_resources/coaching?location_id=${locationId}&all=true&status=PENDING`,
+                      count: hrCount?.coaching_count,
+                  },
+                  ...(departmentId === 1 || departmentId === 2
+                      ? [correctiveActionItem]
+                      : []),
+                  {
+                      name: "Evaluation",
+                      href: `/accounts/${account_role}/human_resources/evaluation?is_hr=true`,
+                      count: hrCount?.evaluation_count,
+                  },
+              ]
+    ).map((child) => ({
         ...child,
         current: currentPathname === child.href.split("?")[0],
     }));
@@ -337,9 +348,7 @@ export default function SidebarSection() {
             ? [
                   { is_label: true, name: "Administration" },
 
-                  ...([1, 2].includes(
-                      data?.user?.account_employee?.department_id,
-                  )
+                  ...([1, 2].includes(departmentId)
                       ? [
                             {
                                 name: "Talent Acquisition",
@@ -349,15 +358,27 @@ export default function SidebarSection() {
                                 is_incoming: false,
                                 children: talentAcquisitionChildren,
                             },
+                        ]
+                      : []),
+
+                  ...([1, 2, 5].includes(departmentId)
+                      ? [
                             {
                                 name: "Human Resources",
-                                href: `/accounts/${account_role}/human_resources/employees?location_id=${locationId}`,
+                                href: isDept5
+                                    ? `/accounts/${account_role}/human_resources/corrective_action?is_hr=true`
+                                    : `/accounts/${account_role}/human_resources/employees?location_id=${locationId}`,
                                 icon: FcPodiumWithAudience,
                                 current: path === "human_resources",
                                 is_incoming: false,
                                 badgeCount: totalHrCount,
                                 children: humanResourcesChildren,
                             },
+                        ]
+                      : []),
+
+                  ...([1, 2].includes(departmentId)
+                      ? [
                             {
                                 name: "Timekeeping",
                                 href: `/accounts/${account_role}/time_keeping/attendance`,
@@ -377,9 +398,7 @@ export default function SidebarSection() {
                         ]
                       : []),
 
-                  ...([1, 11].includes(
-                      data?.user?.account_employee?.department_id,
-                  )
+                  ...([1, 11].includes(departmentId)
                       ? [
                             {
                                 name: "Engagement Floor",
@@ -405,29 +424,31 @@ export default function SidebarSection() {
                         ]
                       : []),
 
-                  {
-                      name: "Ticketing",
-                      href: `/accounts/${account_role}/ticketing`,
-                      icon: FcCustomerSupport,
-                      current: path === "ticketing",
-                      is_incoming: true,
-                  },
-
-                  {
-                      name: "Finance",
-                      href: `/accounts/${account_role}/finance/dashboard`,
-                      icon: FcSalesPerformance,
-                      current: path === "finance",
-                      is_incoming: true,
-                  },
+                  ...(!isDept5
+                      ? [
+                            {
+                                name: "Ticketing",
+                                href: `/accounts/${account_role}/ticketing`,
+                                icon: FcCustomerSupport,
+                                current: path === "ticketing",
+                                is_incoming: true,
+                            },
+                            {
+                                name: "Finance",
+                                href: `/accounts/${account_role}/finance/dashboard`,
+                                icon: FcSalesPerformance,
+                                current: path === "finance",
+                                is_incoming: true,
+                            },
+                        ]
+                      : []),
               ]
             : []),
 
         // ------------------------------------
         // EMPLOYEE HUB
         // ------------------------------------
-        ...(account_role === "employee" ||
-        ![1, 11].includes(data?.user?.account_employee?.department_id)
+        ...(account_role === "employee" || ![1, 11].includes(departmentId)
             ? [
                   { is_label: true, name: "Employee Hub" },
                   {
@@ -531,7 +552,8 @@ export default function SidebarSection() {
 
             const handleParentClick = () => {
                 // The module's landing page is not one of its children, so entering the module opens it.
-                const opensLandingPage = item.visitWhenInactive && !item.current;
+                const opensLandingPage =
+                    item.visitWhenInactive && !item.current;
 
                 if (hasChildren && !isCompact && !opensLandingPage) {
                     toggleDropdown(item.name);
