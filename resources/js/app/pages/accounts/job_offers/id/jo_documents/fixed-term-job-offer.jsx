@@ -8,11 +8,22 @@ import {
     Image,
 } from "@react-pdf/renderer";
 import { useDispatch, useSelector } from "react-redux";
+import { usePage } from "@inertiajs/react";
 import moment from "moment";
 import numberToWords from "number-to-words";
 import PDFLoader from "@/app/_components/pdf-loader";
 import { setDocument } from "@/app/redux/app-slice";
 import { peso_format } from "@/app/lib/peso-format";
+
+const capitalizeName = (value = "") =>
+    String(value)
+        .trim()
+        .replace(/\s+/g, " ")
+        .toLowerCase()
+        .replace(
+            /(^|[\s\-'.])(\p{L})/gu,
+            (_, sep, char) => sep + char.toUpperCase(),
+        );
 
 const styles = StyleSheet.create({
     page: {
@@ -174,6 +185,7 @@ const PageFooter = ({ pageNumber, totalPages = 4 }) => (
 const FixedTermJobOfferPDF = (data) => {
     const startDate = data?.start_date ? moment(data.start_date) : null;
     const endDate = data?.end_date ? moment(data.end_date) : null;
+    const showApplicantSignature = Boolean(data?.applicant_signature);
 
     const calculateDuration = (start, end) => {
         if (!start || !end || !start.isValid() || !end.isValid()) {
@@ -496,7 +508,7 @@ const FixedTermJobOfferPDF = (data) => {
                         conditions outlined.
                     </Text>
                     <View style={styles.signatureLineBlock}>
-                        {data?.applicant_signature && (
+                        {showApplicantSignature && (
                             <Image
                                 style={styles.signatureOverLine}
                                 src={data.applicant_signature}
@@ -562,7 +574,7 @@ const FixedTermJobOfferPDF = (data) => {
                                 Signature:
                             </Text>
                             <View style={styles.underlineContainer}>
-                                {data?.applicant_signature && (
+                                {showApplicantSignature && (
                                     <Image
                                         style={styles.annexSignature}
                                         src={data.applicant_signature}
@@ -643,7 +655,7 @@ const FixedTermJobOfferPDF = (data) => {
                     <View style={styles.fieldRow}>
                         <Text style={styles.labelContainer}>Signature:</Text>
                         <View style={styles.underlineContainer}>
-                            {data?.applicant_signature && (
+                            {showApplicantSignature && (
                                 <Image
                                     style={styles.annexSignature}
                                     src={data.applicant_signature}
@@ -669,6 +681,7 @@ const FixedTermJobOfferPDF = (data) => {
 export default function FixedTermJobOffer({ name, type, applicant_signature }) {
     const { job_offer } = useSelector((store) => store.applicants);
     const { document } = useSelector((store) => store.app);
+    const { props } = usePage();
     const dispatch = useDispatch();
 
     useEffect(() => {
@@ -680,6 +693,18 @@ export default function FixedTermJobOffer({ name, type, applicant_signature }) {
             }),
         );
     }, []);
+
+    const currentUser = props?.auth?.user;
+    const hasSignature = Boolean(applicant_signature);
+    const isOwner =
+        job_offer?.user_id != null &&
+        currentUser?.id != null &&
+        String(job_offer.user_id) === String(currentUser.id);
+    const isPending =
+        String(job_offer?.status ?? "")
+            .trim()
+            .toLowerCase() === "pending";
+    const showApplicantSignature = hasSignature && isOwner && isPending;
 
     const rawData = {
         date: job_offer?.created_at
@@ -701,11 +726,14 @@ export default function FixedTermJobOffer({ name, type, applicant_signature }) {
             job_offer?.job_application?.job_posting?.job_requisition?.location
                 ?.name ||
             "",
-        applicant_name:
-            `${job_offer?.user?.personal_information?.first_name || ""} ${job_offer?.user?.personal_information?.last_name || ""}`.trim(),
+        applicant_name: capitalizeName(
+            `${job_offer?.user?.personal_information?.first_name || ""} ${job_offer?.user?.personal_information?.last_name || ""}`,
+        ),
         applicant_address:
             `${job_offer?.user?.personal_information?.street || ""} ${job_offer?.user?.personal_information?.city || ""} ${job_offer?.user?.personal_information?.province || ""} ${job_offer?.user?.personal_information?.zip_code || ""}`.trim(),
-        applicant_signature: applicant_signature,
+        applicant_signature: showApplicantSignature
+            ? applicant_signature
+            : null,
         fixed_pay: peso_format(job_offer?.salary || 0),
         talent_acquisition_manager:
             `${job_offer?.manager?.personal_information?.first_name || ""} ${job_offer?.manager?.personal_information?.last_name || ""}`.trim(),

@@ -101,15 +101,88 @@ function UnauthorizedAccount() {
     );
 }
 
+function PendingJobOfferNotification({ isOwner, onClose }) {
+    return (
+        <div
+            role="status"
+            aria-live="polite"
+            className="fixed right-4 top-4 z-40 w-[calc(100%-2rem)] max-w-sm rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900 shadow-lg"
+        >
+            <div className="flex items-start gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-600">
+                    <svg
+                        aria-hidden="true"
+                        className="h-5 w-5"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        strokeWidth={1.75}
+                        stroke="currentColor"
+                    >
+                        <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"
+                        />
+                    </svg>
+                </div>
+
+                <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                        <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+                        <p className="text-sm font-semibold text-amber-900">
+                            Job Offer Pending
+                        </p>
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-amber-800">
+                        {isOwner
+                            ? "Your job offer is pending your response. Please review the details carefully and click Accept to proceed."
+                            : "This job offer is still pending the applicant's response."}
+                    </p>
+                </div>
+
+                <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Dismiss notification"
+                    className="shrink-0 rounded-md p-1 text-amber-600 transition-colors hover:bg-amber-100 hover:text-amber-800"
+                >
+                    <svg
+                        aria-hidden="true"
+                        className="h-4 w-4"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        strokeWidth={2}
+                        stroke="currentColor"
+                    >
+                        <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M6 18 18 6M6 6l12 12"
+                        />
+                    </svg>
+                </button>
+            </div>
+        </div>
+    );
+}
+
 export default function Page({ auth }) {
     const dispatch = useDispatch();
     const { job_offer } = useSelector((store) => store.applicants);
     const { user } = useSelector((store) => store.app);
 
+    const jobOfferId =
+        typeof window !== "undefined"
+            ? window.location.pathname.split("/")[4]
+            : null;
     const currentUser = auth?.user;
-    const [isLoadingOffer, setIsLoadingOffer] = useState(Boolean(currentUser));
+    const [isLoadingOffer, setIsLoadingOffer] = useState(
+        Boolean(currentUser && jobOfferId),
+    );
     const [isLoadingUser, setIsLoadingUser] = useState(true);
     const [fetchedUserId, setFetchedUserId] = useState(null);
+    const [isNotificationDismissed, setIsNotificationDismissed] =
+        useState(false);
 
     const isOwner =
         job_offer?.user_id != null &&
@@ -121,7 +194,10 @@ export default function Page({ auth }) {
     const isAuthorized = Boolean(currentUser) && (isOwner || hasAllowedRole);
 
     useEffect(() => {
-        const jobOfferId = window.location.pathname.split("/")[4];
+        setIsNotificationDismissed(false);
+    }, [jobOfferId]);
+
+    useEffect(() => {
         if (!jobOfferId || currentUser?.id == null) {
             setIsLoadingOffer(false);
             return;
@@ -147,7 +223,7 @@ export default function Page({ auth }) {
         return () => {
             isCancelled = true;
         };
-    }, [dispatch, currentUser?.id]);
+    }, [dispatch, currentUser?.id, jobOfferId]);
 
     useEffect(() => {
         if (isLoadingOffer || !job_offer?.user_id || !isAuthorized) {
@@ -183,6 +259,13 @@ export default function Page({ auth }) {
         return <UnauthorizedAccount />;
     }
 
+    // Handle missing/invalid ID segment in the URL
+    if (!jobOfferId) {
+        return (
+            <LoadError message="Invalid job offer link. Please check the URL and try again." />
+        );
+    }
+
     // Wait for the offer before checking ownership so valid owners don't see a flash
     if (isLoadingOffer) {
         return <LoadingState message="Loading job offer..." />;
@@ -214,14 +297,18 @@ export default function Page({ auth }) {
         );
     }
 
-    const signature = user?.account_employee?.signature;
+    const signature = user?.account_employee?.signature ?? null;
     const hasSignature = Boolean(signature);
-    const isPending = job_offer?.status === "Pending";
-    const isInReview = job_offer?.status === "In Review";
+    const normalizedStatus = String(job_offer?.status ?? "")
+        .trim()
+        .toLowerCase();
+    const isPending = normalizedStatus === "pending";
+    const isInReview = normalizedStatus === "in review";
     const employmentType =
         job_offer?.job_application?.job_posting?.job_requisition
             ?.employment_type;
     const isFixedTerm = employmentType === "Fixed Term/Project-Based";
+    const showApplicantSignature = hasSignature && isOwner && isPending;
 
     if (isOwner && isPending && !hasSignature) {
         return <VerifySection />;
@@ -233,10 +320,17 @@ export default function Page({ auth }) {
 
     return (
         <>
+            {!isOwner && isPending && !isNotificationDismissed && (
+                <PendingJobOfferNotification
+                    isOwner={isOwner}
+                    onClose={() => setIsNotificationDismissed(true)}
+                />
+            )}
+
             <OfferComponent
                 name="Agent Offer"
                 type="offer"
-                applicant_signature={signature}
+                applicant_signature={showApplicantSignature ? signature : null}
             />
 
             {hasSignature && isOwner && isPending && <AcceptJobOfferSection />}

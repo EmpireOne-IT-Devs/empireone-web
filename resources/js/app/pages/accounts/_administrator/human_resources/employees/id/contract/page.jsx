@@ -108,6 +108,71 @@ function UnauthorizedAccount() {
     );
 }
 
+function PendingContractNotification({ isOwner, onClose }) {
+    return (
+        <div
+            role="status"
+            aria-live="polite"
+            className="fixed right-4 top-4 z-40 w-[calc(100%-2rem)] max-w-sm rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900 shadow-lg"
+        >
+            <div className="flex items-start gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-600">
+                    <svg
+                        aria-hidden="true"
+                        className="h-5 w-5"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        strokeWidth={1.75}
+                        stroke="currentColor"
+                    >
+                        <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"
+                        />
+                    </svg>
+                </div>
+
+                <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                        <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+                        <p className="text-sm font-semibold text-amber-900">
+                            Contract Pending
+                        </p>
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-amber-800">
+                        {isOwner
+                            ? "Your contract is pending your agreement. Please review the terms carefully and click Agree to proceed."
+                            : "This contract is still pending the applicant's signature."}
+                    </p>
+                </div>
+
+                <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Dismiss notification"
+                    className="shrink-0 rounded-md p-1 text-amber-600 transition-colors hover:bg-amber-100 hover:text-amber-800"
+                >
+                    <svg
+                        aria-hidden="true"
+                        className="h-4 w-4"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        strokeWidth={2}
+                        stroke="currentColor"
+                    >
+                        <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M6 18 18 6M6 6l12 12"
+                        />
+                    </svg>
+                </button>
+            </div>
+        </div>
+    );
+}
+
 export default function Page({ auth }) {
     const dispatch = useDispatch();
     const { user, hr } = useSelector((store) => store.app);
@@ -127,6 +192,12 @@ export default function Page({ auth }) {
         Boolean(currentUser && user_id && isAuthorized),
     );
     const [fetchedUserId, setFetchedUserId] = useState(null);
+    const [isNotificationDismissed, setIsNotificationDismissed] =
+        useState(false);
+
+    useEffect(() => {
+        setIsNotificationDismissed(false);
+    }, [user_id]);
 
     useEffect(() => {
         if (!user_id || !isAuthorized) {
@@ -226,12 +297,20 @@ export default function Page({ auth }) {
     const contractType =
         user?.application?.contract_type ?? "probation_full_time";
     const ContractComponent = CONTRACT_COMPONENTS[contractType];
+    const isContractPending = !user?.account_employee?.is_has_contract;
 
     return (
         <>
+            {!isOwner && isContractPending && !isNotificationDismissed && (
+                <PendingContractNotification
+                    isOwner={isOwner}
+                    onClose={() => setIsNotificationDismissed(true)}
+                />
+            )}
+
             {ContractComponent && <ContractComponent data={data} />}
 
-            {isOwner && !user?.account_employee?.is_has_contract && (
+            {isOwner && isContractPending && (
                 <AgreeSection data={data} user={user} />
             )}
 

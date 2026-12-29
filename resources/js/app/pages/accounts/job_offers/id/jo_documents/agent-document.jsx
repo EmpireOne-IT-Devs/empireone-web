@@ -8,10 +8,21 @@ import {
     Image,
 } from "@react-pdf/renderer";
 import { useDispatch, useSelector } from "react-redux";
+import { usePage } from "@inertiajs/react";
 import moment from "moment";
 import PDFLoader from "@/app/_components/pdf-loader";
 import { setDocument } from "@/app/redux/app-slice";
 import { peso_format } from "@/app/lib/peso-format";
+
+const capitalizeName = (value = "") =>
+    String(value)
+        .trim()
+        .replace(/\s+/g, " ")
+        .toLowerCase()
+        .replace(
+            /(^|[\s\-'.])(\p{L})/gu,
+            (_, sep, char) => sep + char.toUpperCase(),
+        );
 
 const styles = StyleSheet.create({
     page: {
@@ -160,6 +171,7 @@ const OfferLetterPDF = (data) => {
           : [];
 
     const hasMedicalBenefits = medicalBenefits.length > 0;
+    const showApplicantSignature = Boolean(data?.applicant_signature);
 
     return (
         <Document>
@@ -354,14 +366,14 @@ const OfferLetterPDF = (data) => {
                     </Text>
                 </View>
 
-                <View >
+                <View>
                     <Text style={styles.paragraph}>
                         I hereby accept the above offer on the terms and
                         conditions outlined.
                     </Text>
 
                     <View style={styles.applicantSignatureBlock}>
-                        {data?.applicant_signature && (
+                        {showApplicantSignature && (
                             <Image
                                 style={styles.signature_over_printed_name}
                                 src={data.applicant_signature}
@@ -538,7 +550,7 @@ const OfferLetterPDF = (data) => {
                                 Signature:
                             </Text>
                             <View style={styles.underlineContainer}>
-                                {data?.applicant_signature && (
+                                {showApplicantSignature && (
                                     <Image
                                         style={styles.signature}
                                         src={data?.applicant_signature}
@@ -612,7 +624,7 @@ const OfferLetterPDF = (data) => {
                     <View style={[styles.fieldRow]}>
                         <Text style={styles.labelContrainer}>Signature:</Text>
                         <View style={styles.underlineContainer}>
-                            {data?.applicant_signature && (
+                            {showApplicantSignature && (
                                 <Image
                                     style={styles.signature}
                                     src={data?.applicant_signature}
@@ -638,6 +650,7 @@ const OfferLetterPDF = (data) => {
 const AgentOfferLetterPreview = ({ name, type, applicant_signature }) => {
     const { job_offer } = useSelector((store) => store.applicants);
     const { document } = useSelector((store) => store.app);
+    const { props } = usePage();
     const dispatch = useDispatch();
 
     useEffect(() => {
@@ -650,7 +663,20 @@ const AgentOfferLetterPreview = ({ name, type, applicant_signature }) => {
         );
     }, []);
 
+    const currentUser = props?.auth?.user;
+    const hasSignature = Boolean(applicant_signature);
+    const isOwner =
+        job_offer?.user_id != null &&
+        currentUser?.id != null &&
+        String(job_offer.user_id) === String(currentUser.id);
+    const isPending =
+        String(job_offer?.status ?? "")
+            .trim()
+            .toLowerCase() === "pending";
+    const showApplicantSignature = hasSignature && isOwner && isPending;
+
     const rawData = {
+        status: job_offer?.status,
         date: moment(job_offer?.created_at).format("LL") || {},
         room: job_offer?.room,
         medical_benefits: job_offer?.medical_benefits,
@@ -663,11 +689,14 @@ const AgentOfferLetterPreview = ({ name, type, applicant_signature }) => {
         designation:
             job_offer?.job_application?.job_posting?.job_requisition?.title ||
             "Manager",
-        applicant_name:
-            `${job_offer?.user?.personal_information?.first_name || ""} ${job_offer?.user?.personal_information?.last_name || ""}`.trim(),
+        applicant_name: capitalizeName(
+            `${job_offer?.user?.personal_information?.first_name || ""} ${job_offer?.user?.personal_information?.last_name || ""}`,
+        ),
         applicant_address:
             `${job_offer?.user?.personal_information?.street || ""} ${job_offer?.user?.personal_information?.city || ""} ${job_offer?.user?.personal_information?.province || ""} ${job_offer?.user?.personal_information?.zip_code || ""}`.trim(),
-        applicant_signature: applicant_signature,
+        applicant_signature: showApplicantSignature
+            ? applicant_signature
+            : null,
         place_of_posting: `${job_offer?.job_application?.job_posting?.job_requisition?.location?.name}`,
         annual_fixed_pay: peso_format(`${Number(job_offer?.salary) * 12}`),
         total_compensation: peso_format(
