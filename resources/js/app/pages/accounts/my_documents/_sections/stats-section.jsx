@@ -155,6 +155,10 @@ export default function StatsSection({ activeStatus, onFilterChange }) {
     const docs = data?.user?.is_has_documents;
     const userId = data?.user?.id;
     const jobOfferId = docs?.job_offer?.id;
+    const isJobOfferPending =
+        String(docs?.job_offer?.status ?? "")
+            .trim()
+            .toLowerCase() === "pending";
     const finalStatus = docs?.final_status;
 
     const actionLinks = [
@@ -175,7 +179,8 @@ export default function StatsSection({ activeStatus, onFilterChange }) {
             ),
         },
         finalStatus &&
-            userId && {
+            userId &&
+            !isJobOfferPending && {
                 key: "contract",
                 title: "Contract",
                 subtitle: "Read terms & sign",
@@ -276,7 +281,8 @@ export default function StatsSection({ activeStatus, onFilterChange }) {
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
                 {STAT_ITEMS.map((item) => {
                     const value = counts[item.key];
-                    const percent = item.key === "total" ? 100 : getPercent(value);
+                    const percent =
+                        item.key === "total" ? 100 : getPercent(value);
                     const isActive = currentStatus === item.key;
                     const isHighlighted = hoveredKey === item.key;
 
