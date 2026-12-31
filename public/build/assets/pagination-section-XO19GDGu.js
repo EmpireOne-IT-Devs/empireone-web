@@ -1,1 +1,0 @@
-import{b as e,j as o}from"./app-Buvs6N6b.js";import{P as n}from"./pagination-CCLi5dFP.js";import"./iconBase-whh1WWWC.js";function c(){const{corrective_actions:t}=e(r=>r.human_resources);return console.log("corrective_actions",t),o.jsx(o.Fragment,{children:o.jsx(n,{data:t})})}export{c as default};

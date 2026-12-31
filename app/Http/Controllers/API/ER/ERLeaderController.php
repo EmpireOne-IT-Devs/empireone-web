@@ -27,6 +27,7 @@ class ERLeaderController extends Controller
 
         return response()->json($leaders, 200);
     }
+    
     public function get_my_team(Request $request)
     {
         $userId = Auth::id();

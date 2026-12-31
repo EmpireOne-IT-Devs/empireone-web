@@ -124,269 +124,7 @@ class AccountEmployeeController extends Controller
             ],
         ], 200);
     }
-    public function export_employee(Request $request)
-    {
-        $locationId = $request->input('location_id') ?? $request->query('location_id');
 
-        $query = AccountEmployee::with([
-            'user',
-            'personal_information',
-            'department',
-            'account',
-            'site',
-            'location',
-            'reporting_to.leader.user.personal_information',
-            'department_manager.personal_information',
-        ]);
-
-        $query->when($locationId, function ($q, $locationId) {
-            $q->where('location_id', $locationId);
-        });
-
-        $records = $query->orderBy('id', 'desc')->get();
-
-        $filename = 'employees_' . ($locationId ? "loc_{$locationId}_" : '') . now()->format('Y_m_d_His') . '.xls';
-        $headers = [
-            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
-            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
-            'Pragma' => 'no-cache',
-            'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
-            'Expires' => '0',
-        ];
-
-        $escapeXml = function ($value) {
-            if (is_null($value) || $value === '') return 'N/A';
-            if (is_bool($value)) return $value ? 'Yes' : 'No';
-            if (is_array($value) || is_object($value)) {
-                $value = json_encode($value, JSON_UNESCAPED_UNICODE);
-            }
-            return htmlspecialchars((string) $value, ENT_XML1, 'UTF-8');
-        };
-
-        return response()->stream(function () use ($records, $escapeXml) {
-            $file = fopen('php://output', 'w');
-
-            // Excel XML Header with Styles
-            fwrite($file, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n");
-            fwrite($file, "<?mso-application progid=\"Excel.Sheet\"?>\r\n");
-            fwrite($file, "<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\"\r\n");
-            fwrite($file, " xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\">\r\n");
-
-            // Styles: Bold header style
-            fwrite($file, "<Styles>\r\n");
-            fwrite($file, "  <Style ss:ID=\"HeaderStyle\">\r\n");
-            fwrite($file, "    <Font ss:Bold=\"1\" ss:Color=\"#000000\"/>\r\n");
-            fwrite($file, "    <Interior ss:Color=\"#F1F5F9\" ss:Pattern=\"Solid\"/>\r\n");
-            fwrite($file, "  </Style>\r\n");
-            fwrite($file, "</Styles>\r\n");
-
-            fwrite($file, "<Worksheet ss:Name=\"Employees\">\r\n");
-            fwrite($file, "<Table>\r\n");
-
-            // Explicit wide column widths so columns don't compress
-            $colWidths = [
-                110, // A: Employee ID
-                190, // B: Full Name
-                190, // C: EOGS Email
-                220, // D: Position
-                110, // E: Position Level
-                90,  // F: Work Type
-                130, // G: Employment Status
-                90,  // H: Status
-                190, // I: Department
-                130, // J: Account
-                100, // K: Site
-                120, // L: Location
-                170, // M: Immediate Supervisor
-                170, // N: Department Manager
-                110, // O: Started At
-                100, // P: Basic Pay
-                100, // Q: Allowance
-                80,  // R: With BPO
-                80,  // S: Gender
-                100, // Date of Birth
-                130, // Birth Place
-                100, // Nationality
-                100, // Marital Status
-                110, // Contact
-                150, // Street
-                120, // Barangay
-                120, // City
-                120, // Province
-                120, // Region
-                80,  // Zip Code
-                100, // Village
-                100, // SSS
-                100, // TIN
-                100, // PhilHealth
-                100, // Pag-IBIG
-                120, // Government ID Type
-                120, // ID Number
-                170, // Highest Level of Education
-                140, // Degree
-                160, // Course
-                190, // School Name
-                100, // Year Graduated
-                120, // Awards
-                150, // Contact Name
-                130, // Contact Relationship
-                110, // Contact Number
-                190, // Contact Address
-                120  // Created At
-            ];
-
-            foreach ($colWidths as $width) {
-                fwrite($file, "  <Column ss:AutoFitWidth=\"1\" ss:Width=\"{$width}\"/>\r\n");
-            }
-
-            // Header Labels
-            $headers = [
-                'Employee ID',
-                'Full Name',
-                'EOGS Email',
-                'Position',
-                'Position Level',
-                'Work Type',
-                'Employment Status',
-                'Status',
-                'Department',
-                'Account',
-                'Site',
-                'Location',
-                'Immediate Supervisor',
-                'Department Manager',
-                'Started At',
-                'Basic Pay',
-                'Allowance',
-                'With BPO',
-                'Gender',
-                'Date of Birth',
-                'Birth Place',
-                'Nationality',
-                'Marital Status',
-                'Contact',
-                'Street',
-                'Barangay',
-                'City',
-                'Province',
-                'Region',
-                'Zip Code',
-                'Village',
-                'SSS',
-                'TIN',
-                'PhilHealth',
-                'Pag-IBIG',
-                'Government ID Type',
-                'ID Number',
-                'Highest Level of Education',
-                'Degree',
-                'Course',
-                'School Name',
-                'Year Graduated',
-                'Awards',
-                'Contact Name',
-                'Contact Relationship',
-                'Contact Number',
-                'Contact Address',
-                'Created At'
-            ];
-
-            // Write Header Row
-            fwrite($file, "  <Row ss:StyleID=\"HeaderStyle\">\r\n");
-            foreach ($headers as $header) {
-                $val = $escapeXml($header);
-                fwrite($file, "    <Cell><Data ss:Type=\"String\">{$val}</Data></Cell>\r\n");
-            }
-            fwrite($file, "  </Row>\r\n");
-
-            // Write Data Rows
-            foreach ($records as $item) {
-                $pi = $item->personal_information;
-
-                $firstName  = $pi->first_name ?? '';
-                $middleName = $pi->middle_name ?? '';
-                $lastName   = $pi->last_name ?? '';
-                $suffix     = $pi->suffix ?? '';
-                $fullName   = trim(preg_replace('/\s+/', ' ', "{$firstName} {$middleName} {$lastName} {$suffix}"));
-
-                $supervisorInfo = $item->reporting_to->leader->user->personal_information ?? null;
-                $supervisorName = $supervisorInfo
-                    ? trim("{$supervisorInfo->first_name} {$supervisorInfo->last_name}")
-                    : 'N/A';
-
-                $managerInfo = $item->department_manager->personal_information ?? null;
-                $managerName = $managerInfo
-                    ? trim("{$managerInfo->first_name} {$managerInfo->last_name}")
-                    : 'N/A';
-
-                $startedAt = $item->started_at ? date('Y-m-d', strtotime($item->started_at)) : 'N/A';
-
-                $rowCells = [
-                    $item->employee_id,
-                    $fullName ?: 'N/A',
-                    $item->eogs_email,
-                    $item->position,
-                    $item->position_level,
-                    $item->work_type,
-                    $item->employment_status,
-                    $item->status,
-                    $item->department->name ?? $item->department ?? 'N/A',
-                    $item->account->name ?? $item->account ?? 'N/A',
-                    $item->site->name ?? 'N/A',
-                    $item->location->name ?? 'N/A',
-                    $supervisorName,
-                    $managerName,
-                    $startedAt,
-                    $item->basic_pay ? '₱' . number_format((float)$item->basic_pay, 2) : '₱0.00',
-                    $item->allowance ? '₱' . number_format((float)$item->allowance, 2) : '₱0.00',
-                    $item->with_bpo ? 'Yes' : 'No',
-                    $pi->gender ?? null,
-                    $pi->date_of_birth ?? null,
-                    $pi->birth_place ?? null,
-                    $pi->nationality ?? null,
-                    $pi->marital_status ?? null,
-                    $pi->contact ?? null,
-                    $pi->street ?? null,
-                    $pi->barangay ?? null,
-                    $pi->city ?? null,
-                    $pi->province ?? null,
-                    $pi->region ?? null,
-                    $pi->zip_code ?? null,
-                    $pi->village ?? null,
-                    $pi->sss ?? null,
-                    $pi->tin ?? null,
-                    $pi->philhealth ?? null,
-                    $pi->pagibig ?? null,
-                    $pi->government_type ?? null,
-                    $pi->id_number ?? null,
-                    $pi->highest_level_of_education ?? null,
-                    $pi->degree ?? null,
-                    $pi->course ?? null,
-                    $pi->school_name ?? null,
-                    $pi->year_graduated ?? null,
-                    $pi->awards ?? null,
-                    $pi->contact_name ?? null,
-                    $pi->contact_relationship ?? null,
-                    $pi->contact_number ?? null,
-                    $pi->contact_address ?? null,
-                    $item->created_at ? $item->created_at->format('Y-m-d') : 'N/A',
-                ];
-
-                fwrite($file, "  <Row>\r\n");
-                foreach ($rowCells as $val) {
-                    $cleaned = $escapeXml($val);
-                    fwrite($file, "    <Cell><Data ss:Type=\"String\">{$cleaned}</Data></Cell>\r\n");
-                }
-                fwrite($file, "  </Row>\r\n");
-            }
-
-            fwrite($file, "</Table>\r\n");
-            fwrite($file, "</Worksheet>\r\n");
-            fwrite($file, "</Workbook>\r\n");
-
-            fclose($file);
-        }, 200, $headers);
-    }
     public function get_inactive_employee()
     {
         $users = AccountEmployee::whereNull('e_r_leader_id')
@@ -567,27 +305,109 @@ class AccountEmployeeController extends Controller
         ], 200);
     }
 
+    private function applyEmployeeFilters($query, Request $request)
+    {
+        $search          = $request->input('search');
+        $location_id     = $request->input('location_id');
+        $department_id   = $request->input('department_id');
+        $account_id      = $request->input('account_id');
+        $supervisor_id   = $request->input('supervisor_id');
+        $second_level_id = $request->input('second_level_id');
+
+        $filterByLocation    = filled($location_id) && $location_id !== 'all';
+        $filterByDepartment  = filled($department_id) && $department_id !== 'all';
+        $filterByAccount     = filled($account_id) && $account_id !== 'all';
+        $filterBySupervisor  = filled($supervisor_id) && $supervisor_id !== 'all';
+        $filterBySecondLevel = filled($second_level_id) && $second_level_id !== 'all';
+
+        $supervisorLeader  = $filterBySupervisor ? ERLeader::find($supervisor_id) : null;
+        $secondLevelLeader = $filterBySecondLevel ? ERLeader::find($second_level_id) : null;
+
+        return $query
+            ->whereNotNull('employee_id')
+            ->whereHas('user', fn($q) => $q->whereIn('role', [1, 2]))
+            ->when($filterByLocation, fn($q) => $q->where('location_id', $location_id))
+            ->when($filterByDepartment, fn($q) => $q->where('department_id', $department_id))
+            ->when($filterByAccount, fn($q) => $q->where('account_id', $account_id))
+            ->when($filterBySupervisor, function ($q) use ($supervisorLeader, $supervisor_id) {
+                if (!$supervisorLeader) {
+                    $q->whereRaw('1 = 0');
+                    return;
+                }
+
+                $q->where(function ($sub) use ($supervisorLeader, $supervisor_id) {
+                    $sub->where('e_r_leader_id', $supervisorLeader->id)
+                        ->orWhereHas('reporting_to', function ($rel) use ($supervisorLeader, $supervisor_id) {
+                            $rel->where('er_leader_id', $supervisorLeader->id)
+                                ->orWhere('er_leader_id', $supervisor_id)
+                                ->orWhereHas('leader', function ($leaderQuery) use ($supervisorLeader) {
+                                    $leaderQuery->where('id', $supervisorLeader->id);
+                                    if (!empty($supervisorLeader->user_id)) {
+                                        $leaderQuery->orWhere('user_id', $supervisorLeader->user_id);
+                                    }
+                                });
+                        });
+                });
+            })
+            ->when($filterBySecondLevel, function ($q) use ($secondLevelLeader, $second_level_id) {
+                if (!$secondLevelLeader) {
+                    $q->whereRaw('1 = 0');
+                    return;
+                }
+
+                $q->whereHas('department_manager', function ($dmQuery) use ($secondLevelLeader, $second_level_id) {
+                    $dmQuery->whereHas('second_level_manager', function ($slQuery) use ($secondLevelLeader, $second_level_id) {
+                        $slQuery->where('id', $secondLevelLeader->id)
+                            ->orWhere('id', $second_level_id);
+                        if (!empty($secondLevelLeader->user_id)) {
+                            $slQuery->orWhere('user_id', $secondLevelLeader->user_id);
+                        }
+                    });
+                });
+            })
+            ->when(filled($search), function ($query) use ($search) {
+                $like = "%{$search}%";
+
+                $query->where(function ($q) use ($like) {
+                    $q->where('employee_id', 'like', $like)
+                        ->orWhereHas('personal_information', fn($pi) => $pi
+                            ->where('first_name', 'like', $like)
+                            ->orWhere('middle_name', 'like', $like)
+                            ->orWhere('last_name', 'like', $like))
+                        ->orWhereHas('user', fn($u) => $u
+                            ->where('name', 'like', $like)
+                            ->orWhere('email', 'like', $like))
+                        ->orWhereHas('department', fn($d) => $d->where('name', 'like', $like))
+                        ->orWhereHas('account', fn($a) => $a->where('name', 'like', $like))
+                        ->orWhereHas('location', fn($l) => $l->where('name', 'like', $like))
+                        ->orWhereHas('reporting_to.leader', fn($leaderQuery) => $leaderQuery
+                            ->whereHas('user', fn($u) => $u->where('name', 'like', $like))
+                            ->orWhereHas('personal_information', fn($pi) => $pi
+                                ->where('first_name', 'like', $like)
+                                ->orWhere('middle_name', 'like', $like)
+                                ->orWhere('last_name', 'like', $like)))
+                        ->orWhereHas('department_manager.second_level_manager', fn($slQuery) => $slQuery
+                            ->whereHas('user', fn($u) => $u->where('name', 'like', $like))
+                            ->orWhereHas('personal_information', fn($pi) => $pi
+                                ->where('first_name', 'like', $like)
+                                ->orWhere('middle_name', 'like', $like)
+                                ->orWhere('last_name', 'like', $like)));
+                });
+            });
+    }
+
     public function index(Request $request)
     {
-        // 1. Capture search input
-        $search = $request->input('search');
-        $location_id = $request->input('location_id');
-        $filterByLocation = $location_id && $location_id !== 'all';
         $isAll = $request->boolean('all');
         $isLite = $isAll && $request->boolean('lite');
 
-        // 2. Fetch all master acknowledgements with items and employee sign-off records.
-        // Skip for the unpaginated "all" mode (dropdown selectors) since it doesn't
-        // need acknowledgements and this is an O(employees x acknowledgements x items) operation.
         $allAcknowledgements = $isAll
             ? null
             : ERAcknowledgement::with([
-                'employee',          // Parent-level sign-offs
-                'items.employee'     // Item-level sign-offs
+                'employee',
+                'items.employee',
             ])->get();
 
-        // 3. Query employees with search & role filters
-        // Lite mode (dropdown selectors) skips heavy relations and nested eager loads.
         $relations = $isLite
             ? [
                 'user',
@@ -604,59 +424,41 @@ class AccountEmployeeController extends Controller
                 'location',
                 'site',
                 'reporting_to',
-                'files'
+                'er_leader',
+                'files',
             ];
 
-        $employees = AccountEmployee::with($relations)
-            ->whereNotNull('employee_id')
-            // Filter by Role
-            ->whereHas('user', function ($query) {
-                $query->whereIn('role', [1, 2]);
-            })
-            // Location Filter (skip if searching, empty, or 'all')
-            ->when($filterByLocation && !filled($search), function ($q) use ($location_id) {
-                $q->where('location_id', $location_id);
-            })
-            // Search Filter
-            ->when(filled($search), function ($query) use ($search) {
-                $query->where(function ($q) use ($search) {
-                    $q->where('employee_id', 'like', "%{$search}%")
-                        ->orWhereHas('user', function ($userQuery) use ($search) {
-                            $userQuery->where('name', 'like', "%{$search}%")
-                                ->orWhere('email', 'like', "%{$search}%");
-                        })
-                        ->orWhereHas('personal_information', function ($piQuery) use ($search) {
-                            $piQuery->where('first_name', 'like', "%{$search}%")
-                                ->orWhere('last_name', 'like', "%{$search}%");
-                        });
-                });
-            })
+        $query = $this->applyEmployeeFilters(AccountEmployee::query(), $request)
+            ->with($relations)
             ->orderBy('id', 'desc');
 
-        // Allow callers (e.g. dropdown selectors) to request the full list, unpaginated
         $employees = $isAll
-            ? $employees->get()
-            : $employees->paginate(8);
+            ? $query->get()
+            : $query->paginate(8);
 
-        // 4. Transform the paginated/collection items safely without losing pagination metadata
+        if ($employees instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator) {
+            $employees->appends($request->only([
+                'search',
+                'location_id',
+                'department_id',
+                'account_id',
+                'supervisor_id',
+                'second_level_id',
+            ]));
+        }
+
         $employeeCollection = $employees instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator
             ? $employees->getCollection()
             : $employees;
 
         if (!$isAll) {
             $employeeCollection->transform(function ($employee) use ($allAcknowledgements) {
-
-                // Map all master acknowledgements to every single employee
                 $employee->acknowledgements = $allAcknowledgements->map(function ($ack) use ($employee) {
-
-                    // Clone instance to prevent mutating global records across the loop
                     $ackClone = clone $ack;
 
-                    // --- A. VERIFY SUB-ITEM ACKNOWLEDGEMENTS ---
                     $verifiedItems = $ack->items->map(function ($item) use ($employee) {
                         $itemClone = clone $item;
 
-                        // Match item_id in e_r_acknowledgement_employees table
                         $itemRecord = $item->employee->filter(function ($emp) use ($employee, $item) {
                             return $emp->user_id == $employee->user_id
                                 && $emp->e_r_acknowledgement_item_id == $item->id;
@@ -670,8 +472,6 @@ class AccountEmployeeController extends Controller
 
                     $ackClone->setRelation('items', $verifiedItems);
 
-                    // --- B. VERIFY PARENT ACKNOWLEDGEMENT ---
-                    // Matches records where e_r_acknowledgement_item_id is 0 or NULL
                     $parentRecord = $ack->employee->filter(function ($emp) use ($employee) {
                         return $emp->user_id == $employee->user_id
                             && ($emp->e_r_acknowledgement_item_id == 0 || is_null($emp->e_r_acknowledgement_item_id));
@@ -686,11 +486,291 @@ class AccountEmployeeController extends Controller
                 return $employee;
             });
         }
+
         return response()->json([
             'employees' => $employees,
         ], 200);
     }
 
+    public function export_employee(Request $request)
+    {
+        $search = $request->input('search') ?? $request->query('search');
+        $location_id = $request->input('location_id') ?? $request->query('location_id');
+        $department_id = $request->input('department_id') ?? $request->query('department_id');
+        $account_id = $request->input('account_id') ?? $request->query('account_id');
+        $supervisor_id = $request->input('supervisor_id') ?? $request->query('supervisor_id');
+        $second_level_id = $request->input('second_level_id') ?? $request->query('second_level_id');
+
+        $records = $this->applyEmployeeFilters(AccountEmployee::query(), $request)
+            ->with([
+                'user',
+                'personal_information',
+                'department',
+                'account',
+                'site',
+                'location',
+                'reporting_to.leader.user.personal_information',
+                'department_manager.personal_information',
+                'department_manager.second_level_manager.personal_information',
+                'department_manager.second_level_manager.user',
+            ])
+            ->orderBy('id', 'desc')
+            ->get();
+
+        $suffixParts = [];
+        if (filled($location_id) && $location_id !== 'all') $suffixParts[] = "loc_{$location_id}";
+        if (filled($department_id) && $department_id !== 'all') $suffixParts[] = "dept_{$department_id}";
+        if (filled($account_id) && $account_id !== 'all') $suffixParts[] = "acc_{$account_id}";
+        if (filled($supervisor_id) && $supervisor_id !== 'all') $suffixParts[] = "sup_{$supervisor_id}";
+        if (filled($second_level_id) && $second_level_id !== 'all') $suffixParts[] = "sl_{$second_level_id}";
+        if (filled($search)) $suffixParts[] = 'search';
+        $filterSuffix = $suffixParts ? implode('_', $suffixParts) . '_' : '';
+
+        $filename = 'employees_' . $filterSuffix . now()->format('Y_m_d_His') . '.xls';
+        $headers = [
+            'Content-Type' => 'application/vnd.ms-excel; charset=UTF-8',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+            'Pragma' => 'no-cache',
+            'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
+            'Expires' => '0',
+        ];
+
+        $escapeXml = function ($value) {
+            if (is_null($value) || $value === '') return 'N/A';
+            if (is_bool($value)) return $value ? 'Yes' : 'No';
+            if (is_array($value) || is_object($value)) {
+                $value = json_encode($value, JSON_UNESCAPED_UNICODE);
+            }
+            return htmlspecialchars((string) $value, ENT_XML1, 'UTF-8');
+        };
+
+        return response()->stream(function () use ($records, $escapeXml) {
+            $file = fopen('php://output', 'w');
+
+            fwrite($file, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n");
+            fwrite($file, "<?mso-application progid=\"Excel.Sheet\"?>\r\n");
+            fwrite($file, "<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\"\r\n");
+            fwrite($file, " xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\">\r\n");
+
+            fwrite($file, "<Styles>\r\n");
+            fwrite($file, "  <Style ss:ID=\"HeaderStyle\">\r\n");
+            fwrite($file, "    <Font ss:Bold=\"1\" ss:Color=\"#000000\"/>\r\n");
+            fwrite($file, "    <Interior ss:Color=\"#F1F5F9\" ss:Pattern=\"Solid\"/>\r\n");
+            fwrite($file, "  </Style>\r\n");
+            fwrite($file, "</Styles>\r\n");
+
+            fwrite($file, "<Worksheet ss:Name=\"Employees\">\r\n");
+            fwrite($file, "<Table>\r\n");
+
+            $colWidths = [
+                110,
+                190,
+                190,
+                220,
+                110,
+                90,
+                130,
+                90,
+                190,
+                130,
+                100,
+                120,
+                170,
+                170,
+                170,
+                110,
+                100,
+                100,
+                80,
+                80,
+                100,
+                130,
+                100,
+                100,
+                110,
+                150,
+                120,
+                120,
+                120,
+                120,
+                80,
+                100,
+                100,
+                100,
+                100,
+                100,
+                120,
+                120,
+                170,
+                140,
+                160,
+                190,
+                100,
+                120,
+                150,
+                130,
+                110,
+                190,
+                120,
+            ];
+
+            foreach ($colWidths as $width) {
+                fwrite($file, "  <Column ss:AutoFitWidth=\"1\" ss:Width=\"{$width}\"/>\r\n");
+            }
+
+            $sheetHeaders = [
+                'Employee ID',
+                'Full Name',
+                'EOGS Email',
+                'Position',
+                'Position Level',
+                'Work Type',
+                'Employment Status',
+                'Status',
+                'Department',
+                'Account',
+                'Site',
+                'Location',
+                'Immediate Supervisor',
+                'Department Manager',
+                'Second Level Manager',
+                'Started At',
+                'Basic Pay',
+                'Allowance',
+                'With BPO',
+                'Gender',
+                'Date of Birth',
+                'Birth Place',
+                'Nationality',
+                'Marital Status',
+                'Contact',
+                'Street',
+                'Barangay',
+                'City',
+                'Province',
+                'Region',
+                'Zip Code',
+                'Village',
+                'SSS',
+                'TIN',
+                'PhilHealth',
+                'Pag-IBIG',
+                'Government ID Type',
+                'ID Number',
+                'Highest Level of Education',
+                'Degree',
+                'Course',
+                'School Name',
+                'Year Graduated',
+                'Awards',
+                'Contact Name',
+                'Contact Relationship',
+                'Contact Number',
+                'Contact Address',
+                'Created At',
+            ];
+
+            fwrite($file, "  <Row ss:StyleID=\"HeaderStyle\">\r\n");
+            foreach ($sheetHeaders as $header) {
+                $val = $escapeXml($header);
+                fwrite($file, "    <Cell><Data ss:Type=\"String\">{$val}</Data></Cell>\r\n");
+            }
+            fwrite($file, "  </Row>\r\n");
+
+            foreach ($records as $item) {
+                $pi = $item->personal_information;
+
+                $firstName  = $pi->first_name ?? '';
+                $middleName = $pi->middle_name ?? '';
+                $lastName   = $pi->last_name ?? '';
+                $suffix     = $pi->suffix ?? '';
+                $fullName   = trim(preg_replace('/\s+/', ' ', "{$firstName} {$middleName} {$lastName} {$suffix}"));
+
+                $supervisorInfo = $item->reporting_to->leader->user->personal_information ?? null;
+                $supervisorName = $supervisorInfo
+                    ? trim("{$supervisorInfo->first_name} {$supervisorInfo->last_name}")
+                    : ($item->reporting_to->leader->user->name ?? 'N/A');
+
+                $managerInfo = $item->department_manager->personal_information ?? null;
+                $managerName = $managerInfo
+                    ? trim("{$managerInfo->first_name} {$managerInfo->last_name}")
+                    : ($item->department_manager->user->name ?? 'N/A');
+
+                $secondLevel = $item->department_manager->second_level_manager ?? null;
+                $secondLevelInfo = $secondLevel->personal_information ?? null;
+                $secondLevelName = $secondLevelInfo
+                    ? trim("{$secondLevelInfo->first_name} {$secondLevelInfo->last_name}")
+                    : ($secondLevel->user->name ?? 'N/A');
+
+                $startedAt = $item->started_at ? date('Y-m-d', strtotime($item->started_at)) : 'N/A';
+
+                $rowCells = [
+                    $item->employee_id,
+                    $fullName ?: 'N/A',
+                    $item->eogs_email,
+                    $item->position,
+                    $item->position_level,
+                    $item->work_type,
+                    $item->employment_status,
+                    $item->status,
+                    $item->department->name ?? $item->department ?? 'N/A',
+                    $item->account->name ?? $item->account ?? 'N/A',
+                    $item->site->name ?? 'N/A',
+                    $item->location->name ?? 'N/A',
+                    $supervisorName,
+                    $managerName,
+                    $secondLevelName,
+                    $startedAt,
+                    $item->basic_pay ? '₱' . number_format((float) $item->basic_pay, 2) : '₱0.00',
+                    $item->allowance ? '₱' . number_format((float) $item->allowance, 2) : '₱0.00',
+                    $item->with_bpo ? 'Yes' : 'No',
+                    $pi->gender ?? null,
+                    $pi->date_of_birth ?? null,
+                    $pi->birth_place ?? null,
+                    $pi->nationality ?? null,
+                    $pi->marital_status ?? null,
+                    $pi->contact ?? null,
+                    $pi->street ?? null,
+                    $pi->barangay ?? null,
+                    $pi->city ?? null,
+                    $pi->province ?? null,
+                    $pi->region ?? null,
+                    $pi->zip_code ?? null,
+                    $pi->village ?? null,
+                    $pi->sss ?? null,
+                    $pi->tin ?? null,
+                    $pi->philhealth ?? null,
+                    $pi->pagibig ?? null,
+                    $pi->government_type ?? null,
+                    $pi->id_number ?? null,
+                    $pi->highest_level_of_education ?? null,
+                    $pi->degree ?? null,
+                    $pi->course ?? null,
+                    $pi->school_name ?? null,
+                    $pi->year_graduated ?? null,
+                    $pi->awards ?? null,
+                    $pi->contact_name ?? null,
+                    $pi->contact_relationship ?? null,
+                    $pi->contact_number ?? null,
+                    $pi->contact_address ?? null,
+                    $item->created_at ? $item->created_at->format('Y-m-d') : 'N/A',
+                ];
+
+                fwrite($file, "  <Row>\r\n");
+                foreach ($rowCells as $val) {
+                    $cleaned = $escapeXml($val);
+                    fwrite($file, "    <Cell><Data ss:Type=\"String\">{$cleaned}</Data></Cell>\r\n");
+                }
+                fwrite($file, "  </Row>\r\n");
+            }
+
+            fwrite($file, "</Table>\r\n");
+            fwrite($file, "</Worksheet>\r\n");
+            fwrite($file, "</Workbook>\r\n");
+
+            fclose($file);
+        }, 200, $headers);
+    }
     /**
      * Show the form for creating a new resource.
      */

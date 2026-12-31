@@ -76,7 +76,6 @@ export default function AddEmployeeSection() {
     return (
         <div className='flex items-center justify-center h-full'>
             <Button
-                className='py-5'
                 outlined
                 variant='secondary'
                 onClick={() => setOpen(true)}

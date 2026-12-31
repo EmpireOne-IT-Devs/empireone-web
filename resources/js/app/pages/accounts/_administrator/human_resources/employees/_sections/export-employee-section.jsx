@@ -1,12 +1,22 @@
-import React, { useState } from 'react';
-import Button from '@/app/_components/button';
-import { FiDownload } from 'react-icons/fi';
-import axios from 'axios';
+import React, { useState } from "react";
+import Button from "@/app/_components/button";
+import { FiDownload } from "react-icons/fi";
+import axios from "axios";
+
+const FILTER_KEYS = [
+    "search",
+    "location_id",
+    "department_id",
+    "account_id",
+    "supervisor_id",
+    "second_level_id",
+];
 
 export default function ExportEmployeeSection({
     locationId = null,
-    apiUrl = '/api/accounts/export_employee',
-    defaultFilename = 'employee_report.xls',
+    filters = null,
+    apiUrl = "/api/accounts/export_employee",
+    defaultFilename = "employee_report.xls",
 }) {
     const [isExporting, setIsExporting] = useState(false);
 
@@ -14,45 +24,65 @@ export default function ExportEmployeeSection({
         setIsExporting(true);
 
         try {
-            let queryLocationId = null;
-            if (typeof window !== 'undefined') {
-                const searchParams = new URLSearchParams(window.location.search);
-                queryLocationId = searchParams.get('location_id');
+            const urlParams =
+                typeof window !== "undefined"
+                    ? new URLSearchParams(window.location.search)
+                    : new URLSearchParams();
+
+            const payload = {};
+
+            FILTER_KEYS.forEach((key) => {
+                const propValue = filters?.[key];
+                const urlValue = urlParams.get(key);
+                const rawValue =
+                    propValue !== undefined &&
+                    propValue !== null &&
+                    propValue !== ""
+                        ? propValue
+                        : urlValue;
+
+                if (
+                    rawValue !== null &&
+                    rawValue !== undefined &&
+                    rawValue !== ""
+                ) {
+                    payload[key] = rawValue;
+                }
+            });
+
+            if (!payload.location_id && locationId) {
+                payload.location_id = locationId;
             }
 
-            const finalLocationId = locationId ?? queryLocationId;
-
-            const payload = {
-                location_id: finalLocationId || null,
-            };
-
             const response = await axios.post(apiUrl, payload, {
-                responseType: 'blob',
+                responseType: "blob",
             });
 
             let downloadFilename = defaultFilename;
-            const disposition = response.headers['content-disposition'];
-            if (disposition && disposition.indexOf('filename=') !== -1) {
-                const matches = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/.exec(disposition);
+            const disposition = response.headers["content-disposition"];
+            if (disposition && disposition.indexOf("filename=") !== -1) {
+                const matches = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/.exec(
+                    disposition,
+                );
                 if (matches != null && matches[1]) {
-                    downloadFilename = matches[1].replace(/['"]/g, '');
+                    downloadFilename = matches[1].replace(/['"]/g, "");
                 }
             }
 
             const blob = new Blob([response.data], {
-                type: 'application/vnd.ms-excel;charset=utf-8;'
+                type: "application/vnd.ms-excel;charset=utf-8;",
             });
             const url = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
+            const link = document.createElement("a");
             link.href = url;
-            link.setAttribute('download', downloadFilename);
+            link.setAttribute("download", downloadFilename);
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
             window.URL.revokeObjectURL(url);
         } catch (error) {
-            console.error('Export error:', error);
-            alert('Failed to export employee records. Please try again.');
+            console.error("Export error:", error);
+            alert("Failed to export employee records. Please try again.");
         } finally {
             setIsExporting(false);
         }
