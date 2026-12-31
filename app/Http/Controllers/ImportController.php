@@ -364,7 +364,10 @@ class ImportController extends Controller
                     // Data values to update or create
                     $values = [
                         'user_id'                   => $employeeUser?->user_id,
-                        'created_by'                => $creatorUser?->user_id ?? ($value->submitted_by ?? null),
+                        'created_by' => $creatorUser?->user_id
+                            ?? $supervisorUser?->user_id
+                            ?? $managerUser?->user_id
+                            ?? auth()->id(),
                         'is_employee_acknowledge'   => !empty($nteReceivedAt) ? 1 : 0,
                         'nte_received_at'           => $nteReceivedAt,
                         'first_name'                => $empFirst,
