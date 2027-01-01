@@ -1,0 +1,30 @@
+### Phase 2: Saved reports — live list, view, download, regenerate, delete
+
+- **Timestamp:** 2027-01-01 17:55 (+08:00)
+- **Mode:** Agent
+- **Persona(s) Active:** 🏗️ Tech Lead, ⚙️ Backend, 🖥️ Frontend, 🎨 Designer, 🧪 QA
+- **Files Modified/Created:**
+  - `app/Services/AssetReportService.php` — Added `saved()` (paged list + location names), `preview()` (headings + one page of display values), `regenerated()`; row building shared by CSV export and preview via `values()`.
+  - `app/Http/Controllers/API/AssetInventory/AssetReportController.php` — Added `index`, `rows`, `download`, `regenerate`, `destroy`; CSV streaming moved into a shared `stream()` helper used by Generate, Download and Regenerate.
+  - `app/Policies/AssetSavedReportPolicy.php` — Added `view`, `update`, `delete` (administrators only).
+  - `app/Http/Resources/AssetInventory/AssetSavedReportResource.php` — Created (uuid as `id`, name, type, typeLabel, filters, locationName, format, createdBy, createdAt, lastGeneratedAt).
+  - `app/Http/Resources/AssetInventory/AssetReportRowResource.php` — Created (one preview row as `cells`).
+  - `routes/api.php` — Added `GET /reports`, `GET /reports/{report}/rows`, `GET /reports/{report}/download`, `POST /reports/{report}/regenerate`, `DELETE /reports/{report}` (bound by UUID, inside `auth:sanctum`).
+  - `tests/Feature/AssetReportTest.php` — Added 3 tests (access control, list order/scope/pagination, preview/download/regenerate/delete).
+  - `resources/js/app/services/asset-report-service.js` — Added five services.
+  - `resources/js/app/redux/asset-report-thunk.js` — Added five thunks; shared blob error/file-save helpers.
+  - `resources/js/app/redux/asset-report-slice.js` — Added `saved`, `preview`, `action` state; Regenerate updates the card's `lastGeneratedAt` and the row; Generate/Regenerate/Delete bump `saved.revision` so the list reloads.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/report/sections/saved-reports-section.jsx` — Live table (Status column removed, Last generated added), skeleton/error/empty states, pagination, row actions with spinners, delete confirmation.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/report/sections/view-report-section.jsx` — Created: preview drawer with details, paged results, loading/error/empty states, Escape to close.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/report/sections/report-types.js` — Added `formatDateTime` and `describeScope` helpers.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/report/sections/report-mock-data.js` — Removed sample saved reports.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/report/page.jsx` — Empty-state CTA opens the Generate modal.
+- **Issues Encountered:**
+  - A PowerShell rewrite corrupted non-ASCII characters (—, …) in the saved reports section.
+  - Helper functions shared between the saved list and the drawer created a circular import.
+- **Resolution:**
+  - Restored the characters with direct edits and checked all report files for encoding damage.
+  - Moved the helpers into `report-types.js`.
+- **QA Checklist Result:** ✅ All pass. `AssetReportTest`: 8 passed / 159 assertions. Browser preview (mocked API): list, scope text, pagination, view drawer + Escape, regenerate (card "Never generated" → "Last generated Jan 1, 2027" and list reload), delete with confirmation (12 → 11). Keyboard focus, focus trap and responsive layout: code-level ✅ — requires browser verification in the logged-in app.
+- **Notes:** Download re-runs the saved filters without changing `last_generated_at`; Regenerate updates it. If no records match anymore, both return a 422 shown as an error toast. The migration from Phase 1 must still be run (`php artisan migrate`).
+- **Next Steps:** Phase 3 — PDF and Excel export generated in the browser (`xlsx`, `jspdf`); awaiting your approval.

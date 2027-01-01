@@ -1,0 +1,25 @@
+### Phase 3: Browser-generated PDF and Excel exports
+
+- **Timestamp:** 2027-01-01 18:28 (+08:00)
+- **Mode:** Agent
+- **Persona(s) Active:** 🏗️ Tech Lead, ⚙️ Backend, 🖥️ Frontend, 🎨 Designer, 🧪 QA
+- **Files Modified/Created:**
+  - `app/Models/AssetInventory/AssetSavedReport.php` — Enabled `xlsx` and `pdf` formats.
+  - `app/Services/AssetReportService.php` — Added streamed report rows and 50,000-row Excel / 2,000-row PDF limits; retained CSV streaming.
+  - `app/Http/Controllers/API/AssetInventory/AssetReportController.php` — Streams JSON resources for browser formats and supports format overrides on Download.
+  - `app/Http/Requests/AssetInventory/GenerateAssetReportRequest.php` — Validates the expanded format list.
+  - `tests/Feature/AssetReportTest.php` — Added structured export, format override, regenerate, and PDF limit coverage.
+  - `resources/js/app/lib/asset-report-export.js` — Lazy-loads Excel/PDF builders and creates safe filenames.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/report/sections/asset-report-pdf.jsx` — Defines the paginated landscape PDF table.
+  - `resources/js/app/services/asset-report-service.js` — Selects streamed CSV or structured JSON requests by format.
+  - `resources/js/app/redux/asset-report-thunk.js` — Builds and saves exports; surfaces client-side generation errors.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/report/sections/generate-report-section.jsx` — Added CSV, Excel, and PDF choices.
+  - `resources/js/app/pages/accounts/_administrator/asset_inventory/report/sections/view-report-section.jsx` — Added a format selector and download action.
+- **Issues Encountered:**
+  - The esbuild preview emits an inline classic script, which does not provide PDFKit's `import.meta.url` asset base.
+  - The responsive table renders as cards on mobile, so a desktop table-cell locator was not valid at 375px.
+- **Resolution:**
+  - Supplied the preview harness with a module URL base (without changing application files); PDF generation completed successfully.
+  - Verified mobile behavior through the card layout and viewport overflow measurement instead of table-cell selectors.
+- **QA Checklist Result:** ✅ Feature tests: 10 passed / 175 assertions. ✅ PHP lint and JavaScript syntax checks passed. ✅ Browser preview with mocked API generated an Excel Blob (16,362 bytes) and PDF Blob (2,475 bytes); saved-report download format selection also worked. ✅ At 375px the document had no horizontal overflow (360px content width), and Escape closed the Generate modal. Keyboard focus trapping and behavior in the logged-in app remain code-level ✅ — requires browser verification.
+- **Next Steps:** Phase 4 (optional): plan the Ask AI report-filter experience separately; awaiting approval.

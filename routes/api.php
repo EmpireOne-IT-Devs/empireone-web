@@ -57,6 +57,7 @@ use App\Http\Controllers\API\AssetInventory\AssetInventorySearchController;
 use App\Http\Controllers\API\AssetInventory\AssetItemRequestController;
 use App\Http\Controllers\API\AssetInventory\AssetLiabilityFormController;
 use App\Http\Controllers\API\AssetInventory\AssetPurchaseRequestController;
+use App\Http\Controllers\API\AssetInventory\AssetReportController;
 use App\Http\Controllers\API\AssetInventory\AssetSystemUnitController;
 use App\Http\Controllers\API\AssetInventory\AssetImportController;
 use App\Http\Controllers\API\AssetInventory\AssetMonitorController;
@@ -193,6 +194,16 @@ Route::prefix('')->middleware(['auth:sanctum'])->group(function () {
     Route::prefix('asset_inventory')->group(function () {
         Route::get('dashboard', \App\Http\Controllers\API\AssetInventory\AssetDashboardController::class)->name('asset-inventory.dashboard');
         Route::get('inventory-search', AssetInventorySearchController::class)->name('asset-inventory.search');
+
+        Route::prefix('reports')->name('asset-reports.')->group(function () {
+            Route::get('/summary', [AssetReportController::class, 'summary'])->name('summary');
+            Route::get('/', [AssetReportController::class, 'index'])->name('index');
+            Route::post('/', [AssetReportController::class, 'store'])->name('store');
+            Route::get('/{report}/rows', [AssetReportController::class, 'rows'])->name('rows');
+            Route::get('/{report}/download', [AssetReportController::class, 'download'])->name('download');
+            Route::post('/{report}/regenerate', [AssetReportController::class, 'regenerate'])->name('regenerate');
+            Route::delete('/{report}', [AssetReportController::class, 'destroy'])->name('destroy');
+        });
 
         Route::prefix('liability_forms')->name('asset-liability-forms.')->group(function () {
             Route::get('/mine', [AssetLiabilityFormController::class, 'mine'])->name('mine');
