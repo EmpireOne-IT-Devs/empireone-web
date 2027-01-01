@@ -9,7 +9,7 @@ class AssetSavedReportPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->role === User::ROLE_ADMIN;
+        return $user->hasAssetInventoryAccess();
     }
 
     public function create(User $user): bool

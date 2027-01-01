@@ -64,6 +64,23 @@ const templates = { "asset-accountability-v1": v1 };
 export const ACCOUNTABILITY_ASSET_TYPES = v1.categories;
 const currency = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", currencyDisplay: "code" });
 
+// Display-only label; the stored assetType stays unchanged so saved forms still verify.
+function assetTypeLabel(item, formCategory) {
+    if (item.assetType !== "Other Equipment") return item.assetType;
+
+    const category = item.assetCategory ?? formCategory;
+    if (category === "monitors") {
+        return "Monitor";
+    } else if (category === "system_units") {
+        return "System Unit";
+    } else if (item.remarks) {
+        // Webcam, headset, keyboard, etc. keep their recorded equipment type.
+        return item.remarks.charAt(0).toUpperCase() + item.remarks.slice(1);
+    } else {
+        return "Other Equipment";
+    }
+}
+
 export function getAccountabilityDocument(form) {
     const template = Object.hasOwn(templates, form.templateVersion) ? templates[form.templateVersion] : null;
     if (!template) return null;
@@ -74,7 +91,7 @@ export function getAccountabilityDocument(form) {
     const formatItem = (item) => (item.standardIssue ? [
         item.assetType, "N/A", form.employeeNumber, "N/A", "N/A", "Standard issue",
     ] : [
-        item.assetType, item.brandModel, item.serialNumber, item.conditionAtIssuance,
+        assetTypeLabel(item, form.assetCategory), item.brandModel, item.serialNumber, item.conditionAtIssuance,
         item.purchaseValue == null ? null : currency.format(item.purchaseValue), item.remarks,
     ]);
     // Only asset types the employee actually holds are listed, in the template's order.

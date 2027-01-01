@@ -4,14 +4,17 @@ import { formatDate, toOptions } from "./approval-helpers";
 export const optionsWith = (values, current) =>
     toOptions(current && !values.includes(current) ? [current, ...values] : values);
 
+// Asset pages live under the viewer's own area (administrator or employee).
+export const assetBase = () => `/accounts/${window.location.pathname.split("/")[2]}/asset_inventory`;
+
 // Where each inventory category is managed. Used by the combined Devices list to open the right page.
 export const CATEGORY_PAGES = {
-    devices: "/accounts/administrator/asset_inventory/devices",
-    system_units: "/accounts/administrator/asset_inventory/system_unit",
-    monitors: "/accounts/administrator/asset_inventory/monitors",
-    peripherals: "/accounts/administrator/asset_inventory/peripherals",
-    parts: "/accounts/administrator/asset_inventory/parts_and_accessories",
-    other_assets: "/accounts/administrator/asset_inventory/other_assets",
+    devices: "devices",
+    system_units: "system_unit",
+    monitors: "monitors",
+    peripherals: "peripherals",
+    parts: "parts_and_accessories",
+    other_assets: "other_assets",
 };
 
 export const ASSET_CONDITIONS = ["Brandnew", "Second Hand"];

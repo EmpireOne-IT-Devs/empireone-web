@@ -15,6 +15,9 @@ class AssetDashboardController extends Controller
     {
         Gate::authorize('viewAny', AssetDevice::class);
 
-        return new AssetDashboardResource($service->summary($request->validated('location')));
+        return new AssetDashboardResource($service->summary(
+            $request->validated('location'), $request->user()->canManageLiabilityForms(),
+            $request->user()->assetArea(),
+        ));
     }
 }

@@ -24,8 +24,9 @@ import OnBehalfAcknowledgmentControls from "@/app/pages/acknowledgment/liability
 import { LiabilityDownload } from "@/app/pages/acknowledgment/liability_form/sections/liability-download";
 import { formatDateTime } from "../../sections/liability-form-helpers";
 import { download_paper_scan_thunk } from "@/app/redux/asset-liability-form-thunk";
+import { assetBase } from "../../../_lib/asset-helpers";
 
-const ITEM_REQUEST_BASE = "/accounts/administrator/asset_inventory/item_request";
+const ITEM_REQUEST_BASE = () => `${assetBase()}/item_request`;
 
 function Panel({ icon: Icon, title, subtitle, children }) {
     return (
@@ -183,7 +184,7 @@ export default function DetailSection({ form, run, busy, actionError, reload }) 
                         </dl>
                         {form.itemRequestUuid && (
                             <Link
-                                href={`${ITEM_REQUEST_BASE}/${form.itemRequestUuid}`}
+                                href={`${ITEM_REQUEST_BASE()}/${form.itemRequestUuid}`}
                                 className="mt-3 inline-flex items-center gap-2 rounded-md text-sm font-medium text-purple-700 hover:text-purple-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2"
                             >
                                 <FiLink className="h-4 w-4" />

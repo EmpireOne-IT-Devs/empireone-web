@@ -34,6 +34,11 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user()?->loadMissing('account_employee'),
             ],
+            'assetAccess' => fn () => $request->user() ? [
+                'full' => $request->user()->hasAssetInventoryAccess(),
+                'liability' => $request->user()->canManageLiabilityForms(),
+                'requests' => $request->user()->canUseAssetRequests(),
+            ] : null,
         ];
     }
 }

@@ -9,7 +9,7 @@ class AssetReturnPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->role === User::ROLE_ADMIN;
+        return $user->hasAssetInventoryAccess();
     }
 
     public function view(User $user, AssetReturn $assetReturn): bool

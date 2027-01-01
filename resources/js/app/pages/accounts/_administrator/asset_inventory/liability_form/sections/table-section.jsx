@@ -5,8 +5,9 @@ import Table from "@/app/_components/table";
 import Badge from "@/app/_components/badge";
 import Button from "@/app/_components/button";
 import Pagination from "@/app/_components/pagination";
+import { assetBase } from "../../_lib/asset-helpers";
 
-const DETAIL_BASE = "/accounts/administrator/asset_inventory/liability_form";
+const DETAIL_BASE = () => `${assetBase()}/liability_form`;
 
 const STATUS_VARIANTS = {
     "Pending Acknowledgment": "warning",
@@ -139,7 +140,7 @@ export default function TableSection({
             render: (row) => (
                 <div className="flex items-center gap-2">
                     <Link
-                        href={`${DETAIL_BASE}/${row.uuid}`}
+                        href={`${DETAIL_BASE()}/${row.uuid}`}
                         aria-label={`View liability form ${row.id}`}
                         className="inline-flex items-center justify-center rounded-md bg-green-600 px-3 py-1 text-sm font-medium text-white transition-colors hover:bg-green-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-2"
                     >

@@ -10,6 +10,7 @@ import {
     Package,
 } from "lucide-react";
 import Card from "@/app/_components/card";
+import { assetBase } from "../../_lib/asset-helpers";
 
 function getAlertStyle(label = "") {
     const text = label.toLowerCase();
@@ -127,7 +128,7 @@ export default function AlertInventorySection({ alerts }) {
                     </p>
                     <Link
                         className="mt-3 inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-purple-700 shadow-sm ring-1 ring-purple-200 transition-colors hover:bg-purple-50 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                        href="/accounts/administrator/asset_inventory/parts_and_accessories"
+                        href={`${assetBase()}/parts_and_accessories`}
                     >
                         Review inventory
                         <ChevronRight className="h-3.5 w-3.5" />

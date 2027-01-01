@@ -11,7 +11,8 @@ import {
     formatDate,
 } from "../../sections/purchase-request-helpers";
 
-const LIST_PATH = "/accounts/administrator/asset_inventory/purchase_request";
+const LIST_PATH = () =>
+    `/accounts/${window.location.pathname.split("/")[2]}/asset_inventory/purchase_request`;
 
 export default function HeaderSection({ request }) {
     const isRejected = request.status === "Rejected";
@@ -28,7 +29,7 @@ export default function HeaderSection({ request }) {
         >
             <div className="min-w-0">
                 <Link
-                    href={LIST_PATH}
+                    href={LIST_PATH()}
                     className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-500 transition-colors hover:text-purple-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2 rounded"
                 >
                     <FiArrowLeft className="h-4 w-4" />

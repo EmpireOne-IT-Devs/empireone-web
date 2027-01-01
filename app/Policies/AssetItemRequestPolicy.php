@@ -9,12 +9,17 @@ class AssetItemRequestPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->role === User::ROLE_ADMIN;
+        return $user->canUseAssetRequests();
     }
 
     public function view(User $user, AssetItemRequest $request): bool
     {
-        return $this->viewAny($user);
+        return $user->hasAssetInventoryAccess()
+            || (string) $request->requester_id === (string) $user->getKey()
+            || ($user->role === User::ROLE_ADMIN
+                && ($request->steps()->where('assigned_user_id', $user->getKey())->exists()
+                    || collect(array_keys(config('item_request.steps')))
+                        ->contains(fn (string $step) => $this->decide($user, $step, $request))));
     }
 
     public function create(User $user): bool
@@ -31,12 +36,13 @@ class AssetItemRequestPolicy
                 $assigned = $routeRequest->steps()->where('key', $step)->value('assigned_user_id');
             }
         }
+        // Approvers are assigned by user or email and may sit outside the granted departments.
         if ($assigned !== null) {
-            return $this->viewAny($user) && (string) $assigned === (string) $user->getKey();
+            return $user->role === User::ROLE_ADMIN && (string) $assigned === (string) $user->getKey();
         }
         $email = trim((string) config('item_request.steps.'.$step.'.email'));
 
-        return $this->viewAny($user) && $user->hasVerifiedEmail()
+        return $user->role === User::ROLE_ADMIN && $user->hasVerifiedEmail()
             && $email !== '' && strcasecmp($email, (string) $user->email) === 0;
     }
 }

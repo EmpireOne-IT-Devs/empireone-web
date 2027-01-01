@@ -129,7 +129,7 @@ class AssetLiabilityFormController extends Controller
 
     private function detail(AssetLiabilityForm $form, int $status = 200): JsonResponse
     {
-        return (new AssetLiabilityFormResource($form->load('itemRequest:id,uuid,item_request_id')))
+        return (new AssetLiabilityFormResource($form->load('itemRequest:id,uuid,item_request_id,asset_type')))
             ->response()->setStatusCode($status)->header('Cache-Control', 'private, no-store');
     }
 }

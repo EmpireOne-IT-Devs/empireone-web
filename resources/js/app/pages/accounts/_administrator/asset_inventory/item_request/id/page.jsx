@@ -14,7 +14,8 @@ import HeaderSection from "./sections/header-section";
 import ItemReqFlowSection from "./sections/item-req-flow-section";
 import LiabilityAcknowledgmentSection from "./sections/liability-acknowledgment-section";
 
-const LIST_PATH = "/accounts/administrator/asset_inventory/item_request";
+const LIST_PATH = () =>
+    `/accounts/${window.location.pathname.split("/")[2]}/asset_inventory/item_request`;
 
 function NotFound({ message }) {
     return (
@@ -27,7 +28,7 @@ function NotFound({ message }) {
                 {message || "The request may have been removed or you may not have access to it."}
             </p>
             <Link
-                href={LIST_PATH}
+                href={LIST_PATH()}
                 className="mt-6 inline-flex items-center justify-center rounded-md bg-purple-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-purple-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2"
             >
                 Back to item requests

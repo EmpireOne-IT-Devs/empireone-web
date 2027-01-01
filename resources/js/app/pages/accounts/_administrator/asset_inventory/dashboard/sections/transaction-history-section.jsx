@@ -4,6 +4,7 @@ import { ArrowUpRight, ClipboardList } from "lucide-react";
 import Badge from "@/app/_components/badge";
 import Card from "@/app/_components/card";
 import Table from "@/app/_components/table";
+import { assetBase } from "../../_lib/asset-helpers";
 
 const CATEGORY_VARIANTS = {
     Monitors: "success",
@@ -106,7 +107,7 @@ export default function TransactionHistorySection({ activity }) {
 
                 <Link
                     className="inline-flex items-center gap-1 self-start rounded-xl border border-purple-200 bg-purple-50 px-3.5 py-2 text-xs font-bold text-purple-700 transition-colors hover:bg-purple-100 focus:outline-none focus:ring-2 focus:ring-purple-500 sm:self-center"
-                    href="/accounts/administrator/asset_inventory/item_request"
+                    href={`${assetBase()}/item_request`}
                 >
                     View item requests
                     <ArrowUpRight className="h-3.5 w-3.5" />
@@ -130,7 +131,7 @@ export default function TransactionHistorySection({ activity }) {
                     </p>
                     <Link
                         className="mt-4 inline-flex items-center gap-1 rounded-xl bg-purple-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                        href="/accounts/administrator/asset_inventory/devices"
+                        href={`${assetBase()}/devices`}
                     >
                         View inventory
                         <ArrowUpRight className="h-3.5 w-3.5" />

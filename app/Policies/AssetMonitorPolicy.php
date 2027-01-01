@@ -9,31 +9,31 @@ class AssetMonitorPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->role === User::ROLE_ADMIN;
+        return $user->hasAssetInventoryAccess();
     }
 
     public function view(User $user, AssetMonitor $assetMonitor): bool
     {
-        return $user->role === User::ROLE_ADMIN;
+        return $user->hasAssetInventoryAccess();
     }
 
     public function create(User $user): bool
     {
-        return $user->role === User::ROLE_ADMIN;
+        return $user->hasAssetInventoryAccess();
     }
 
     public function update(User $user, AssetMonitor $assetMonitor): bool
     {
-        return $user->role === User::ROLE_ADMIN;
+        return $user->hasAssetInventoryAccess();
     }
 
     public function delete(User $user, AssetMonitor $assetMonitor): bool
     {
-        return $user->role === User::ROLE_ADMIN;
+        return $user->hasAssetInventoryAccess();
     }
 
     public function import(User $user): bool
     {
-        return $user->role === User::ROLE_ADMIN;
+        return $user->hasAssetInventoryAccess();
     }
 }

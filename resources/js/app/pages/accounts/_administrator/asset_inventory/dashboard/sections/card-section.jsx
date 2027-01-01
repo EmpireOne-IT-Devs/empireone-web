@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { ArrowUpRight, Cpu, MapPin, Monitor, Mouse } from "lucide-react";
 import Card from "@/app/_components/card";
 import { fadeUp, staggerContainer } from "@/lib/animations";
+import { assetBase } from "../../_lib/asset-helpers";
 
 const CARD_THEMES = {
     monitors: {
@@ -47,7 +48,7 @@ export default function CardSection({ categories, stations }) {
             label: "Stations",
             count: stations,
             assigned: null,
-            href: "/accounts/administrator/asset_inventory/system_unit",
+            href: `${assetBase()}/system_unit`,
             icon: MapPin,
         },
     ];

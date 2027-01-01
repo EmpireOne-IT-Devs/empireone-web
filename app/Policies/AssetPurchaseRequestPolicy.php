@@ -10,7 +10,7 @@ class AssetPurchaseRequestPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->role === User::ROLE_ADMIN;
+        return $user->canUseAssetRequests();
     }
 
     public function create(User $user): bool
@@ -20,7 +20,7 @@ class AssetPurchaseRequestPolicy
 
     public function reviewAny(User $user): bool
     {
-        if (! $this->viewAny($user)) {
+        if ($user->role !== User::ROLE_ADMIN) {
             return false;
         }
 
@@ -39,11 +39,11 @@ class AssetPurchaseRequestPolicy
 
     public function view(User $user, AssetPurchaseRequest $request): bool
     {
-        return $this->viewAny($user)
-            && ((string) $request->requester_id === (string) $user->getKey()
-                || $request->steps()->where('assigned_user_id', $user->getKey())->exists()
+        return (string) $request->requester_id === (string) $user->getKey()
+            || ($user->role === User::ROLE_ADMIN
+                && ($request->steps()->where('assigned_user_id', $user->getKey())->exists()
                 || collect(array_keys(config('purchase_request.steps')))
-                    ->contains(fn (string $step) => $this->decide($user, $step, $request)));
+                    ->contains(fn (string $step) => $this->decide($user, $step, $request))));
     }
 
     public function decide(User $user, string $step, ?AssetPurchaseRequest $request = null): bool
@@ -55,12 +55,13 @@ class AssetPurchaseRequestPolicy
                 $assigned = $routeRequest->steps()->where('key', $step)->value('assigned_user_id');
             }
         }
+        // Approvers are assigned by user or email and may sit outside the granted departments.
         if ($assigned !== null) {
-            return $this->viewAny($user) && (string) $assigned === (string) $user->getKey();
+            return $user->role === User::ROLE_ADMIN && (string) $assigned === (string) $user->getKey();
         }
         $email = config('purchase_request.steps.'.$step.'.email');
 
-        return $this->viewAny($user) && $user->hasVerifiedEmail()
+        return $user->role === User::ROLE_ADMIN && $user->hasVerifiedEmail()
             && is_string($email) && trim($email) !== ''
             && strcasecmp(trim($email), (string) $user->email) === 0;
     }

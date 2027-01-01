@@ -5,8 +5,9 @@ import { FiArrowLeft } from "react-icons/fi";
 import Badge from "@/app/_components/badge";
 import { fadeUp } from "@/lib/animations";
 import { formatDateTime } from "../../sections/liability-form-helpers";
+import { assetBase } from "../../../_lib/asset-helpers";
 
-const LIST_PATH = "/accounts/administrator/asset_inventory/liability_form";
+const LIST_PATH = () => `${assetBase()}/liability_form`;
 
 const STATUS_VARIANTS = {
     "Pending Acknowledgment": "warning",
@@ -24,7 +25,7 @@ export default function HeaderSection({ form }) {
         >
             <div className="min-w-0">
                 <Link
-                    href={LIST_PATH}
+                    href={LIST_PATH()}
                     className="inline-flex items-center gap-1.5 rounded text-sm font-medium text-gray-500 transition-colors hover:text-purple-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2"
                 >
                     <FiArrowLeft className="h-4 w-4" />

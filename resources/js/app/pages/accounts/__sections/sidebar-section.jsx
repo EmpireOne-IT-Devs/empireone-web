@@ -272,6 +272,19 @@ export default function SidebarSection() {
         current: path === "asset_inventory" && subPath === child.subSlug,
     }));
 
+    const hasFullAssetAccess = Boolean(props?.assetAccess?.full);
+    const assetInventoryItem = props?.assetAccess?.requests
+        ? {
+              name: "Asset & Inventory",
+              href: `/accounts/${account_role}/asset_inventory${hasFullAssetAccess ? "" : "/purchase_request"}`,
+              icon: PackageIcon,
+              current: path === "asset_inventory",
+              is_incoming: false,
+              children: hasFullAssetAccess ? assetInventoryChildren : [],
+              visitWhenInactive: true,
+          }
+        : null;
+
     const mainNavigation = [
         { is_label: true, name: "Main Menu" },
         {
@@ -386,17 +399,10 @@ export default function SidebarSection() {
                                 current: path === "time_keeping",
                                 is_incoming: false,
                             },
-                            {
-                                name: "Asset & Inventory",
-                                href: `/accounts/${account_role}/asset_inventory`,
-                                icon: PackageIcon,
-                                current: path === "asset_inventory",
-                                is_incoming: false,
-                                children: assetInventoryChildren,
-                                visitWhenInactive: true,
-                            },
                         ]
                       : []),
+
+                  ...(assetInventoryItem ? [assetInventoryItem] : []),
 
                   ...([1, 11].includes(departmentId)
                       ? [
@@ -504,6 +510,9 @@ export default function SidebarSection() {
                       current: path === "payroll",
                       is_incoming: true,
                   },
+                  ...(account_role === "employee" && assetInventoryItem
+                      ? [assetInventoryItem]
+                      : []),
               ]
             : []),
     ];

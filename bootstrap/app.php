@@ -25,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
             \Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful::class,
         ]);
         $middleware->alias([
+            'asset.access' => \App\Http\Middleware\EnsureAssetInventoryAccess::class,
             'challenge.management' => \App\Http\Middleware\EnsureChallengeManagementAccess::class,
             'final.approver' => \App\Http\Middleware\EnsureFinalApprover::class,
             'info.complete' => \App\Http\Middleware\EnsureAccountEmployeeComplete::class,

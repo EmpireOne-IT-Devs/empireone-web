@@ -7,8 +7,9 @@ import Button from "@/app/_components/button";
 import useLiabilityForm from "@/app/pages/acknowledgment/liability_form/sections/use-liability-form";
 import HeaderSection from "./sections/header-section";
 import DetailSection from "./sections/detail-section";
+import { assetBase } from "../../_lib/asset-helpers";
 
-const LIST_PATH = "/accounts/administrator/asset_inventory/liability_form";
+const LIST_PATH = () => `${assetBase()}/liability_form`;
 
 function NotFound({ message, onRetry }) {
     return (
@@ -34,7 +35,7 @@ function NotFound({ message, onRetry }) {
                     </Button>
                 )}
                 <Link
-                    href={LIST_PATH}
+                    href={LIST_PATH()}
                     className="inline-flex items-center justify-center rounded-md bg-purple-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-purple-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2"
                 >
                     Back to liability forms

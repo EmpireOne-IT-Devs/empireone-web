@@ -35,6 +35,10 @@ class User extends Authenticatable implements MustVerifyEmail
     public const ROLE_EMPLOYEE = 2;
     public const ROLE_APPLICANT = 3;
 
+    private int|false|null $assetDepartmentId = false;
+
+    private ?bool $assetRequestLeader = null;
+
     protected $fillable = [
         'name',
         'email',
@@ -99,6 +103,51 @@ class User extends Authenticatable implements MustVerifyEmail
     public function account_employee(): HasOne
     {
         return $this->hasOne(AccountEmployee::class, 'user_id', 'id')->with(['account', 'site', 'department', 'er_leader', 'department_manager']);
+    }
+
+    public function hasAssetInventoryAccess(): bool
+    {
+        return $this->inAssetDepartments(config('asset_inventory.full_departments'));
+    }
+
+    public function canManageLiabilityForms(): bool
+    {
+        return $this->inAssetDepartments(config('asset_inventory.liability_departments'));
+    }
+
+    public function isAssetRequestLeader(): bool
+    {
+        return $this->assetRequestLeader ??= ERLeader::query()->where('user_id', $this->getKey())->exists();
+    }
+
+    public function canUseAssetRequests(): bool
+    {
+        return $this->hasAssetInventoryAccess() || $this->isAssetRequestLeader();
+    }
+
+    public function assetArea(): string
+    {
+        return $this->role === self::ROLE_ADMIN ? 'administrator' : 'employee';
+    }
+
+    private function inAssetDepartments(?array $departments): bool
+    {
+        // A null list skips the department check and falls back to the admin role.
+        if ($departments === null) {
+            return $this->role === self::ROLE_ADMIN;
+        }
+        if (! in_array($this->role, [self::ROLE_ADMIN, self::ROLE_EMPLOYEE], true)) {
+            return false;
+        }
+        // Resolved once per request; reuses the profile when it is already loaded (same record the sidebar reads).
+        if ($this->assetDepartmentId === false) {
+            $departmentId = $this->relationLoaded('account_employee')
+                ? $this->account_employee?->department_id
+                : $this->account_employee()->toBase()->value('department_id');
+            $this->assetDepartmentId = $departmentId === null ? null : (int) $departmentId;
+        }
+
+        return in_array($this->assetDepartmentId, $departments, true);
     }
     public function documents(): HasMany
     {

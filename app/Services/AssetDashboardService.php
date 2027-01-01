@@ -19,12 +19,13 @@ use Illuminate\Support\Facades\DB;
 
 class AssetDashboardService
 {
-    private const BASE = '/accounts/administrator/asset_inventory/';
+    private string $base = '/accounts/administrator/asset_inventory/';
 
     private const CLASSES = ['available', 'attention', 'assigned', 'inspection', 'disposal'];
 
-    public function summary(?string $location = null): array
+    public function summary(?string $location = null, bool $includeLiability = true, string $area = 'administrator'): array
     {
+        $this->base = '/accounts/'.$area.'/asset_inventory/';
         abort_unless(AssetLiabilityFormAsset::returnLedgerReady(), 409,
             'Asset valuation is unavailable because the issuance and return records cannot be verified.');
 
@@ -67,7 +68,7 @@ class AssetDashboardService
             $distribution[] = [
                 'key' => $key, 'label' => $label, 'count' => (int) $aggregate->units,
                 'assigned' => $stock ? null : (int) $aggregate->assigned_units,
-                'value' => $categoryValue, 'href' => self::BASE.$path,
+                'value' => $categoryValue, 'href' => $this->base.$path,
                 'owned' => $owned,
                 'issued' => $stock ? (int) $aggregate->assigned_units : null,
                 'pendingInspection' => (int) $aggregate->inspection_units,
@@ -83,13 +84,13 @@ class AssetDashboardService
                     $location,
                 )->count();
                 if ($low) {
-                    $alerts[] = ['label' => "$label: low or zero stock", 'count' => $low, 'href' => self::BASE.$path];
+                    $alerts[] = ['label' => "$label: low or zero stock", 'count' => $low, 'href' => $this->base.$path];
                 }
             }
             if ($repairStatuses) {
                 $repair = $this->forLocation($model::query()->whereIn('status', $repairStatuses), $location)->count();
                 if ($repair) {
-                    $alerts[] = ['label' => "$label: needs attention", 'count' => $repair, 'href' => self::BASE.$path];
+                    $alerts[] = ['label' => "$label: needs attention", 'count' => $repair, 'href' => $this->base.$path];
                 }
             }
             foreach ($this->forLocation(
@@ -99,21 +100,21 @@ class AssetDashboardService
                 $activity->push([
                     'id' => $key.'-'.$asset->uuid, 'date' => $asset->created_at->toISOString(),
                     'asset' => $asset->asset_tag, 'category' => $label, 'event' => 'Added',
-                    'actor' => null, 'href' => self::BASE.$path,
+                    'actor' => null, 'href' => $this->base.$path,
                 ]);
             }
         }
 
         $pendingItems = AssetItemRequest::whereIn('status', [AssetItemRequest::PENDING, AssetItemRequest::IN_PROGRESS])->count();
         $pendingPurchases = AssetPurchaseRequest::whereIn('status', [AssetPurchaseRequest::PENDING, AssetPurchaseRequest::IN_PROGRESS])->count();
-        $pendingForms = AssetLiabilityForm::where('status', AssetLiabilityForm::PENDING)->count();
+        $pendingForms = $includeLiability ? AssetLiabilityForm::where('status', AssetLiabilityForm::PENDING)->count() : 0;
         foreach ([
             ['Item requests awaiting approval', $pendingItems, 'item_request'],
             ['Purchase requests awaiting approval', $pendingPurchases, 'purchase_request'],
             ['Forms awaiting acknowledgment', $pendingForms, 'liability_form'],
         ] as [$label, $count, $path]) {
             if ($count) {
-                $alerts[] = ['label' => $label, 'count' => $count, 'href' => self::BASE.$path];
+                $alerts[] = ['label' => $label, 'count' => $count, 'href' => $this->base.$path];
             }
         }
 
@@ -121,7 +122,7 @@ class AssetDashboardService
             $activity->push([
                 'id' => 'request-'.$item->uuid, 'date' => $item->created_at->toISOString(),
                 'asset' => $item->asset_name, 'category' => 'Item request', 'event' => 'Submitted',
-                'actor' => $item->requester_name, 'href' => self::BASE.'item_request/'.$item->uuid,
+                'actor' => $item->requester_name, 'href' => $this->base.'item_request/'.$item->uuid,
             ]);
         }
         $steps = DB::table('asset_item_request_steps as steps')
@@ -135,7 +136,7 @@ class AssetDashboardService
                 'id' => 'step-'.$step->id, 'date' => Carbon::parse($step->acted_at)->toISOString(),
                 'asset' => $step->asset_name, 'category' => 'Item request',
                 'event' => ucfirst($step->status).' · '.$step->label,
-                'actor' => $step->approver_name, 'href' => self::BASE.'item_request/'.$step->uuid,
+                'actor' => $step->approver_name, 'href' => $this->base.'item_request/'.$step->uuid,
             ]);
         }
         $issued = AssetLiabilityForm::query()->with('itemRequest:id,uuid,asset_name')
@@ -147,7 +148,7 @@ class AssetDashboardService
                 $activity->push([
                     'id' => 'issued-'.$form->uuid, 'date' => $form->acknowledged_at->toISOString(),
                     'asset' => $form->itemRequest->asset_name, 'category' => 'Item request', 'event' => 'Issued',
-                    'actor' => $form->printed_name, 'href' => self::BASE.'item_request/'.$form->itemRequest->uuid,
+                    'actor' => $form->printed_name, 'href' => $this->base.'item_request/'.$form->itemRequest->uuid,
                 ]);
             }
         }

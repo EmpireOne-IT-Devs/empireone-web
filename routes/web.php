@@ -108,7 +108,7 @@ Route::get('/asset-accountability/{liabilityForm}/acknowledge', function (Reques
         'reason' => $isAssignee ? 'unverified' : 'wrong_account',
         'assignedEmailHint' => $assignedEmail ? mb_substr($assignedEmail, 0, 1).'***'.strstr($assignedEmail, '@') : null,
         'adminDetailUrl' => $user->can('viewAny', AssetLiabilityForm::class)
-            ? '/accounts/administrator/asset_inventory/liability_form/'.$liabilityForm->uuid : null,
+            ? '/accounts/'.$user->assetArea().'/asset_inventory/liability_form/'.$liabilityForm->uuid : null,
     ]);
 })->whereUuid('liabilityForm')->middleware('auth')
     ->name(AssetLiabilityForm::SIGNING_ROUTE);
@@ -266,27 +266,35 @@ Route::prefix('accounts')->middleware(['auth', 'info.complete'])->group(function
             Route::inertia('/company_gallery', 'accounts/_administrator/activities/company_gallery/page');
         });
         Route::prefix('asset_inventory')->group(function () {
-            Route::redirect('/', '/accounts/administrator/asset_inventory/dashboard');
-            Route::inertia('/dashboard', 'accounts/_administrator/asset_inventory/dashboard/page');
-            Route::inertia('/purchase_request', 'accounts/_administrator/asset_inventory/purchase_request/page');
+            // Detail pages stay reachable for assigned approvers outside the granted departments; the API policy decides.
             Route::inertia('/purchase_request/{id}', 'accounts/_administrator/asset_inventory/purchase_request/id/page')
                 ->name('asset-purchase-requests.page.show');
-            Route::inertia('/item_request', 'accounts/_administrator/asset_inventory/item_request/page');
             Route::inertia('/item_request/{id}', 'accounts/_administrator/asset_inventory/item_request/id/page')
                 ->whereUuid('id')->name('asset-item-requests.page.show');
-            Route::inertia('/liability_form', 'accounts/_administrator/asset_inventory/liability_form/page');
-            Route::get('/liability_form/{id}', function (string $id) {
-                return Inertia::render('accounts/_administrator/asset_inventory/liability_form/id/page', ['id' => $id]);
-            })->whereUuid('id');
-            Route::inertia('/devices', 'accounts/_administrator/asset_inventory/devices/page');
-            Route::inertia('/system_unit', 'accounts/_administrator/asset_inventory/system_unit/page');
-            Route::inertia('/monitors', 'accounts/_administrator/asset_inventory/monitors/page');
-            Route::inertia('/peripherals', 'accounts/_administrator/asset_inventory/peripherals/page');
-            Route::inertia('/parts_and_accessories', 'accounts/_administrator/asset_inventory/parts_and_accessories/page');
-            Route::inertia('/other_assets', 'accounts/_administrator/asset_inventory/other_assets/page');
-            Route::inertia('/device_return', 'accounts/_administrator/asset_inventory/device_return/page');
-            // Report
-            Route::inertia('/report',                'accounts/_administrator/asset_inventory/report/page');
+
+            Route::middleware('asset.access:liability')->group(function () {
+                Route::inertia('/liability_form', 'accounts/_administrator/asset_inventory/liability_form/page');
+                Route::get('/liability_form/{id}', function (string $id) {
+                    return Inertia::render('accounts/_administrator/asset_inventory/liability_form/id/page', ['id' => $id]);
+                })->whereUuid('id');
+            });
+
+            Route::middleware('asset.access:requests')->group(function () {
+                Route::inertia('/purchase_request', 'accounts/_administrator/asset_inventory/purchase_request/page');
+                Route::inertia('/item_request', 'accounts/_administrator/asset_inventory/item_request/page');
+            });
+            Route::middleware('asset.access')->group(function () {
+                Route::redirect('/', '/accounts/administrator/asset_inventory/dashboard');
+                Route::inertia('/dashboard', 'accounts/_administrator/asset_inventory/dashboard/page');
+                Route::inertia('/devices', 'accounts/_administrator/asset_inventory/devices/page');
+                Route::inertia('/system_unit', 'accounts/_administrator/asset_inventory/system_unit/page');
+                Route::inertia('/monitors', 'accounts/_administrator/asset_inventory/monitors/page');
+                Route::inertia('/peripherals', 'accounts/_administrator/asset_inventory/peripherals/page');
+                Route::inertia('/parts_and_accessories', 'accounts/_administrator/asset_inventory/parts_and_accessories/page');
+                Route::inertia('/other_assets', 'accounts/_administrator/asset_inventory/other_assets/page');
+                Route::inertia('/device_return', 'accounts/_administrator/asset_inventory/device_return/page');
+                Route::inertia('/report', 'accounts/_administrator/asset_inventory/report/page');
+            });
         });
         Route::prefix('e_store')->group(function () {
             Route::redirect('/', '/accounts/administrator/e_store/rewards_items');
@@ -426,6 +434,33 @@ Route::prefix('accounts')->middleware(['auth', 'info.complete'])->group(function
             Route::inertia('/employee_calendar', 'accounts/_employee/timekeeping/employee_calendar/page');
             Route::inertia('/time_sheets', 'accounts/_employee/timekeeping/time_sheets/page');
             Route::inertia('/agents', 'accounts/_employee/timekeeping/agents/page');
+        });
+        Route::prefix('asset_inventory')->group(function () {
+            Route::middleware('asset.access:requests')->group(function () {
+                Route::get('/', fn (Request $request) => redirect('/accounts/employee/asset_inventory/'
+                    .($request->user()->hasAssetInventoryAccess() ? 'dashboard' : 'purchase_request')));
+                Route::inertia('/purchase_request', 'accounts/_administrator/asset_inventory/purchase_request/page');
+                Route::inertia('/purchase_request/{id}', 'accounts/_administrator/asset_inventory/purchase_request/id/page');
+                Route::inertia('/item_request', 'accounts/_administrator/asset_inventory/item_request/page');
+                Route::inertia('/item_request/{id}', 'accounts/_administrator/asset_inventory/item_request/id/page')->whereUuid('id');
+            });
+            Route::middleware('asset.access:liability')->group(function () {
+                Route::inertia('/liability_form', 'accounts/_administrator/asset_inventory/liability_form/page');
+                Route::get('/liability_form/{id}', function (string $id) {
+                    return Inertia::render('accounts/_administrator/asset_inventory/liability_form/id/page', ['id' => $id]);
+                })->whereUuid('id');
+            });
+            Route::middleware('asset.access')->group(function () {
+                Route::inertia('/dashboard', 'accounts/_administrator/asset_inventory/dashboard/page');
+                Route::inertia('/devices', 'accounts/_administrator/asset_inventory/devices/page');
+                Route::inertia('/system_unit', 'accounts/_administrator/asset_inventory/system_unit/page');
+                Route::inertia('/monitors', 'accounts/_administrator/asset_inventory/monitors/page');
+                Route::inertia('/peripherals', 'accounts/_administrator/asset_inventory/peripherals/page');
+                Route::inertia('/parts_and_accessories', 'accounts/_administrator/asset_inventory/parts_and_accessories/page');
+                Route::inertia('/other_assets', 'accounts/_administrator/asset_inventory/other_assets/page');
+                Route::inertia('/device_return', 'accounts/_administrator/asset_inventory/device_return/page');
+                Route::inertia('/report', 'accounts/_administrator/asset_inventory/report/page');
+            });
         });
     });
 

@@ -9,26 +9,26 @@ class AssetSystemUnitPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->role === User::ROLE_ADMIN;
+        return $user->hasAssetInventoryAccess();
     }
 
     public function view(User $user, AssetSystemUnit $assetSystemUnit): bool
     {
-        return $user->role === User::ROLE_ADMIN;
+        return $user->hasAssetInventoryAccess();
     }
 
     public function create(User $user): bool
     {
-        return $user->role === User::ROLE_ADMIN;
+        return $user->hasAssetInventoryAccess();
     }
 
     public function update(User $user, AssetSystemUnit $assetSystemUnit): bool
     {
-        return $user->role === User::ROLE_ADMIN;
+        return $user->hasAssetInventoryAccess();
     }
 
     public function delete(User $user, AssetSystemUnit $assetSystemUnit): bool
     {
-        return $user->role === User::ROLE_ADMIN;
+        return $user->hasAssetInventoryAccess();
     }
 }

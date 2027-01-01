@@ -9,7 +9,7 @@ class AssetLiabilityFormPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->role === User::ROLE_ADMIN;
+        return $user->canManageLiabilityForms();
     }
 
     public function view(User $user, AssetLiabilityForm $form): bool
@@ -43,7 +43,7 @@ class AssetLiabilityFormPolicy
     public function acknowledgeOnBehalf(User $user, AssetLiabilityForm $form): bool
     {
         return $form->source !== AssetLiabilityForm::SOURCE_PAPER
-            && $user->role === User::ROLE_ADMIN
+            && $user->canManageLiabilityForms()
             && $user->hasVerifiedEmail()
             && (string) $form->assignee_id !== (string) $user->getKey();
     }

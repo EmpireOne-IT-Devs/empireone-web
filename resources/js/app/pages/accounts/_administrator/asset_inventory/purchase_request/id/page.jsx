@@ -12,7 +12,8 @@ import {
 import HeaderSection from "./sections/header-section";
 import PurchaseReqFlowSection from "./sections/purchase-req-flow-section";
 
-const LIST_PATH = "/accounts/administrator/asset_inventory/purchase_request";
+const LIST_PATH = () =>
+    `/accounts/${window.location.pathname.split("/")[2]}/asset_inventory/purchase_request`;
 
 function NotFound() {
     return (
@@ -25,7 +26,7 @@ function NotFound() {
                 The request you are looking for does not exist or may have been removed.
             </p>
             <Link
-                href={LIST_PATH}
+                href={LIST_PATH()}
                 className="mt-6 inline-flex items-center justify-center rounded-md bg-purple-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-purple-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 focus-visible:ring-offset-2"
             >
                 Back to purchase requests

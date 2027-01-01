@@ -1,5 +1,6 @@
 import Tabs from "@/app/_components/tabs";
 import React from "react";
+import { usePage } from "@inertiajs/react";
 import HeaderSection from "./_sections/header-section";
 import {
     FiGrid as LayoutDashboard,
@@ -18,12 +19,17 @@ const TabLabel = ({ icon: Icon, text }) => (
 );
 
 export default function AssetInventory({ children }) {
-    const path = window.location.pathname.split("/")[4];
+    const segments = window.location.pathname.split("/");
+    const path = segments[4];
+    const base = `/accounts/${segments[2]}/asset_inventory`;
+    const assetAccess = usePage().props.assetAccess;
+    const canManageLiability = Boolean(assetAccess?.liability);
+    const hasFullAccess = Boolean(assetAccess?.full);
 
     const tabs = [
-        {
+        hasFullAccess && {
             label: <TabLabel icon={LayoutDashboard} text="Dashboard" />,
-            path: "/accounts/administrator/asset_inventory/dashboard",
+            path: `${base}/dashboard`,
             active: path === "dashboard",
         },
 
@@ -37,24 +43,24 @@ export default function AssetInventory({ children }) {
             children: [
                 {
                     label: <TabLabel icon={ShoppingCart} text="Purchase Request" />,
-                    path: "/accounts/administrator/asset_inventory/purchase_request",
+                    path: `${base}/purchase_request`,
                 },
                 {
                     label: <TabLabel icon={PackagePlus} text="Item Request" />,
-                    path: "/accounts/administrator/asset_inventory/item_request",
+                    path: `${base}/item_request`,
                 },
-                {
+                ...(canManageLiability ? [{
                     label: <TabLabel icon={FileText} text="Liability Form" />,
-                    path: "/accounts/administrator/asset_inventory/liability_form",
-                },
+                    path: `${base}/liability_form`,
+                }] : []),
             ],
         },
-        {
+        hasFullAccess && {
             label: <TabLabel icon={BarChart2} text="Report" />,
-            path: "/accounts/administrator/asset_inventory/report",
+            path: `${base}/report`,
             active: path === "report",
         },
-    ];
+    ].filter(Boolean);
     return (
         <div>
             <HeaderSection />

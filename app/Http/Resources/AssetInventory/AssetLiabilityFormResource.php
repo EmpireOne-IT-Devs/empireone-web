@@ -31,6 +31,7 @@ class AssetLiabilityFormResource extends JsonResource
             $this->mergeWhen($detail, fn () => [
                 'templateVersion' => $this->template_version,
                 'document' => $this->document,
+                'assetCategory' => $this->whenLoaded('itemRequest', fn () => $this->itemRequest?->asset_type),
                 'printedName' => $this->printed_name,
                 'signature' => $this->signature,
                 'acknowledgedOnBehalf' => (bool) $this->acknowledged_on_behalf,

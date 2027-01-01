@@ -28,6 +28,11 @@ class AssetItemRequestController extends Controller
             'type' => ['nullable', Rule::in(config('item_request.types'))],
         ]);
         $query = AssetItemRequest::query()->latest('id');
+        $user = $request->user();
+        if (! $user->hasAssetInventoryAccess()) {
+            $query->where(fn ($visible) => $visible->where('requester_id', $user->getKey())
+                ->orWhereHas('steps', fn ($steps) => $steps->where('assigned_user_id', $user->getKey())));
+        }
         foreach (['status' => 'status', 'priority' => 'priority', 'type' => 'request_type'] as $filter => $column) {
             if (isset($filters[$filter])) {
                 $query->where($column, $filters[$filter]);

@@ -28,7 +28,7 @@ import { clearErrors } from "@/app/redux/asset-device-slice";
 import { useAssetDelete } from "@/app/_hooks/use-asset-row-actions";
 import AssetDetailsModal from "../_components/asset-details-modal";
 import DeleteAssetDialog from "../_components/delete-asset-dialog";
-import { CATEGORY_PAGES, getAssetDetailFields, optionalNumber, optionalText } from "../_lib/asset-helpers";
+import { assetBase, CATEGORY_PAGES, getAssetDetailFields, optionalNumber, optionalText } from "../_lib/asset-helpers";
 import { INVENTORY_CATEGORIES } from "./sections/device-helpers";
 import { useAssetSites } from "@/app/_hooks/use-asset-sites";
 
@@ -341,7 +341,7 @@ export default function Page() {
                         editHref={(row) =>
                             row.category === "devices"
                                 ? null
-                                : `${CATEGORY_PAGES[row.category]}?edit=${encodeURIComponent(uuidOf(row))}`
+                                : `${assetBase()}/${CATEGORY_PAGES[row.category]}?edit=${encodeURIComponent(uuidOf(row))}`
                         }
                         busyRowId={busyRowId}
                     />}
