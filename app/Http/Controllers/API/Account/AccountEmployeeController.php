@@ -367,31 +367,15 @@ class AccountEmployeeController extends Controller
             })
             ->when(filled($search), function ($query) use ($search) {
                 $like = "%{$search}%";
-
                 $query->where(function ($q) use ($like) {
                     $q->where('employee_id', 'like', $like)
                         ->orWhereHas('personal_information', fn($pi) => $pi
                             ->where('first_name', 'like', $like)
                             ->orWhere('middle_name', 'like', $like)
                             ->orWhere('last_name', 'like', $like))
-                        ->orWhereHas('user', fn($u) => $u
-                            ->where('name', 'like', $like)
-                            ->orWhere('email', 'like', $like))
                         ->orWhereHas('department', fn($d) => $d->where('name', 'like', $like))
                         ->orWhereHas('account', fn($a) => $a->where('name', 'like', $like))
-                        ->orWhereHas('location', fn($l) => $l->where('name', 'like', $like))
-                        ->orWhereHas('reporting_to.leader', fn($leaderQuery) => $leaderQuery
-                            ->whereHas('user', fn($u) => $u->where('name', 'like', $like))
-                            ->orWhereHas('personal_information', fn($pi) => $pi
-                                ->where('first_name', 'like', $like)
-                                ->orWhere('middle_name', 'like', $like)
-                                ->orWhere('last_name', 'like', $like)))
-                        ->orWhereHas('department_manager.second_level_manager', fn($slQuery) => $slQuery
-                            ->whereHas('user', fn($u) => $u->where('name', 'like', $like))
-                            ->orWhereHas('personal_information', fn($pi) => $pi
-                                ->where('first_name', 'like', $like)
-                                ->orWhere('middle_name', 'like', $like)
-                                ->orWhere('last_name', 'like', $like)));
+                        ->orWhereHas('location', fn($l) => $l->where('name', 'like', $like));
                 });
             });
     }

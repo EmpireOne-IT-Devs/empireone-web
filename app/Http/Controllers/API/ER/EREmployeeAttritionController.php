@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\API\ER;
 
 use App\Http\Controllers\Controller;
+use App\Mail\EmployeeExitSurveyMail;
+use App\Mail\OffboardingRequestMail;
 use App\Models\Account\AccountDocument;
 use App\Models\Account\AccountEmployee;
 use App\Models\ER\EREmployeeAttrition;
@@ -12,7 +14,9 @@ use App\Models\User;
 use GuzzleHttp\Client;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class EREmployeeAttritionController extends Controller
@@ -163,167 +167,170 @@ class EREmployeeAttritionController extends Controller
 
 
 
-    public function my_empireone_send_email(array $payload)
-    {
-        $webAppUrl = env('MY_EMPIRE_SEND_EMAIL');
-
-        return Http::asForm() // Sends as x-www-form-urlencoded
-            ->withOptions([
-                'allow_redirects' => true,
-            ])
-            ->post($webAppUrl, [
-                'recipient' => $payload['recipient'],
-                'bcc'        => $payload['bcc'] ?? '',
-                'subject'   => $payload['subject'],
-                'body'      => $payload['body'],
-            ]);
-    }
     public function store(Request $request)
     {
-        // Wrap everything in a database transaction for data integrity
-        $e_r_leader = ERLeader::where('id', $request->supervisor_id)->with(['employee.personal_information'])->first();
-        $department_manager = ERLeader::where('id', $request->department_manager_id)->with(['employee.personal_information'])->first();
-        $emails = collect($request->clearance_departments)->pluck('assigned_email')->filter()->values()->toArray();
+        $attrition = DB::transaction(function () use ($request) {
+            $e_r_leader = ERLeader::where('id', $request->supervisor_id)
+                ->with(['employee.personal_information'])
+                ->first();
 
-        $leaderInfo = $e_r_leader?->employee?->personal_information;
-        $immediateSupervisor = trim(($leaderInfo['first_name'] ?? '') . ' ' . ($leaderInfo['last_name'] ?? ''));
+            $department_manager = ERLeader::where('id', $request->department_manager_id)
+                ->with(['employee.personal_information'])
+                ->first();
 
-        $managerInfo = $department_manager?->employee?->personal_information;
-        $departmentManager = trim(($managerInfo['first_name'] ?? '') . ' ' . ($managerInfo['last_name'] ?? ''));
-        $account_employee = AccountEmployee::where('user_id', $request->user_id)->with(['user', 'personal_information'])->first();
-        $account_document = AccountDocument::where('user_id', $request->user_id)->first();
+            $emails = collect($request->clearance_departments)
+                ->pluck('assigned_email')
+                ->filter()
+                ->values()
+                ->toArray();
 
-        $firstName = $account_employee->personal_information->first_name ?? '';
-        $lastName  = $account_employee->personal_information->last_name ?? '';
-        $fullName  = trim("{$firstName} {$lastName}") ?: ($request->name ?? 'N/A');
+            $leaderInfo = $e_r_leader?->employee?->personal_information;
+            $immediateSupervisor = trim(($leaderInfo['first_name'] ?? '') . ' ' . ($leaderInfo['last_name'] ?? ''));
 
-        $attrition = EREmployeeAttrition::updateOrCreate(
-            ['employee_id' => $request->employee_id],
-            [
-                'user_id'               => $request->user_id ?? null,
-                'position'              => $request->position,
-                'department'            => $request->department['name'] ?? null,
-                'account'               => $request->account['name'] ?? '',
-                'started_at'            => $request->started_at ?? null,
-                'separation_date'       => $request->separation_date ?? null,
-                'employment_status'     => $request->employment_status ?? null,
-                'status'                => $request->status ?? null,
-                'reason_for_separation' => $request->reason_for_separation ?? null,
-                'is_rehire'             => $request->is_rehire ?? null,
-                'attrition_status'      => 'Pending' ?? null,
-                'immediate_supervisor' => $immediateSupervisor ?? null,
-                'department_manager'    => $departmentManager ?? null,
-                'last_working_date' => $request->last_working_date,
-                'is_liquidated' => $request->is_liquidated,
-                'days_of_liquidated' => $request->days_of_liquidated,
-                'clearance_departments' => $request->clearance_departments,
-                'eogs_email' => $request->eogs_email
-            ]
-        );
+            $managerInfo = $department_manager?->employee?->personal_information;
+            $departmentManager = trim(($managerInfo['first_name'] ?? '') . ' ' . ($managerInfo['last_name'] ?? ''));
 
+            $account_employee = AccountEmployee::where('user_id', $request->user_id)
+                ->with(['user', 'personal_information'])
+                ->first();
 
+            $account_document = AccountDocument::where('user_id', $request->user_id)->first();
 
-        if ($account_employee) {
-            if ($account_document) {
-                $account_document->update([
-                    'status' => 'Archived'
+            $firstName = $account_employee->personal_information->first_name ?? '';
+            $lastName  = $account_employee->personal_information->last_name ?? '';
+            $fullName  = trim("{$firstName} {$lastName}") ?: ($request->name ?? 'N/A');
+
+            $attrition = EREmployeeAttrition::updateOrCreate(
+                ['employee_id' => $request->employee_id],
+                [
+                    'user_id'               => $request->user_id ?? null,
+                    'position'              => $request->position,
+                    'department'            => $request->department['name'] ?? null,
+                    'account'               => $request->account['name'] ?? '',
+                    'started_at'            => $request->started_at ?? null,
+                    'separation_date'       => $request->separation_date ?? null,
+                    'employment_status'     => $request->employment_status ?? null,
+                    'status'                => $request->status ?? null,
+                    'reason_for_separation' => $request->reason_for_separation ?? null,
+                    'is_rehire'             => $request->is_rehire ?? null,
+                    'attrition_status'      => 'Pending',
+                    'immediate_supervisor'  => $immediateSupervisor ?: null,
+                    'department_manager'    => $departmentManager ?: null,
+                    'last_working_date'     => $request->last_working_date,
+                    'is_liquidated'         => $request->is_liquidated,
+                    'days_of_liquidated'    => $request->days_of_liquidated,
+                    'clearance_departments' => $request->clearance_departments,
+                    'eogs_email'            => $request->eogs_email,
+                ]
+            );
+
+            if ($account_employee) {
+                if ($account_document) {
+                    $account_document->update([
+                        'status' => 'Archived',
+                    ]);
+                }
+
+                $account_employee->update([
+                    'employment_status'     => $request->employment_status,
+                    'reason_for_separation' => $request->reason_for_separation,
+                    'is_rehire'             => $request->is_rehire,
+                    'eogs_email'            => null,
+                    'position_level'        => null,
+                    'position'              => null,
+                    'location_id'           => null,
+                    'site_id'               => null,
+                    'department_id'         => null,
+                    'department_manager_id' => null,
+                    'account_id'            => null,
+                    'started_at'            => null,
+                    'e_r_leader_id'         => null,
+                    'is_has_contract'       => null,
+                    'employee_id'           => null,
+                    'onboarding_agree_on'   => null,
+                    'status'                => null,
+                    'basic_pay'             => null,
+                    'allowance'             => null,
                 ]);
+
+                User::where('id', $request->user_id)->update([
+                    'role' => '3',
+                ]);
+
+                if ($request->is_send_email) {
+                    $bccEmails = array_values(array_unique(array_filter([
+                        'webdev@empireonegroup.com',
+                        'scchr@empireonegroup.com',
+                        $e_r_leader?->employee?->eogs_email ?? '',
+                        $department_manager?->employee?->eogs_email ?? '',
+                        'anthony@empireonecx.com',
+                        ...($emails ?? []),
+                    ], fn($email) => filter_var($email, FILTER_VALIDATE_EMAIL))));
+
+                    $bccEmails2 = array_values(array_unique(array_filter([
+                        'webdev@empireonegroup.com',
+                        'scchr@empireonegroup.com',
+                        'carcarhr@empireonegroup.com',
+                        'john@empireonegroup.com',
+                        'compben@empireonegroup.com',
+                        'jane.rabago@empireonegroup.com',
+                        'anthony@empireonecx.com',
+                        'empireone.hrd@empireonegroup.com',
+                    ], fn($email) => filter_var($email, FILTER_VALIDATE_EMAIL))));
+
+                    DB::afterCommit(function () use ($attrition, $fullName, $request, $bccEmails, $bccEmails2) {
+                        $logoPath = public_path('images/empireone-logo.png');
+
+                        // 1. Offboarding Request
+                        $offboardingMail = Mail::to('webdev@empireonegroup.com');
+                        if (!empty($bccEmails)) {
+                            $offboardingMail->bcc($bccEmails);
+                        }
+
+                        $offboardingMail->send(new OffboardingRequestMail(
+                            employee: [
+                                'eid'                         => $attrition->employee_id ?? 'N/A',
+                                'name'                        => $fullName,
+                                'designation'                 => $attrition->position ?? 'N/A',
+                                'account'                     => $attrition->account ?? 'N/A',
+                                'date_of_joining'             => !empty($attrition->started_at) ? date('d-M-y', strtotime($attrition->started_at)) : 'N/A',
+                                'last_working_date'           => !empty($attrition->last_working_date) ? date('d-M-y', strtotime($attrition->last_working_date)) : 'N/A',
+                                'separation_date'             => !empty($attrition->separation_date) ? date('d-M-y', strtotime($attrition->separation_date)) : 'N/A',
+                                'type_of_separation'          => $attrition->reason_for_separation ?? 'N/A',
+                                'eligibility_for_rehire'      => $attrition->is_rehire ?? '',
+                                'notice_period'               => isset($attrition->days_of_liquidated) ? ($attrition->days_of_liquidated > 0 ? $attrition->days_of_liquidated . ' Days' : 'No') : 'N/A',
+                                'clawback_liquidated_damages' => $attrition->is_liquidated ?? '',
+                            ],
+                            clearanceUrl: url('/accounts/off_boarding_documents/' . $attrition->id . '/exit-clearance'),
+                            logoPath: $logoPath
+                        ));
+
+                        // 2. Employee Exit Survey
+                        if (filter_var($request->eogs_email, FILTER_VALIDATE_EMAIL)) {
+                            $surveyMail = Mail::to($request->eogs_email);
+                            if (!empty($bccEmails2)) {
+                                $surveyMail->bcc($bccEmails2);
+                            }
+
+                            $surveyMail->send(new EmployeeExitSurveyMail(
+                                employeeName: $fullName,
+                                surveyUrl: url('/accounts/off_boarding_documents/' . $attrition->id . '/exit-survey'),
+                                deadline: !empty($attrition->last_working_date)
+                                    ? date('F d, Y', strtotime($attrition->last_working_date))
+                                    : 'the specified date',
+                                logoPath: $logoPath
+                            ));
+                        }
+                    });
+                }
             }
 
-
-            $account_employee->update([
-                'employment_status'     => $request->employment_status,
-                'reason_for_separation' => $request->reason_for_separation,
-                'is_rehire'             => $request->is_rehire,
-                'eogs_email'   => null,
-                'position_level'   => null,
-                'position'              => null,
-                'location_id'              => null,
-                'site_id'              => null,
-                'department_id'         => null,
-                'department_manager_id'         => null,
-                'account_id'            => null,
-                'started_at'            => null,
-                'e_r_leader_id'         => null,
-                'is_has_contract'       => null,
-                'employee_id'           => null,
-                'onboarding_agree_on'   => null,
-                'status'                => null,
-                'basic_pay'             => null,
-                'allowance'             => null,
-            ]);
-
-            $bccEmails = array_values(array_unique(array_filter([
-                'webdev@empireonegroup.com',
-                'scchr@empireonegroup.com',
-                // $e_r_leader?->employee?->eogs_email ?? '',
-                // $department_manager?->employee?->eogs_email ?? '',
-                'anthony@empireonecx.com',
-                ...($emails ?? []),
-            ])));
-
-            $bccEmails2 = array_values(array_unique(array_filter([
-                'webdev@empireonegroup.com',
-                'scchr@empireonegroup.com',
-                'carcarhr@empireonegroup.com',
-                'john@empireonegroup.com',
-                'compben@empireonegroup.com',
-                'jane.rabago@empireonegroup.com',
-                'anthony@empireonecx.com',
-                'empireone.hrd@empireonegroup.com'
-            ])));
-
-            if ($request->is_send_email) {
-                $this->my_empireone_send_email([
-                    'recipient' => 'webdev@empireonegroup.com',
-                    'bcc'       => implode(', ', $bccEmails) ?? '',
-                    'subject'   => 'Offboarding Request - ' . $fullName . ' (' . ($attrition->employee_id ?? 'N/A') . ')',
-                    'body'      => view('emails.human_resources.exit-clearance-interview', [
-                        'id'                      => $attrition->id,
-                        'eid'                     => $attrition->employee_id ?? 'N/A',
-                        'name'                    => $fullName,
-                        'position'                => $attrition->position ?? 'N/A',
-                        'account'                 => $attrition->account ?? 'N/A',
-                        'date_of_joining'         => !empty($attrition->started_at) ? date('d-M-y', strtotime($attrition->started_at)) : 'N/A',
-                        'last_working_date'       => !empty($attrition->last_working_date) ? date('d-M-y', strtotime($attrition->last_working_date)) : 'N/A',
-                        'separation_date'         => !empty($attrition->separation_date) ? date('d-M-y', strtotime($attrition->separation_date)) : 'N/A',
-                        'type_of_separation'      => $attrition->reason_for_separation ?? 'N/A',
-                        'eligibility_for_rehire'  => $attrition->is_rehire ?? '',
-                        'notice_period'           => isset($attrition->days_of_liquidated) ? ($attrition->days_of_liquidated > 0 ? $attrition->days_of_liquidated . ' Days' : 'No') : 'N/A',
-                        'clawback'                => $attrition->is_liquidated ?? '',
-                    ])->render(),
-                ]);
-                $this->my_empireone_send_email([
-                    'recipient' => $request->eogs_email,
-                    'bcc'       => !empty($bccEmails2) ? implode(', ', $bccEmails2) : '',
-                    'subject'   => 'Required: Employee Exit Survey - ' . $fullName . ' (' . ($attrition->employee_id ?? 'N/A') . ')',
-                    'body'      => view('emails.human_resources.exit-survey', [
-                        'id'   => $attrition->id,
-                        'name' => $fullName,
-                    ])->render(),
-                ]);
-            }
-
-
-
-            User::where('id', $request->user_id)->update([
-                'role' => '3',
-            ]);
-            // $leader =  ERLeader::where('user_id', $request->user_id)->first();
-            // if ($leader) {
-            //     $leader->update([
-            //         'user_id' => null,
-            //     ]);
-            //     $er = ERSubordinate::where('subordinate_id', $request->user_id)->first();
-            //     if ($er) {
-            //         $er->delete();
-            //     }
-            // }
-        }
+            return $attrition;
+        });
 
         return response()->json([
             'status' => 'success',
-            'data'   => $attrition
+            'data'   => $attrition,
         ], 200);
     }
     /**
