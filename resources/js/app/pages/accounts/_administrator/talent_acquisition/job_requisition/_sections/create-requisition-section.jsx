@@ -1255,6 +1255,22 @@ export default function CreateJobRequisition({
                                     <div className="w-2/5">
                                         <div className="px-1 sm:px-3 space-y-4">
                                             <div>
+                                                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                                                    <p className="text-sm text-amber-800">
+                                                        <span className="font-semibold">
+                                                            Note:
+                                                        </span>{" "}
+                                                        Please check the{" "}
+                                                        <span className="font-medium">
+                                                            Qualifications
+                                                        </span>{" "}
+                                                        and{" "}
+                                                        <span className="font-medium">
+                                                            Responsibilities
+                                                        </span>{" "}
+                                                        before submitting.
+                                                    </p>
+                                                </div>
                                                 <label className="block text-sm font-medium text-gray-700 mb-1">
                                                     Qualifications *
                                                 </label>
