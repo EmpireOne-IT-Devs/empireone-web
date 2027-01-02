@@ -90,7 +90,7 @@ export default function CreateJobRequisition({
             ),
         [data?.position, existingPositionId],
     );
-
+    console.log("data?.position?", selectedPosition);
     const positionRequisitions = useMemo(
         () => selectedPosition?.job_requisitions || [],
         [selectedPosition],
@@ -335,7 +335,7 @@ export default function CreateJobRequisition({
             >
                 <form
                     onSubmit={handleSubmit(onSubmit)}
-                    className="flex flex-col max-h-[75vh]"
+                    className="flex flex-col min-h-[75vh]"
                 >
                     <div className="flex-1 h-[400px] overflow-y-auto space-y-6 pr-2 mb-2">
                         <div className="bg-blue-50 rounded-lg p-4 space-y-3 border border-blue-300">
@@ -457,46 +457,441 @@ export default function CreateJobRequisition({
                             </div>
                         </div>
 
-                        {positionType && (
-                            <div className="flex gap-3">
-                                <div className="flex-1">
-                                    <div className="px-1 sm:px-3">
-                                        <h3 className="text-sm font-semibold text-gray-700 mb-4">
-                                            Position Details
-                                        </h3>
+                        {(selectedPosition?.job_requisitions.length == 0 ||
+                            selectedRequisitionId) &&
+                            positionType && (
+                                <div className="flex gap-3">
+                                    <div className="flex-1">
+                                        <div className="px-1 sm:px-3">
+                                            <h3 className="text-sm font-semibold text-gray-700 mb-4">
+                                                Position Details
+                                            </h3>
 
-                                        <div className="space-y-4">
-                                            <div className="flex flex-col md:flex-row gap-4">
-                                                <div className="flex-1 w-full">
-                                                    <Input
-                                                        {...register("title", {
-                                                            required:
-                                                                "Title is required",
-                                                        })}
-                                                        error={
-                                                            errors.title
-                                                                ?.message
-                                                        }
-                                                        label="Position Title"
-                                                        placeholder="e.g. Senior Software Engineer"
-                                                    />
+                                            <div className="space-y-4">
+                                                <div className="flex flex-col md:flex-row gap-4">
+                                                    <div className="flex-1 w-full">
+                                                        <Input
+                                                            {...register(
+                                                                "title",
+                                                                {
+                                                                    required:
+                                                                        "Title is required",
+                                                                },
+                                                            )}
+                                                            error={
+                                                                errors.title
+                                                                    ?.message
+                                                            }
+                                                            label="Position Title"
+                                                            placeholder="e.g. Senior Software Engineer"
+                                                        />
+                                                    </div>
+
+                                                    <div className="flex-1 w-full">
+                                                        <Controller
+                                                            name="category"
+                                                            control={control}
+                                                            rules={{
+                                                                required:
+                                                                    "category is required",
+                                                            }}
+                                                            render={({
+                                                                field,
+                                                            }) => (
+                                                                <Select
+                                                                    {...field}
+                                                                    label="Select category"
+                                                                    options={[
+                                                                        "Agent",
+                                                                        "Support",
+                                                                    ].map(
+                                                                        (
+                                                                            res,
+                                                                        ) => ({
+                                                                            label: res,
+                                                                            value: res,
+                                                                        }),
+                                                                    )}
+                                                                    error={
+                                                                        errors
+                                                                            .category
+                                                                            ?.message
+                                                                    }
+                                                                />
+                                                            )}
+                                                        />
+                                                    </div>
+
+                                                    <div className="flex-1 w-full">
+                                                        <Controller
+                                                            name="department_id"
+                                                            control={control}
+                                                            rules={{
+                                                                required:
+                                                                    "Department is required",
+                                                            }}
+                                                            render={({
+                                                                field,
+                                                            }) => (
+                                                                <Select
+                                                                    {...field}
+                                                                    disabled
+                                                                    label="Select Department"
+                                                                    options={data?.departments?.map(
+                                                                        (
+                                                                            res,
+                                                                        ) => ({
+                                                                            ...res,
+                                                                            label: res.name,
+                                                                            value: res.id,
+                                                                        }),
+                                                                    )}
+                                                                    error={
+                                                                        errors
+                                                                            .department_id
+                                                                            ?.message
+                                                                    }
+                                                                />
+                                                            )}
+                                                        />
+                                                    </div>
                                                 </div>
 
-                                                <div className="flex-1 w-full">
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                    {String(
+                                                        watchedValues.department_id,
+                                                    ) === "4" && (
+                                                        <>
+                                                            <div className="flex-1 w-full">
+                                                                <Controller
+                                                                    name="account_id"
+                                                                    control={
+                                                                        control
+                                                                    }
+                                                                    rules={{
+                                                                        required:
+                                                                            "Account is required",
+                                                                    }}
+                                                                    render={({
+                                                                        field,
+                                                                    }) => (
+                                                                        <Select
+                                                                            {...field}
+                                                                            label="Select Account"
+                                                                            options={data?.accounts?.map(
+                                                                                (
+                                                                                    res,
+                                                                                ) => ({
+                                                                                    ...res,
+                                                                                    label: res.name,
+                                                                                    value: res.id,
+                                                                                }),
+                                                                            )}
+                                                                            error={
+                                                                                errors
+                                                                                    .account_id
+                                                                                    ?.message
+                                                                            }
+                                                                        />
+                                                                    )}
+                                                                />
+                                                            </div>
+                                                            <div className="flex-1 w-full">
+                                                                <Input
+                                                                    {...register(
+                                                                        "wave",
+                                                                        {
+                                                                            required:
+                                                                                "Wave is required",
+                                                                        },
+                                                                    )}
+                                                                    min="0"
+                                                                    error={
+                                                                        errors
+                                                                            .wave
+                                                                            ?.message
+                                                                    }
+                                                                    type="number"
+                                                                    label="Wave"
+                                                                    placeholder="Wave of account"
+                                                                />
+                                                            </div>
+                                                        </>
+                                                    )}
+                                                </div>
+
+                                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                                     <Controller
-                                                        name="category"
+                                                        name="employment_type"
                                                         control={control}
                                                         rules={{
                                                             required:
-                                                                "category is required",
+                                                                "Employment type is required",
                                                         }}
                                                         render={({ field }) => (
                                                             <Select
                                                                 {...field}
-                                                                label="Select category"
+                                                                label="Employment Type"
                                                                 options={[
-                                                                    "Agent",
-                                                                    "Support",
+                                                                    {
+                                                                        value: "Full-time",
+                                                                        label: "Full-time",
+                                                                    },
+                                                                    {
+                                                                        value: "Part-time",
+                                                                        label: "Part-time",
+                                                                    },
+                                                                    {
+                                                                        value: "Temporary",
+                                                                        label: "Temporary",
+                                                                    },
+                                                                    {
+                                                                        value: "Fixed Term/Project-Based",
+                                                                        label: "Fixed Term/Project-Based",
+                                                                    },
+                                                                ]}
+                                                                error={
+                                                                    errors
+                                                                        .employment_type
+                                                                        ?.message
+                                                                }
+                                                            />
+                                                        )}
+                                                    />
+
+                                                    <Input
+                                                        {...register(
+                                                            "number_of_positions",
+                                                            {
+                                                                required:
+                                                                    "Number of Positions is required",
+                                                            },
+                                                        )}
+                                                        error={
+                                                            errors
+                                                                .number_of_positions
+                                                                ?.message
+                                                        }
+                                                        type="number"
+                                                        label="Number of Positions"
+                                                        placeholder="e.g. 2"
+                                                    />
+
+                                                    <Controller
+                                                        name="priority"
+                                                        control={control}
+                                                        rules={{
+                                                            required:
+                                                                "Priority is required",
+                                                        }}
+                                                        render={({ field }) => (
+                                                            <Select
+                                                                {...field}
+                                                                label="Priority"
+                                                                options={[
+                                                                    {
+                                                                        value: "Low",
+                                                                        label: "Low",
+                                                                    },
+                                                                    {
+                                                                        value: "Medium",
+                                                                        label: "Medium",
+                                                                    },
+                                                                    {
+                                                                        value: "High",
+                                                                        label: "High",
+                                                                    },
+                                                                ]}
+                                                                error={
+                                                                    errors
+                                                                        .priority
+                                                                        ?.message
+                                                                }
+                                                            />
+                                                        )}
+                                                    />
+                                                </div>
+
+                                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                                    <Controller
+                                                        name="erf_classification"
+                                                        control={control}
+                                                        rules={{
+                                                            required:
+                                                                "ERF Classification is required",
+                                                        }}
+                                                        render={({ field }) => (
+                                                            <Select
+                                                                {...field}
+                                                                label="ERF Classification"
+                                                                options={[
+                                                                    {
+                                                                        value: "New Role",
+                                                                        label: "New Role",
+                                                                    },
+                                                                    {
+                                                                        value: "Additional Manpower",
+                                                                        label: "Additional Manpower",
+                                                                    },
+                                                                    {
+                                                                        value: "Internal Job Posting",
+                                                                        label: "Internal Job Posting",
+                                                                    },
+                                                                    {
+                                                                        value: "Replacement (due to resignation/termination/personnel movement)",
+                                                                        label: "Replacement (due to resignation/termination/personnel movement)",
+                                                                    },
+                                                                ]}
+                                                                error={
+                                                                    errors
+                                                                        .erf_classification
+                                                                        ?.message
+                                                                }
+                                                            />
+                                                        )}
+                                                    />
+
+                                                    <Controller
+                                                        name="target_audience"
+                                                        control={control}
+                                                        rules={{
+                                                            required:
+                                                                "Target Audience is required",
+                                                        }}
+                                                        render={({ field }) => (
+                                                            <Select
+                                                                {...field}
+                                                                label="Target Audience"
+                                                                options={[
+                                                                    {
+                                                                        value: "Both",
+                                                                        label: "Both",
+                                                                    },
+                                                                    {
+                                                                        value: "Internal",
+                                                                        label: "Internal",
+                                                                    },
+                                                                    {
+                                                                        value: "External",
+                                                                        label: "External",
+                                                                    },
+                                                                ]}
+                                                                error={
+                                                                    errors
+                                                                        .target_audience
+                                                                        ?.message
+                                                                }
+                                                            />
+                                                        )}
+                                                    />
+
+                                                    <Controller
+                                                        name="position_level"
+                                                        control={control}
+                                                        rules={{
+                                                            required:
+                                                                "Position Level is required",
+                                                        }}
+                                                        render={({ field }) => (
+                                                            <Select
+                                                                {...field}
+                                                                label="Position Level"
+                                                                options={[
+                                                                    {
+                                                                        value: "Rank and File",
+                                                                        label: "Rank and File",
+                                                                    },
+                                                                    {
+                                                                        value: "Supervisor",
+                                                                        label: "Supervisor",
+                                                                    },
+                                                                    {
+                                                                        value: "Manager",
+                                                                        label: "Manager",
+                                                                    },
+                                                                    {
+                                                                        value: "Executive",
+                                                                        label: "Executive",
+                                                                    },
+                                                                ]}
+                                                                error={
+                                                                    errors
+                                                                        .position_level
+                                                                        ?.message
+                                                                }
+                                                            />
+                                                        )}
+                                                    />
+                                                </div>
+
+                                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                                    <Controller
+                                                        name="location_id"
+                                                        control={control}
+                                                        rules={{
+                                                            required:
+                                                                "Location is required",
+                                                        }}
+                                                        render={({ field }) => (
+                                                            <Select
+                                                                {...field}
+                                                                label="Select Location"
+                                                                options={data?.locations?.map(
+                                                                    (res) => ({
+                                                                        label: res.name,
+                                                                        value: res.id,
+                                                                    }),
+                                                                )}
+                                                                error={
+                                                                    errors
+                                                                        .location_id
+                                                                        ?.message
+                                                                }
+                                                            />
+                                                        )}
+                                                    />
+
+                                                    <Controller
+                                                        name="site_id"
+                                                        control={control}
+                                                        rules={{
+                                                            required:
+                                                                "Site is required",
+                                                        }}
+                                                        render={({ field }) => (
+                                                            <Select
+                                                                {...field}
+                                                                label="Select Site"
+                                                                options={sites?.map(
+                                                                    (res) => ({
+                                                                        label: `${res.name} (${res.address})`,
+                                                                        value: res.id,
+                                                                    }),
+                                                                )}
+                                                                error={
+                                                                    errors
+                                                                        .site_id
+                                                                        ?.message
+                                                                }
+                                                            />
+                                                        )}
+                                                    />
+
+                                                    <Controller
+                                                        name="work_setup"
+                                                        control={control}
+                                                        rules={{
+                                                            required:
+                                                                "Setup is required",
+                                                        }}
+                                                        render={({ field }) => (
+                                                            <Select
+                                                                {...field}
+                                                                label="Work Setup"
+                                                                options={[
+                                                                    "Hybrid",
+                                                                    "On Site",
+                                                                    "Work From Home",
                                                                 ].map(
                                                                     (res) => ({
                                                                         label: res,
@@ -505,7 +900,7 @@ export default function CreateJobRequisition({
                                                                 )}
                                                                 error={
                                                                     errors
-                                                                        .category
+                                                                        .work_setup
                                                                         ?.message
                                                                 }
                                                             />
@@ -513,586 +908,216 @@ export default function CreateJobRequisition({
                                                     />
                                                 </div>
 
-                                                <div className="flex-1 w-full">
-                                                    <Controller
-                                                        name="department_id"
-                                                        control={control}
-                                                        rules={{
-                                                            required:
-                                                                "Department is required",
-                                                        }}
-                                                        render={({ field }) => (
-                                                            <Select
-                                                                {...field}
-                                                                disabled
-                                                                label="Select Department"
-                                                                options={data?.departments?.map(
-                                                                    (res) => ({
-                                                                        ...res,
-                                                                        label: res.name,
-                                                                        value: res.id,
-                                                                    }),
+                                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                                    <div className="flex flex-col sm:flex-row gap-3 bg-gray-50 border border-gray-200 rounded-lg p-2">
+                                                        <div className="flex-1">
+                                                            <Input
+                                                                {...register(
+                                                                    "salary_range_from",
+                                                                    {
+                                                                        required:
+                                                                            "Salary Range is required",
+                                                                    },
                                                                 )}
                                                                 error={
                                                                     errors
-                                                                        .department_id
+                                                                        .salary_range_from
                                                                         ?.message
                                                                 }
-                                                            />
-                                                        )}
-                                                    />
-                                                </div>
-                                            </div>
-
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                {String(
-                                                    watchedValues.department_id,
-                                                ) === "4" && (
-                                                    <>
-                                                        <div className="flex-1 w-full">
-                                                            <Controller
-                                                                name="account_id"
-                                                                control={
-                                                                    control
-                                                                }
-                                                                rules={{
-                                                                    required:
-                                                                        "Account is required",
-                                                                }}
-                                                                render={({
-                                                                    field,
-                                                                }) => (
-                                                                    <Select
-                                                                        {...field}
-                                                                        label="Select Account"
-                                                                        options={data?.accounts?.map(
-                                                                            (
-                                                                                res,
-                                                                            ) => ({
-                                                                                ...res,
-                                                                                label: res.name,
-                                                                                value: res.id,
-                                                                            }),
-                                                                        )}
-                                                                        error={
-                                                                            errors
-                                                                                .account_id
-                                                                                ?.message
-                                                                        }
-                                                                    />
-                                                                )}
+                                                                iconLeft="₱"
+                                                                label="Salary Range From"
+                                                                placeholder="e.g. 50,000"
                                                             />
                                                         </div>
-                                                        <div className="flex-1 w-full">
+                                                        <div className="flex-1">
                                                             <Input
                                                                 {...register(
-                                                                    "wave",
+                                                                    "salary_range_to",
                                                                     {
                                                                         required:
-                                                                            "Wave is required",
+                                                                            "Salary Range is required",
                                                                     },
                                                                 )}
-                                                                min="0"
                                                                 error={
-                                                                    errors.wave
+                                                                    errors
+                                                                        .salary_range_to
                                                                         ?.message
                                                                 }
-                                                                type="number"
-                                                                label="Wave"
-                                                                placeholder="Wave of account"
+                                                                iconLeft="₱"
+                                                                label="To"
+                                                                placeholder="e.g. 70,000"
                                                             />
                                                         </div>
-                                                    </>
-                                                )}
-                                            </div>
-
-                                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                                <Controller
-                                                    name="employment_type"
-                                                    control={control}
-                                                    rules={{
-                                                        required:
-                                                            "Employment type is required",
-                                                    }}
-                                                    render={({ field }) => (
-                                                        <Select
-                                                            {...field}
-                                                            label="Employment Type"
-                                                            options={[
-                                                                {
-                                                                    value: "Full-time",
-                                                                    label: "Full-time",
-                                                                },
-                                                                {
-                                                                    value: "Part-time",
-                                                                    label: "Part-time",
-                                                                },
-                                                                {
-                                                                    value: "Temporary",
-                                                                    label: "Temporary",
-                                                                },
-                                                                {
-                                                                    value: "Fixed Term/Project-Based",
-                                                                    label: "Fixed Term/Project-Based",
-                                                                },
-                                                            ]}
-                                                            error={
-                                                                errors
-                                                                    .employment_type
-                                                                    ?.message
-                                                            }
-                                                        />
-                                                    )}
-                                                />
-
-                                                <Input
-                                                    {...register(
-                                                        "number_of_positions",
-                                                        {
-                                                            required:
-                                                                "Number of Positions is required",
-                                                        },
-                                                    )}
-                                                    error={
-                                                        errors
-                                                            .number_of_positions
-                                                            ?.message
-                                                    }
-                                                    type="number"
-                                                    label="Number of Positions"
-                                                    placeholder="e.g. 2"
-                                                />
-
-                                                <Controller
-                                                    name="priority"
-                                                    control={control}
-                                                    rules={{
-                                                        required:
-                                                            "Priority is required",
-                                                    }}
-                                                    render={({ field }) => (
-                                                        <Select
-                                                            {...field}
-                                                            label="Priority"
-                                                            options={[
-                                                                {
-                                                                    value: "Low",
-                                                                    label: "Low",
-                                                                },
-                                                                {
-                                                                    value: "Medium",
-                                                                    label: "Medium",
-                                                                },
-                                                                {
-                                                                    value: "High",
-                                                                    label: "High",
-                                                                },
-                                                            ]}
-                                                            error={
-                                                                errors.priority
-                                                                    ?.message
-                                                            }
-                                                        />
-                                                    )}
-                                                />
-                                            </div>
-
-                                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                                <Controller
-                                                    name="erf_classification"
-                                                    control={control}
-                                                    rules={{
-                                                        required:
-                                                            "ERF Classification is required",
-                                                    }}
-                                                    render={({ field }) => (
-                                                        <Select
-                                                            {...field}
-                                                            label="ERF Classification"
-                                                            options={[
-                                                                {
-                                                                    value: "New Role",
-                                                                    label: "New Role",
-                                                                },
-                                                                {
-                                                                    value: "Additional Manpower",
-                                                                    label: "Additional Manpower",
-                                                                },
-                                                                {
-                                                                    value: "Internal Job Posting",
-                                                                    label: "Internal Job Posting",
-                                                                },
-                                                                {
-                                                                    value: "Replacement (due to resignation/termination/personnel movement)",
-                                                                    label: "Replacement (due to resignation/termination/personnel movement)",
-                                                                },
-                                                            ]}
-                                                            error={
-                                                                errors
-                                                                    .erf_classification
-                                                                    ?.message
-                                                            }
-                                                        />
-                                                    )}
-                                                />
-
-                                                <Controller
-                                                    name="target_audience"
-                                                    control={control}
-                                                    rules={{
-                                                        required:
-                                                            "Target Audience is required",
-                                                    }}
-                                                    render={({ field }) => (
-                                                        <Select
-                                                            {...field}
-                                                            label="Target Audience"
-                                                            options={[
-                                                                {
-                                                                    value: "Both",
-                                                                    label: "Both",
-                                                                },
-                                                                {
-                                                                    value: "Internal",
-                                                                    label: "Internal",
-                                                                },
-                                                                {
-                                                                    value: "External",
-                                                                    label: "External",
-                                                                },
-                                                            ]}
-                                                            error={
-                                                                errors
-                                                                    .target_audience
-                                                                    ?.message
-                                                            }
-                                                        />
-                                                    )}
-                                                />
-
-                                                <Controller
-                                                    name="position_level"
-                                                    control={control}
-                                                    rules={{
-                                                        required:
-                                                            "Position Level is required",
-                                                    }}
-                                                    render={({ field }) => (
-                                                        <Select
-                                                            {...field}
-                                                            label="Position Level"
-                                                            options={[
-                                                                {
-                                                                    value: "Rank and File",
-                                                                    label: "Rank and File",
-                                                                },
-                                                                {
-                                                                    value: "Supervisor",
-                                                                    label: "Supervisor",
-                                                                },
-                                                                {
-                                                                    value: "Manager",
-                                                                    label: "Manager",
-                                                                },
-                                                                {
-                                                                    value: "Executive",
-                                                                    label: "Executive",
-                                                                },
-                                                            ]}
-                                                            error={
-                                                                errors
-                                                                    .position_level
-                                                                    ?.message
-                                                            }
-                                                        />
-                                                    )}
-                                                />
-                                            </div>
-
-                                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                                <Controller
-                                                    name="location_id"
-                                                    control={control}
-                                                    rules={{
-                                                        required:
-                                                            "Location is required",
-                                                    }}
-                                                    render={({ field }) => (
-                                                        <Select
-                                                            {...field}
-                                                            label="Select Location"
-                                                            options={data?.locations?.map(
-                                                                (res) => ({
-                                                                    label: res.name,
-                                                                    value: res.id,
-                                                                }),
-                                                            )}
-                                                            error={
-                                                                errors
-                                                                    .location_id
-                                                                    ?.message
-                                                            }
-                                                        />
-                                                    )}
-                                                />
-
-                                                <Controller
-                                                    name="site_id"
-                                                    control={control}
-                                                    rules={{
-                                                        required:
-                                                            "Site is required",
-                                                    }}
-                                                    render={({ field }) => (
-                                                        <Select
-                                                            {...field}
-                                                            label="Select Site"
-                                                            options={sites?.map(
-                                                                (res) => ({
-                                                                    label: `${res.name} (${res.address})`,
-                                                                    value: res.id,
-                                                                }),
-                                                            )}
-                                                            error={
-                                                                errors.site_id
-                                                                    ?.message
-                                                            }
-                                                        />
-                                                    )}
-                                                />
-
-                                                <Controller
-                                                    name="work_setup"
-                                                    control={control}
-                                                    rules={{
-                                                        required:
-                                                            "Setup is required",
-                                                    }}
-                                                    render={({ field }) => (
-                                                        <Select
-                                                            {...field}
-                                                            label="Work Setup"
-                                                            options={[
-                                                                "Hybrid",
-                                                                "On Site",
-                                                                "Work From Home",
-                                                            ].map((res) => ({
-                                                                label: res,
-                                                                value: res,
-                                                            }))}
-                                                            error={
-                                                                errors
-                                                                    .work_setup
-                                                                    ?.message
-                                                            }
-                                                        />
-                                                    )}
-                                                />
-                                            </div>
-
-                                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                                                <div className="flex flex-col sm:flex-row gap-3 bg-gray-50 border border-gray-200 rounded-lg p-2">
-                                                    <div className="flex-1">
-                                                        <Input
-                                                            {...register(
-                                                                "salary_range_from",
-                                                                {
-                                                                    required:
-                                                                        "Salary Range is required",
-                                                                },
-                                                            )}
-                                                            error={
-                                                                errors
-                                                                    .salary_range_from
-                                                                    ?.message
-                                                            }
-                                                            iconLeft="₱"
-                                                            label="Salary Range From"
-                                                            placeholder="e.g. 50,000"
-                                                        />
-                                                    </div>
-                                                    <div className="flex-1">
-                                                        <Input
-                                                            {...register(
-                                                                "salary_range_to",
-                                                                {
-                                                                    required:
-                                                                        "Salary Range is required",
-                                                                },
-                                                            )}
-                                                            error={
-                                                                errors
-                                                                    .salary_range_to
-                                                                    ?.message
-                                                            }
-                                                            iconLeft="₱"
-                                                            label="To"
-                                                            placeholder="e.g. 70,000"
-                                                        />
-                                                    </div>
-                                                </div>
-
-                                                <div className="flex flex-col sm:flex-row gap-3 mt-2">
-                                                    <div className="flex-1">
-                                                        <Input
-                                                            type="date"
-                                                            {...register(
-                                                                "target_start_date",
-                                                                {
-                                                                    required:
-                                                                        "Target Start Date is required",
-                                                                },
-                                                            )}
-                                                            error={
-                                                                errors
-                                                                    .target_start_date
-                                                                    ?.message
-                                                            }
-                                                            label="Target Start Date"
-                                                        />
                                                     </div>
 
-                                                    {isFixedTerm && (
+                                                    <div className="flex flex-col sm:flex-row gap-3 mt-2">
                                                         <div className="flex-1">
                                                             <Input
                                                                 type="date"
                                                                 {...register(
-                                                                    "end_date",
+                                                                    "target_start_date",
                                                                     {
                                                                         required:
-                                                                            "End Date is required",
-                                                                        validate:
-                                                                            (
-                                                                                value,
-                                                                            ) =>
-                                                                                !watchedValues.target_start_date ||
-                                                                                value >=
-                                                                                    watchedValues.target_start_date ||
-                                                                                "End Date must be on or after Start Date",
+                                                                            "Target Start Date is required",
                                                                     },
                                                                 )}
                                                                 error={
                                                                     errors
-                                                                        .end_date
+                                                                        .target_start_date
                                                                         ?.message
                                                                 }
-                                                                label="End Date"
+                                                                label="Target Start Date"
                                                             />
                                                         </div>
-                                                    )}
+
+                                                        {isFixedTerm && (
+                                                            <div className="flex-1">
+                                                                <Input
+                                                                    type="date"
+                                                                    {...register(
+                                                                        "end_date",
+                                                                        {
+                                                                            required:
+                                                                                "End Date is required",
+                                                                            validate:
+                                                                                (
+                                                                                    value,
+                                                                                ) =>
+                                                                                    !watchedValues.target_start_date ||
+                                                                                    value >=
+                                                                                        watchedValues.target_start_date ||
+                                                                                    "End Date must be on or after Start Date",
+                                                                        },
+                                                                    )}
+                                                                    error={
+                                                                        errors
+                                                                            .end_date
+                                                                            ?.message
+                                                                    }
+                                                                    label="End Date"
+                                                                />
+                                                            </div>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>
-                                    </div>
 
-                                    <div className="px-1 sm:px-3">
-                                        <h3 className="text-sm font-semibold text-gray-700 mb-4 mt-3">
-                                            Interviewer 1
-                                        </h3>
+                                        <div className="px-1 sm:px-3">
+                                            <h3 className="text-sm font-semibold text-gray-700 mb-4 mt-3">
+                                                Interviewer 1
+                                            </h3>
 
-                                        <div className="space-y-4">
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                <Input
-                                                    {...register(
-                                                        "interviewer1",
-                                                        {
-                                                            required:
-                                                                "Interviewer is required",
-                                                        },
-                                                    )}
-                                                    error={
-                                                        errors.interviewer1
-                                                            ?.message
-                                                    }
-                                                    label="Interviewer "
-                                                    placeholder="e.g. John Doe"
-                                                />
+                                            <div className="space-y-4">
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                    <Input
+                                                        {...register(
+                                                            "interviewer1",
+                                                            {
+                                                                required:
+                                                                    "Interviewer is required",
+                                                            },
+                                                        )}
+                                                        error={
+                                                            errors.interviewer1
+                                                                ?.message
+                                                        }
+                                                        label="Interviewer "
+                                                        placeholder="e.g. John Doe"
+                                                    />
 
-                                                <Input
-                                                    type="time"
-                                                    {...register(
-                                                        "interview_time1",
-                                                        {
-                                                            required:
-                                                                "Interview time is required",
-                                                        },
-                                                    )}
-                                                    error={
-                                                        errors.interview_time1
-                                                            ?.message
-                                                    }
-                                                    label="Interview Time"
-                                                />
-                                                <div className="flex gap-2">
+                                                    <Input
+                                                        type="time"
+                                                        {...register(
+                                                            "interview_time1",
+                                                            {
+                                                                required:
+                                                                    "Interview time is required",
+                                                            },
+                                                        )}
+                                                        error={
+                                                            errors
+                                                                .interview_time1
+                                                                ?.message
+                                                        }
+                                                        label="Interview Time"
+                                                    />
+                                                    <div className="flex gap-2">
+                                                        <Controller
+                                                            name="week_from1"
+                                                            control={control}
+                                                            rules={{
+                                                                required:
+                                                                    "From is required",
+                                                            }}
+                                                            render={({
+                                                                field,
+                                                            }) => (
+                                                                <Select
+                                                                    {...field}
+                                                                    label="From"
+                                                                    options={
+                                                                        weeks
+                                                                    }
+                                                                    error={
+                                                                        errors
+                                                                            .week_from1
+                                                                            ?.message
+                                                                    }
+                                                                />
+                                                            )}
+                                                        />
+                                                    </div>
                                                     <Controller
-                                                        name="week_from1"
+                                                        name="week_to1"
                                                         control={control}
                                                         rules={{
                                                             required:
-                                                                "From is required",
+                                                                "To is required",
                                                         }}
                                                         render={({ field }) => (
                                                             <Select
                                                                 {...field}
-                                                                label="From"
+                                                                label="To "
                                                                 options={weeks}
                                                                 error={
                                                                     errors
-                                                                        .week_from1
+                                                                        .week_to1
                                                                         ?.message
                                                                 }
                                                             />
                                                         )}
                                                     />
                                                 </div>
-                                                <Controller
-                                                    name="week_to1"
-                                                    control={control}
-                                                    rules={{
-                                                        required:
-                                                            "To is required",
-                                                    }}
-                                                    render={({ field }) => (
-                                                        <Select
-                                                            {...field}
-                                                            label="To "
-                                                            options={weeks}
-                                                            error={
-                                                                errors.week_to1
-                                                                    ?.message
-                                                            }
-                                                        />
-                                                    )}
-                                                />
-                                            </div>
-                                            <h3 className="text-sm font-semibold text-gray-700 mb-4 mt-3">
-                                                Interviewer 2
-                                            </h3>
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                <Input
-                                                    {...register(
-                                                        "interviewer2",
-                                                    )}
-                                                    error={
-                                                        errors.interviewer2
-                                                            ?.message
-                                                    }
-                                                    label="Interviewer 2 (optional)"
-                                                    placeholder="e.g. John Doe"
-                                                />
+                                                <h3 className="text-sm font-semibold text-gray-700 mb-4 mt-3">
+                                                    Interviewer 2
+                                                </h3>
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                    <Input
+                                                        {...register(
+                                                            "interviewer2",
+                                                        )}
+                                                        error={
+                                                            errors.interviewer2
+                                                                ?.message
+                                                        }
+                                                        label="Interviewer 2 (optional)"
+                                                        placeholder="e.g. John Doe"
+                                                    />
 
-                                                <Input
-                                                    type="time"
-                                                    {...register(
-                                                        "interview_time2",
-                                                    )}
-                                                    error={
-                                                        errors.interview_time2
-                                                            ?.message
-                                                    }
-                                                    label="Interview Time 2 (optional)"
-                                                />
-                                                 <Controller
+                                                    <Input
+                                                        type="time"
+                                                        {...register(
+                                                            "interview_time2",
+                                                        )}
+                                                        error={
+                                                            errors
+                                                                .interview_time2
+                                                                ?.message
+                                                        }
+                                                        label="Interview Time 2 (optional)"
+                                                    />
+                                                    <Controller
                                                         name="week_from2"
                                                         control={control}
                                                         render={({ field }) => (
@@ -1108,16 +1133,147 @@ export default function CreateJobRequisition({
                                                             />
                                                         )}
                                                     />
+                                                    <Controller
+                                                        name="week_to2"
+                                                        control={control}
+                                                        render={({ field }) => (
+                                                            <Select
+                                                                {...field}
+                                                                label="To"
+                                                                options={weeks}
+                                                                error={
+                                                                    errors
+                                                                        .week_to2
+                                                                        ?.message
+                                                                }
+                                                            />
+                                                        )}
+                                                    />
+                                                </div>
+
+                                                <div className="bg-blue-50 rounded-lg p-3 border border-blue-200">
+                                                    <p className="text-sm text-gray-600">
+                                                        <span className="font-medium">
+                                                            Note:
+                                                        </span>{" "}
+                                                        The final interviewer
+                                                        will conduct the last
+                                                        round of interviews,
+                                                        while the
+                                                        sub-interviewer will
+                                                        assist in the initial
+                                                        screening process.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div className="px-1 sm:px-3">
+                                            <h3 className="text-sm font-semibold text-gray-700 mb-4">
+                                                Approvers
+                                            </h3>
+
+                                            <div className="space-y-4">
+                                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                                    <Select
+                                                        label="Approver 1 "
+                                                        required
+                                                        name="approver1_id"
+                                                        options={
+                                                            users?.users?.map(
+                                                                (res) => ({
+                                                                    ...res,
+                                                                    label: res.name,
+                                                                    value: res.id,
+                                                                }),
+                                                            ) || []
+                                                        }
+                                                        value={
+                                                            watchedValues.approver1_id
+                                                        }
+                                                        onChange={handleApproverChange(
+                                                            "approver1_id",
+                                                        )}
+                                                        error={
+                                                            errors.approver1_id
+                                                                ?.message
+                                                        }
+                                                    />
+                                                    <Select
+                                                        label="Approver 2 "
+                                                        required
+                                                        name="approver2_id"
+                                                        options={
+                                                            users?.users?.map(
+                                                                (res) => ({
+                                                                    ...res,
+                                                                    label: res.name,
+                                                                    value: res.id,
+                                                                }),
+                                                            ) || []
+                                                        }
+                                                        value={
+                                                            watchedValues.approver2_id
+                                                        }
+                                                        onChange={handleApproverChange(
+                                                            "approver2_id",
+                                                        )}
+                                                        error={
+                                                            errors.approver2_id
+                                                                ?.message
+                                                        }
+                                                    />
+                                                    <Select
+                                                        label="Approver 3 "
+                                                        required
+                                                        name="approver3_id"
+                                                        options={
+                                                            users?.users?.map(
+                                                                (res) => ({
+                                                                    ...res,
+                                                                    label: res.name,
+                                                                    value: res.id,
+                                                                }),
+                                                            ) || []
+                                                        }
+                                                        value={
+                                                            watchedValues.approver3_id
+                                                        }
+                                                        onChange={handleApproverChange(
+                                                            "approver3_id",
+                                                        )}
+                                                        error={
+                                                            errors.approver3_id
+                                                                ?.message
+                                                        }
+                                                    />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="w-2/5">
+                                        <div className="px-1 sm:px-3 space-y-4">
+                                            <div>
+                                                <label className="block text-sm font-medium text-gray-700 mb-1">
+                                                    Qualifications *
+                                                </label>
                                                 <Controller
-                                                    name="week_to2"
+                                                    name="qualifications"
                                                     control={control}
+                                                    rules={{
+                                                        required:
+                                                            "Qualifications is required",
+                                                    }}
                                                     render={({ field }) => (
-                                                        <Select
-                                                            {...field}
-                                                            label="To"
-                                                            options={weeks}
+                                                        <Wysiwyg
+                                                            value={field.value}
+                                                            onChange={
+                                                                field.onChange
+                                                            }
                                                             error={
-                                                                errors.week_to2
+                                                                errors
+                                                                    .qualifications
                                                                     ?.message
                                                             }
                                                         />
@@ -1125,165 +1281,36 @@ export default function CreateJobRequisition({
                                                 />
                                             </div>
 
-                                            <div className="bg-blue-50 rounded-lg p-3 border border-blue-200">
-                                                <p className="text-sm text-gray-600">
-                                                    <span className="font-medium">
-                                                        Note:
-                                                    </span>{" "}
-                                                    The final interviewer will
-                                                    conduct the last round of
-                                                    interviews, while the
-                                                    sub-interviewer will assist
-                                                    in the initial screening
-                                                    process.
-                                                </p>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="px-1 sm:px-3">
-                                        <h3 className="text-sm font-semibold text-gray-700 mb-4">
-                                            Approvers
-                                        </h3>
-
-                                        <div className="space-y-4">
-                                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                                <Select
-                                                    label="Approver 1 "
-                                                    required
-                                                    name="approver1_id"
-                                                    options={
-                                                        users?.users?.map(
-                                                            (res) => ({
-                                                                ...res,
-                                                                label: res.name,
-                                                                value: res.id,
-                                                            }),
-                                                        ) || []
-                                                    }
-                                                    value={
-                                                        watchedValues.approver1_id
-                                                    }
-                                                    onChange={handleApproverChange(
-                                                        "approver1_id",
+                                            <div>
+                                                <label className="block text-sm font-medium text-gray-700 mb-1">
+                                                    Responsibilities *
+                                                </label>
+                                                <Controller
+                                                    name="responsibilities"
+                                                    control={control}
+                                                    rules={{
+                                                        required:
+                                                            "Responsibilities is required",
+                                                    }}
+                                                    render={({ field }) => (
+                                                        <Wysiwyg
+                                                            value={field.value}
+                                                            onChange={
+                                                                field.onChange
+                                                            }
+                                                            error={
+                                                                errors
+                                                                    .responsibilities
+                                                                    ?.message
+                                                            }
+                                                        />
                                                     )}
-                                                    error={
-                                                        errors.approver1_id
-                                                            ?.message
-                                                    }
-                                                />
-                                                <Select
-                                                    label="Approver 2 "
-                                                    required
-                                                    name="approver2_id"
-                                                    options={
-                                                        users?.users?.map(
-                                                            (res) => ({
-                                                                ...res,
-                                                                label: res.name,
-                                                                value: res.id,
-                                                            }),
-                                                        ) || []
-                                                    }
-                                                    value={
-                                                        watchedValues.approver2_id
-                                                    }
-                                                    onChange={handleApproverChange(
-                                                        "approver2_id",
-                                                    )}
-                                                    error={
-                                                        errors.approver2_id
-                                                            ?.message
-                                                    }
-                                                />
-                                                <Select
-                                                    label="Approver 3 "
-                                                    required
-                                                    name="approver3_id"
-                                                    options={
-                                                        users?.users?.map(
-                                                            (res) => ({
-                                                                ...res,
-                                                                label: res.name,
-                                                                value: res.id,
-                                                            }),
-                                                        ) || []
-                                                    }
-                                                    value={
-                                                        watchedValues.approver3_id
-                                                    }
-                                                    onChange={handleApproverChange(
-                                                        "approver3_id",
-                                                    )}
-                                                    error={
-                                                        errors.approver3_id
-                                                            ?.message
-                                                    }
                                                 />
                                             </div>
                                         </div>
                                     </div>
                                 </div>
-
-                                <div className="w-2/5">
-                                    <div className="px-1 sm:px-3 space-y-4">
-                                        <div>
-                                            <label className="block text-sm font-medium text-gray-700 mb-1">
-                                                Qualifications *
-                                            </label>
-                                            <Controller
-                                                name="qualifications"
-                                                control={control}
-                                                rules={{
-                                                    required:
-                                                        "Qualifications is required",
-                                                }}
-                                                render={({ field }) => (
-                                                    <Wysiwyg
-                                                        value={field.value}
-                                                        onChange={
-                                                            field.onChange
-                                                        }
-                                                        error={
-                                                            errors
-                                                                .qualifications
-                                                                ?.message
-                                                        }
-                                                    />
-                                                )}
-                                            />
-                                        </div>
-
-                                        <div>
-                                            <label className="block text-sm font-medium text-gray-700 mb-1">
-                                                Responsibilities *
-                                            </label>
-                                            <Controller
-                                                name="responsibilities"
-                                                control={control}
-                                                rules={{
-                                                    required:
-                                                        "Responsibilities is required",
-                                                }}
-                                                render={({ field }) => (
-                                                    <Wysiwyg
-                                                        value={field.value}
-                                                        onChange={
-                                                            field.onChange
-                                                        }
-                                                        error={
-                                                            errors
-                                                                .responsibilities
-                                                                ?.message
-                                                        }
-                                                    />
-                                                )}
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        )}
+                            )}
                     </div>
 
                     <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-200 bg-white">
