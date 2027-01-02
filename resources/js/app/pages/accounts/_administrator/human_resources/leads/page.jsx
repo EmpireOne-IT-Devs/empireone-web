@@ -13,8 +13,8 @@ export default function Page() {
     useEffect(() => {
         async function get_data() {
             await newFunction();
-
             async function newFunction() {
+                    setLoading(true);
                 try {
                     await store.dispatch(get_leader_thunk());
                     setLoading(false);

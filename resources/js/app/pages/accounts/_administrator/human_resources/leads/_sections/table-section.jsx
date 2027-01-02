@@ -289,6 +289,7 @@ console.log('leadersssssss',leaders)
             accessor: "subordinates_completion",
         },
         { header: "Fullname", accessor: "name" },
+        { header: "Location", accessor: "location" },
         { header: "Position", accessor: "position" },
         { header: "Department", accessor: "department" },
         { header: "Immediate Supervisor", accessor: "immediate_supervisor" },
@@ -344,6 +345,7 @@ console.log('leadersssssss',leaders)
                                 subordinatesCount={res?.subordinates_count}
                             />
                         ),
+                        location: res?.location?.name ,
                         name: leaderName,
                         position: res?.user?.account_employee?.position ?? "",
                         department:

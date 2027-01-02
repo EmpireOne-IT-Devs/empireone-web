@@ -3,37 +3,37 @@ import { useSelector } from "react-redux";
 import { router } from "@inertiajs/react";
 
 export default function HeaderSection() {
-    const { data } = useSelector((store) => store.app);
-    const locations = data?.locations || [];
+    // const { data } = useSelector((store) => store.app);
+    // const locations = data?.locations || [];
 
-    const searchParams =
-        typeof window !== "undefined"
-            ? new URLSearchParams(window.location.search)
-            : null;
+    // const searchParams =
+    //     typeof window !== "undefined"
+    //         ? new URLSearchParams(window.location.search)
+    //         : null;
 
-    const currentLocationId =
-        searchParams?.get("location_id") ||
-        (locations[0]?.id ? String(locations[0].id) : "");
+    // const currentLocationId =
+    //     searchParams?.get("location_id") ||
+    //     (locations[0]?.id ? String(locations[0].id) : "");
 
-    const handleLocationChange = (e) => {
-        if (typeof window === "undefined") return;
+    // const handleLocationChange = (e) => {
+    //     if (typeof window === "undefined") return;
 
-        const selectedLocationId = e.target.value;
-        const params = new URLSearchParams(window.location.search);
+    //     const selectedLocationId = e.target.value;
+    //     const params = new URLSearchParams(window.location.search);
 
-        if (selectedLocationId) {
-            params.set("location_id", selectedLocationId);
-        } else {
-            params.delete("location_id");
-        }
+    //     if (selectedLocationId) {
+    //         params.set("location_id", selectedLocationId);
+    //     } else {
+    //         params.delete("location_id");
+    //     }
 
-        const queryString = params.toString();
-        const nextUrl = queryString
-            ? `${window.location.pathname}?${queryString}`
-            : window.location.pathname;
+    //     const queryString = params.toString();
+    //     const nextUrl = queryString
+    //         ? `${window.location.pathname}?${queryString}`
+    //         : window.location.pathname;
 
-        router.get(nextUrl, {}, { preserveState: true, preserveScroll: true });
-    };
+    //     router.get(nextUrl, {}, { preserveState: true, preserveScroll: true });
+    // };
 
     return (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 my-3">
@@ -44,7 +44,7 @@ export default function HeaderSection() {
                 </div>
             </div>
 
-            <div className="w-full sm:w-64">
+            {/* <div className="w-full sm:w-64">
                 <label
                     htmlFor="location_id"
                     className="block text-xs font-medium text-gray-500 mb-1"
@@ -65,7 +65,7 @@ export default function HeaderSection() {
                         </option>
                     ))}
                 </select>
-            </div>
+            </div> */}
         </div>
     );
 }

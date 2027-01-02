@@ -107,7 +107,7 @@ class AppController extends Controller
             'department_leaders' // Automatically includes 'employee' as defined in Department model
         ])->get();
         $locations = Location::with(['sites'])->get();
-        $position = JobPosition::with(['job_requisition'])->get();
+        $position = JobPosition::with(['job_requisition','job_requisitions'])->get();
         $sites = Site::get();
         $accounts = Account::get();
         $user = Auth::user()->load(['account_employee', 'is_passed','is_has_documents', 'personal_information', 'documents', 'working_experience', 'skills', 'leader']);

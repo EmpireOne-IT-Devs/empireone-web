@@ -27,7 +27,7 @@ class ERLeaderController extends Controller
 
         return response()->json($leaders, 200);
     }
-    
+
     public function get_my_team(Request $request)
     {
         $userId = Auth::id();
@@ -118,15 +118,63 @@ class ERLeaderController extends Controller
         $isAll = $locationId === 'all';
         $filterByLocation = $locationId && !$isAll;
 
-        // 1. Fetch leaders for the selected location (or all)
+        $search = trim((string) $request->query('search', ''));
+        $departmentId = $request->query('department_id');
+        $accountId = $request->query('account_id');
+        $supervisorId = $request->query('supervisor_id');
+        $secondLevelId = $request->query('second_level_id');
+
+        // 1. Fetch leaders matching location & frontend filter params
         $leadersQuery = ERLeader::with([
-            'user',
-            'employee',
+            'user.personal_information',
+            'employee.department',
+            'employee.account',
+            'employee.location',
+            'employee.reporting_to',
+            'employee.department_manager.second_level_manager',
             'subordinates_completion',
+            'location',
         ]);
 
         if ($filterByLocation) {
             $leadersQuery->where('location_id', $locationId);
+        }
+
+        if ($departmentId) {
+            $leadersQuery->whereHas('employee', fn($q) => $q->where('department_id', $departmentId));
+        }
+
+        if ($accountId) {
+            $leadersQuery->whereHas('employee', fn($q) => $q->where('account_id', $accountId));
+        }
+
+        if ($supervisorId) {
+            $leadersQuery->whereHas('employee', function ($q) use ($supervisorId) {
+                $q->where('e_r_leader_id', $supervisorId);
+            });
+        }
+
+        if ($secondLevelId) {
+            $leadersQuery->whereHas('employee', function ($q) use ($secondLevelId) {
+                $q->where('department_manager_id', $secondLevelId);
+            });
+        }
+
+        if ($search !== '') {
+            $like = '%' . addcslashes($search, '%_\\') . '%';
+            $leadersQuery->where(function ($query) use ($like) {
+                $query->whereHas('user', function ($q) use ($like) {
+                    $q->where('name', 'like', $like)
+                        ->orWhereHas('personal_information', function ($p) use ($like) {
+                            $p->where('first_name', 'like', $like)
+                                ->orWhere('middle_name', 'like', $like)
+                                ->orWhere('last_name', 'like', $like);
+                        });
+                });
+            });
+            $leadersQuery->orWhereHas('employee', function ($q) use ($like) {
+                $q->where('employee_id', 'like', $like);
+            });
         }
 
         $leaders = $leadersQuery->orderBy('id', 'desc')->get();
@@ -136,9 +184,11 @@ class ERLeaderController extends Controller
         }
 
         // 2. Get ALL ERLeader IDs across ALL locations for these users (ignores location_id)
-        $userIds = $leaders->pluck('user_id')->unique()->all();
+        $userIds = $leaders->pluck('user_id')->filter()->unique()->all();
 
-        $allLeaderRecords = ERLeader::select('id', 'user_id')
+        $allLeaderRecords = empty($userIds)
+            ? collect()
+            : ERLeader::select('id', 'user_id')
             ->whereIn('user_id', $userIds)
             ->get();
 
@@ -146,7 +196,9 @@ class ERLeaderController extends Controller
         $allLeaderIds = $allLeaderRecords->pluck('id')->all();
 
         // 3. Fetch all subordinates across ALL locations matching any of those ERLeader IDs
-        $subordinateLinks = AccountEmployee::select('id', 'e_r_leader_id', 'department_manager_id')
+        $subordinateLinks = empty($allLeaderIds)
+            ? collect()
+            : AccountEmployee::select('id', 'e_r_leader_id', 'department_manager_id')
             ->where(function ($q) use ($allLeaderIds) {
                 $q->whereIn('e_r_leader_id', $allLeaderIds)
                     ->orWhereIn('department_manager_id', $allLeaderIds);
@@ -158,7 +210,7 @@ class ERLeaderController extends Controller
             $ids = ($leaderIdsByUser[$leader->user_id] ?? collect([$leader->id]))->all();
 
             $leader->subordinates_count = $subordinateLinks
-                ->filter(fn($emp) => in_array($emp->e_r_leader_id, $ids) || in_array($emp->department_manager_id, $ids))
+                ->filter(fn($emp) => in_array($emp->e_r_leader_id, $ids, true) || in_array($emp->department_manager_id, $ids, true))
                 ->unique('id')
                 ->count();
         });

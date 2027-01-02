@@ -258,7 +258,9 @@ class JobRequisitionController extends Controller
             'user_id' =>  $auth->id,
         ]);
 
-        $jr = JobRequisition::where('title', $request->title)->where('type', 'New Position')->first();
+        $jr = JobRequisition::where('title', $request->title)
+            ->where('department_id', $request->department_id)
+            ->where('type', 'New Position')->first();
         if ($jr) {
             $jr->update([
                 'qualifications' => $request->qualifications,

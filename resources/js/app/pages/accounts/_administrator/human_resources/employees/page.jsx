@@ -6,11 +6,10 @@ import {
     get_leader_thunk,
 } from "@/app/redux/employee-relation-thunk";
 import EmployeeRelationLayout from "../layout";
-import SearchSection from "./_sections/search-section";
-import PaginationSection from "./_sections/pagination-section";
 import AddEmployeeSection from "./_sections/add-employee-section";
 import EmployeesTableSection from "./_sections/employees-table-section";
 import ExportEmployeeSection from "./_sections/export-employee-section";
+import PaginationSection from "./_sections/pagination-section";
 
 export default function Page() {
     const [loading, setLoading] = useState(true);
@@ -32,10 +31,14 @@ export default function Page() {
         <Layout>
             <EmployeeRelationLayout>
                 <>
-                    {/* Changed to flex-col for mobile, and md:flex-row for desktop */}
-                    <SearchSection />
                     {/* Added mt-4 to ensure proper spacing between controls and the card list */}
                     <div className="mt-4 flex flex-col gap-3">
+                        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+                            <div className="flex items-center justify-end w-full gap-2.5 shrink-0">
+                                <ExportEmployeeSection/>
+                                <AddEmployeeSection />
+                            </div>
+                        </div>
                         <EmployeesTableSection loading={loading} />
                         <PaginationSection />
                     </div>
